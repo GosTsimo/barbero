@@ -1,48 +1,132 @@
 <?php
 
+/**
+ * Created by Reliese Model.
+ */
+
 namespace App\Models;
 
-// use Illuminate\Contracts\Auth\MustVerifyEmail;
-use Illuminate\Database\Eloquent\Factories\HasFactory;
-use Illuminate\Foundation\Auth\User as Authenticatable;
-use Illuminate\Notifications\Notifiable;
+use Carbon\Carbon;
+use Illuminate\Database\Eloquent\Collection;
+use Illuminate\Database\Eloquent\Model;
 
-class User extends Authenticatable
+/**
+ * Class User
+ * 
+ * @property int $id_user
+ * @property string $email
+ * @property string|null $phone_number
+ * @property string $password_hash
+ * @property string $primary_role
+ * @property string $name
+ * @property string|null $profile_picture_url
+ * @property string|null $active_roles
+ * @property string|null $roles_data
+ * @property bool $is_active
+ * @property bool $is_deleted
+ * @property string $language
+ * @property Carbon $created_at
+ * @property Carbon $updated_at
+ * @property Carbon|null $last_login
+ * 
+ * @property Collection|AnalyticsEvent[] $analytics_events
+ * @property Barber|null $barber
+ * @property Client|null $client
+ * @property Collection|Conversation[] $conversations
+ * @property Collection|Message[] $messages
+ * @property Collection|Notification[] $notifications
+ * @property SalonOwner|null $salon_owner
+ * @property Collection|SalonStatusHistory[] $salon_status_histories
+ * @property Collection|StockMovement[] $stock_movements
+ * @property Collection|SystemLog[] $system_logs
+ * @property Collection|UserDevice[] $user_devices
+ * @property Collection|UserExternalAccount[] $user_external_accounts
+ *
+ * @package App\Models
+ */
+class User extends Model
 {
-    /** @use HasFactory<\Database\Factories\UserFactory> */
-    use HasFactory, Notifiable;
+	protected $table = 'users';
+	protected $primaryKey = 'id_user';
 
-    /**
-     * The attributes that are mass assignable.
-     *
-     * @var list<string>
-     */
-    protected $fillable = [
-        'name',
-        'email',
-        'password',
-    ];
+	protected $casts = [
+		'is_active' => 'bool',
+		'is_deleted' => 'bool',
+		'last_login' => 'datetime'
+	];
 
-    /**
-     * The attributes that should be hidden for serialization.
-     *
-     * @var list<string>
-     */
-    protected $hidden = [
-        'password',
-        'remember_token',
-    ];
+	protected $fillable = [
+		'email',
+		'phone_number',
+		'password_hash',
+		'primary_role',
+		'name',
+		'profile_picture_url',
+		'active_roles',
+		'roles_data',
+		'is_active',
+		'is_deleted',
+		'language',
+		'last_login'
+	];
 
-    /**
-     * Get the attributes that should be cast.
-     *
-     * @return array<string, string>
-     */
-    protected function casts(): array
-    {
-        return [
-            'email_verified_at' => 'datetime',
-            'password' => 'hashed',
-        ];
-    }
+	public function analytics_events()
+	{
+		return $this->hasMany(AnalyticsEvent::class);
+	}
+
+	public function barber()
+	{
+		return $this->hasOne(Barber::class, 'id_user');
+	}
+
+	public function client()
+	{
+		return $this->hasOne(Client::class, 'id_user');
+	}
+
+	public function conversations()
+	{
+		return $this->hasMany(Conversation::class, 'participant_two');
+	}
+
+	public function messages()
+	{
+		return $this->hasMany(Message::class, 'sender_id');
+	}
+
+	public function notifications()
+	{
+		return $this->hasMany(Notification::class, 'id_user');
+	}
+
+	public function salon_owner()
+	{
+		return $this->hasOne(SalonOwner::class, 'id_user');
+	}
+
+	public function salon_status_histories()
+	{
+		return $this->hasMany(SalonStatusHistory::class, 'changed_by_id_user');
+	}
+
+	public function stock_movements()
+	{
+		return $this->hasMany(StockMovement::class, 'id_user');
+	}
+
+	public function system_logs()
+	{
+		return $this->hasMany(SystemLog::class, 'id_user');
+	}
+
+	public function user_devices()
+	{
+		return $this->hasMany(UserDevice::class, 'id_user');
+	}
+
+	public function user_external_accounts()
+	{
+		return $this->hasMany(UserExternalAccount::class, 'id_user');
+	}
 }
