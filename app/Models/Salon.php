@@ -129,4 +129,38 @@ class Salon extends Model
 	{
 		return $this->hasMany(Service::class, 'id_salon');
 	}
+
+	public function user_favorites()
+	{
+		return $this->hasMany(UserFavorite::class, 'salon_id', 'id_salon');
+	}
+
+	public function favorited_by_users()
+	{
+		return $this->belongsToMany(
+			User::class,
+			'user_favorites',
+			'salon_id',
+			'user_id',
+			'id_salon',
+			'id_user'
+		)->withPivot('category', 'notes', 'rating_personal', 'visit_count', 'last_visited', 'is_notified')
+		->withTimestamps();
+	}
+
+	/**
+	 * Get the count of users who have favorited this salon
+	 */
+	public function getFavoritesCountAttribute()
+	{
+		return $this->user_favorites()->count();
+	}
+
+	/**
+	 * Get the count of unique visitors who have been to this salon
+	 */
+	public function getUniqueVisitorsCountAttribute()
+	{
+		return $this->user_favorites()->whereNotNull('last_visited')->distinct('user_id')->count();
+	}
 }

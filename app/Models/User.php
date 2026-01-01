@@ -132,4 +132,22 @@ class User extends Model
 	{
 		return $this->hasMany(UserExternalAccount::class, 'id_user');
 	}
+
+	public function user_favorites()
+	{
+		return $this->hasMany(UserFavorite::class, 'user_id', 'id_user');
+	}
+
+	public function favorite_salons()
+	{
+		return $this->belongsToMany(
+			Salon::class,
+			'user_favorites',
+			'user_id',
+			'salon_id',
+			'id_user',
+			'id_salon'
+		)->withPivot('category', 'notes', 'rating_personal', 'visit_count', 'last_visited', 'is_notified')
+		->withTimestamps();
+	}
 }

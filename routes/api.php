@@ -51,6 +51,18 @@ Route::middleware('auth:sanctum')->group(function () {
         Route::apiResource('appointments', \App\Http\Controllers\AppointmentController::class);
         Route::apiResource('barbers', \App\Http\Controllers\BarberController::class);
         Route::apiResource('reviews', \App\Http\Controllers\ReviewController::class);
+
+        // Routes pour les favoris des utilisateurs
+        Route::prefix('favorites')->name('favorites.')->group(function () {
+            Route::get('/', [\App\Http\Controllers\UserFavoriteController::class, 'index'])->name('index');
+            Route::get('/salons', [\App\Http\Controllers\UserFavoriteController::class, 'salons'])->name('salons');
+            Route::post('/', [\App\Http\Controllers\UserFavoriteController::class, 'store'])->name('store');
+            Route::get('/recommendations', [\App\Http\Controllers\UserFavoriteController::class, 'recommendations'])->name('recommendations');
+            Route::put('/{id_favorite}', [\App\Http\Controllers\UserFavoriteController::class, 'update'])->name('update');
+            Route::delete('/{id_favorite}', [\App\Http\Controllers\UserFavoriteController::class, 'destroy'])->name('destroy');
+            Route::post('/salons/{salon_id}/visit', [\App\Http\Controllers\UserFavoriteController::class, 'recordVisit'])->name('record-visit');
+            Route::delete('/salons/{salon_id}', [\App\Http\Controllers\UserFavoriteController::class, 'destroySalon'])->name('destroy-salon');
+        });
     });
 });
 
