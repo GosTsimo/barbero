@@ -4,6 +4,8 @@ namespace App\Http\Controllers;
 
 use App\Models\Salon;
 use App\Models\SalonOwner;
+use App\Models\ActivityLog;
+use App\Models\SystemLog;
 use App\Http\Requests\CreateSalonRequest;
 use App\Http\Requests\UpdateSalonRequest;
 use Illuminate\Http\JsonResponse;
@@ -134,6 +136,15 @@ class SalonController extends Controller
             // Verify user is salon owner
             $owner = SalonOwner::where('id_user', $user->id_user)->first();
             if (!$owner) {
+                // Log échec: utilisateur pas propriétaire
+                SystemLog::create([
+                    'id_user' => $user->id_user,
+                    'action_type' => 'salon_creation_failed',
+                    'table_name' => 'salons',
+                    'ip_address' => $request->ip(),
+                    'user_agent' => $request->userAgent(),
+                ]);
+
                 return response()->json([
                     'success' => false,
                     'message' => 'Vous devez être propriétaire de salon pour créer un salon',
@@ -143,12 +154,61 @@ class SalonController extends Controller
 
             $salonData = $request->validated();
             $salonData['id_owner'] = $owner->id_owner;
+
+            // Vérifier si un salon avec les mêmes coordonnées existe déjà pour ce propriétaire
+            if (isset($salonData['latitude']) && isset($salonData['longitude'])) {
+                $existingSalon = Salon::where('id_owner', $owner->id_owner)
+                    ->where('latitude', $salonData['latitude'])
+                    ->where('longitude', $salonData['longitude'])
+                    ->first();
+
+                if ($existingSalon) {
+                    // Log échec: doublons de coordonnées
+                    SystemLog::create([
+                        'id_user' => $user->id_user,
+                        'action_type' => 'salon_creation_failed',
+                        'table_name' => 'salons',
+                        'ip_address' => $request->ip(),
+                        'user_agent' => $request->userAgent(),
+                    ]);
+
+                    return response()->json([
+                        'success' => false,
+                        'message' => 'Vous avez déjà un salon aux mêmes coordonnées (latitude/longitude)',
+                        'error_code' => 'DUPLICATE_SALON_LOCATION',
+                    ], 409);
+                }
+            }
+
             $salonData['is_active'] = true;
-            $salonData['status'] = 'active';
+            $salonData['status'] = 'PENDING';
             $salonData['rating'] = 0;
             $salonData['total_reviews'] = 0;
 
             $salon = Salon::create($salonData);
+
+            // Log succès: création du salon
+            ActivityLog::create([
+                'log_name' => 'salon',
+                'action' => 'create',
+                'description' => 'Salon créé: ' . $salon->name,
+                'causer_type' => 'App\Models\User',
+                'causer_id' => $user->id_user,
+                'subject_type' => 'App\Models\Salon',
+                'subject_id' => $salon->id_salon,
+                'ip_address' => $request->ip(),
+                'user_agent' => $request->userAgent(),
+                'status' => 'success',
+            ]);
+
+            SystemLog::create([
+                'id_user' => $user->id_user,
+                'action_type' => 'salon_created',
+                'table_name' => 'salons',
+                'record_id' => $salon->id_salon,
+                'ip_address' => $request->ip(),
+                'user_agent' => $request->userAgent(),
+            ]);
 
             return response()->json([
                 'success' => true,
@@ -158,6 +218,28 @@ class SalonController extends Controller
                 ],
             ], 201);
         } catch (\Exception $e) {
+            $user = Auth::user();
+
+            // Log erreur: exception lors de la création
+            ActivityLog::create([
+                'log_name' => 'salon',
+                'action' => 'create',
+                'description' => 'Erreur lors de la création du salon: ' . $e->getMessage(),
+                'causer_type' => 'App\Models\User',
+                'causer_id' => $user->id_user ?? null,
+                'ip_address' => $request->ip(),
+                'user_agent' => $request->userAgent(),
+                'status' => 'failed',
+            ]);
+
+            SystemLog::create([
+                'id_user' => $user->id_user ?? null,
+                'action_type' => 'salon_creation_error',
+                'table_name' => 'salons',
+                'ip_address' => $request->ip(),
+                'user_agent' => $request->userAgent(),
+            ]);
+
             return response()->json([
                 'success' => false,
                 'message' => 'Erreur lors de la création du salon',
@@ -175,8 +257,19 @@ class SalonController extends Controller
     {
         try {
             $salon = Salon::find($id);
+            $user = Auth::user();
 
             if (!$salon) {
+                // Log: salon non trouvé
+                SystemLog::create([
+                    'id_user' => $user->id_user,
+                    'action_type' => 'salon_update_failed',
+                    'table_name' => 'salons',
+                    'record_id' => $id,
+                    'ip_address' => $request->ip(),
+                    'user_agent' => $request->userAgent(),
+                ]);
+
                 return response()->json([
                     'success' => false,
                     'message' => 'Salon non trouvé',
@@ -185,10 +278,23 @@ class SalonController extends Controller
             }
 
             // Check authorization
-            $user = Auth::user();
             $owner = SalonOwner::where('id_user', $user->id_user)->first();
 
             if (!$owner || $salon->id_owner !== $owner->id_owner) {
+                // Log: accès non autorisé
+                ActivityLog::create([
+                    'log_name' => 'salon',
+                    'action' => 'update',
+                    'description' => 'Tentative de modification non autorisée du salon: ' . $salon->name,
+                    'causer_type' => 'App\Models\User',
+                    'causer_id' => $user->id_user,
+                    'subject_type' => 'App\Models\Salon',
+                    'subject_id' => $salon->id_salon,
+                    'ip_address' => $request->ip(),
+                    'user_agent' => $request->userAgent(),
+                    'status' => 'failed',
+                ]);
+
                 return response()->json([
                     'success' => false,
                     'message' => 'Vous n\'êtes pas autorisé à modifier ce salon',
@@ -199,6 +305,29 @@ class SalonController extends Controller
             $salonData = $request->validated();
             $salon->update($salonData);
 
+            // Log succès: mise à jour du salon
+            ActivityLog::create([
+                'log_name' => 'salon',
+                'action' => 'update',
+                'description' => 'Salon mis à jour: ' . $salon->name,
+                'causer_type' => 'App\Models\User',
+                'causer_id' => $user->id_user,
+                'subject_type' => 'App\Models\Salon',
+                'subject_id' => $salon->id_salon,
+                'ip_address' => $request->ip(),
+                'user_agent' => $request->userAgent(),
+                'status' => 'success',
+            ]);
+
+            SystemLog::create([
+                'id_user' => $user->id_user,
+                'action_type' => 'salon_updated',
+                'table_name' => 'salons',
+                'record_id' => $salon->id_salon,
+                'ip_address' => $request->ip(),
+                'user_agent' => $request->userAgent(),
+            ]);
+
             return response()->json([
                 'success' => true,
                 'message' => 'Salon mis à jour avec succès',
@@ -207,6 +336,31 @@ class SalonController extends Controller
                 ],
             ]);
         } catch (\Exception $e) {
+            $user = Auth::user();
+
+            // Log erreur: exception lors de la mise à jour
+            ActivityLog::create([
+                'log_name' => 'salon',
+                'action' => 'update',
+                'description' => 'Erreur lors de la mise à jour du salon: ' . $e->getMessage(),
+                'causer_type' => 'App\Models\User',
+                'causer_id' => $user->id_user ?? null,
+                'subject_type' => 'App\Models\Salon',
+                'subject_id' => $id,
+                'ip_address' => $request->ip(),
+                'user_agent' => $request->userAgent(),
+                'status' => 'failed',
+            ]);
+
+            SystemLog::create([
+                'id_user' => $user->id_user ?? null,
+                'action_type' => 'salon_update_error',
+                'table_name' => 'salons',
+                'record_id' => $id,
+                'ip_address' => $request->ip(),
+                'user_agent' => $request->userAgent(),
+            ]);
+
             return response()->json([
                 'success' => false,
                 'message' => 'Erreur lors de la mise à jour du salon',
@@ -224,8 +378,19 @@ class SalonController extends Controller
     {
         try {
             $salon = Salon::find($id);
+            $user = Auth::user();
 
             if (!$salon) {
+                // Log: salon non trouvé
+                SystemLog::create([
+                    'id_user' => $user->id_user,
+                    'action_type' => 'salon_delete_failed',
+                    'table_name' => 'salons',
+                    'record_id' => $id,
+                    'ip_address' => request()->ip(),
+                    'user_agent' => request()->userAgent(),
+                ]);
+
                 return response()->json([
                     'success' => false,
                     'message' => 'Salon non trouvé',
@@ -234,10 +399,23 @@ class SalonController extends Controller
             }
 
             // Check authorization
-            $user = Auth::user();
             $owner = SalonOwner::where('id_user', $user->id_user)->first();
 
             if (!$owner || $salon->id_owner !== $owner->id_owner) {
+                // Log: accès non autorisé
+                ActivityLog::create([
+                    'log_name' => 'salon',
+                    'action' => 'delete',
+                    'description' => 'Tentative de suppression non autorisée du salon: ' . $salon->name,
+                    'causer_type' => 'App\Models\User',
+                    'causer_id' => $user->id_user,
+                    'subject_type' => 'App\Models\Salon',
+                    'subject_id' => $salon->id_salon,
+                    'ip_address' => request()->ip(),
+                    'user_agent' => request()->userAgent(),
+                    'status' => 'failed',
+                ]);
+
                 return response()->json([
                     'success' => false,
                     'message' => 'Vous n\'êtes pas autorisé à supprimer ce salon',
@@ -248,7 +426,30 @@ class SalonController extends Controller
             // Soft delete by deactivating
             $salon->update([
                 'is_active' => false,
-                'status' => 'inactive',
+                'status' => 'SUSPENDED',
+            ]);
+
+            // Log succès: suppression du salon
+            ActivityLog::create([
+                'log_name' => 'salon',
+                'action' => 'delete',
+                'description' => 'Salon désactivé: ' . $salon->name,
+                'causer_type' => 'App\Models\User',
+                'causer_id' => $user->id_user,
+                'subject_type' => 'App\Models\Salon',
+                'subject_id' => $salon->id_salon,
+                'ip_address' => request()->ip(),
+                'user_agent' => request()->userAgent(),
+                'status' => 'success',
+            ]);
+
+            SystemLog::create([
+                'id_user' => $user->id_user,
+                'action_type' => 'salon_deleted',
+                'table_name' => 'salons',
+                'record_id' => $salon->id_salon,
+                'ip_address' => request()->ip(),
+                'user_agent' => request()->userAgent(),
             ]);
 
             return response()->json([
@@ -256,6 +457,31 @@ class SalonController extends Controller
                 'message' => 'Salon désactivé avec succès',
             ]);
         } catch (\Exception $e) {
+            $user = Auth::user();
+
+            // Log erreur: exception lors de la suppression
+            ActivityLog::create([
+                'log_name' => 'salon',
+                'action' => 'delete',
+                'description' => 'Erreur lors de la désactivation du salon: ' . $e->getMessage(),
+                'causer_type' => 'App\Models\User',
+                'causer_id' => $user->id_user ?? null,
+                'subject_type' => 'App\Models\Salon',
+                'subject_id' => $id,
+                'ip_address' => request()->ip(),
+                'user_agent' => request()->userAgent(),
+                'status' => 'failed',
+            ]);
+
+            SystemLog::create([
+                'id_user' => $user->id_user ?? null,
+                'action_type' => 'salon_delete_error',
+                'table_name' => 'salons',
+                'record_id' => $id,
+                'ip_address' => request()->ip(),
+                'user_agent' => request()->userAgent(),
+            ]);
+
             return response()->json([
                 'success' => false,
                 'message' => 'Erreur lors de la suppression du salon',
@@ -371,9 +597,41 @@ class SalonController extends Controller
     public function activate($id): JsonResponse
     {
         try {
+            $user = Auth::user();
             $salon = Salon::find($id);
 
+            // Vérifier que l'utilisateur est admin
+            if ($user->primary_role !== 'admin') {
+                // Log: accès non autorisé (pas admin)
+                ActivityLog::create([
+                    'log_name' => 'salon',
+                    'action' => 'activate',
+                    'description' => 'Tentative d\'activation par non-admin du salon ID: ' . $id,
+                    'causer_type' => 'App\Models\User',
+                    'causer_id' => $user->id_user,
+                    'ip_address' => request()->ip(),
+                    'user_agent' => request()->userAgent(),
+                    'status' => 'failed',
+                ]);
+
+                return response()->json([
+                    'success' => false,
+                    'message' => 'Accès refusé. Seuls les administrateurs peuvent activer les salons',
+                    'error_code' => 'ADMIN_ONLY',
+                ], 403);
+            }
+
             if (!$salon) {
+                // Log: salon non trouvé
+                SystemLog::create([
+                    'id_user' => $user->id_user,
+                    'action_type' => 'salon_activate_failed',
+                    'table_name' => 'salons',
+                    'record_id' => $id,
+                    'ip_address' => request()->ip(),
+                    'user_agent' => request()->userAgent(),
+                ]);
+
                 return response()->json([
                     'success' => false,
                     'message' => 'Salon non trouvé',
@@ -381,21 +639,32 @@ class SalonController extends Controller
                 ], 404);
             }
 
-            // Check authorization
-            $user = Auth::user();
-            $owner = SalonOwner::where('id_user', $user->id_user)->first();
-
-            if (!$owner || $salon->id_owner !== $owner->id_owner) {
-                return response()->json([
-                    'success' => false,
-                    'message' => 'Vous n\'êtes pas autorisé à activer ce salon',
-                    'error_code' => 'UNAUTHORIZED',
-                ], 403);
-            }
-
             $salon->update([
                 'is_active' => true,
-                'status' => 'active',
+                'status' => 'APPROVED',
+            ]);
+
+            // Log succès: activation du salon
+            ActivityLog::create([
+                'log_name' => 'salon',
+                'action' => 'activate',
+                'description' => 'Salon activé par admin: ' . $salon->name,
+                'causer_type' => 'App\Models\User',
+                'causer_id' => $user->id_user,
+                'subject_type' => 'App\Models\Salon',
+                'subject_id' => $salon->id_salon,
+                'ip_address' => request()->ip(),
+                'user_agent' => request()->userAgent(),
+                'status' => 'success',
+            ]);
+
+            SystemLog::create([
+                'id_user' => $user->id_user,
+                'action_type' => 'salon_activated',
+                'table_name' => 'salons',
+                'record_id' => $salon->id_salon,
+                'ip_address' => request()->ip(),
+                'user_agent' => request()->userAgent(),
             ]);
 
             return response()->json([
@@ -406,6 +675,31 @@ class SalonController extends Controller
                 ],
             ]);
         } catch (\Exception $e) {
+            $user = Auth::user();
+
+            // Log erreur: exception lors de l'activation
+            ActivityLog::create([
+                'log_name' => 'salon',
+                'action' => 'activate',
+                'description' => 'Erreur lors de l\'activation du salon: ' . $e->getMessage(),
+                'causer_type' => 'App\Models\User',
+                'causer_id' => $user->id_user ?? null,
+                'subject_type' => 'App\Models\Salon',
+                'subject_id' => $id,
+                'ip_address' => request()->ip(),
+                'user_agent' => request()->userAgent(),
+                'status' => 'failed',
+            ]);
+
+            SystemLog::create([
+                'id_user' => $user->id_user ?? null,
+                'action_type' => 'salon_activate_error',
+                'table_name' => 'salons',
+                'record_id' => $id,
+                'ip_address' => request()->ip(),
+                'user_agent' => request()->userAgent(),
+            ]);
+
             return response()->json([
                 'success' => false,
                 'message' => 'Erreur lors de l\'activation du salon',

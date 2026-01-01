@@ -126,20 +126,6 @@ class AuthService
             'verified' => false,
         ]);
 
-        // Créer le salon associé
-        if (isset($data['salon_name'])) {
-            Salon::create([
-                'id_owner' => $owner->id_owner,
-                'name' => $data['salon_name'],
-                'address' => $data['address'] ?? '',
-                'city' => $data['city'] ?? '',
-                'phone' => $data['phone'] ?? '',
-                'email' => $user->email,
-                'currency' => $data['currency'] ?? 'EUR',
-                'status' => 'PENDING',
-            ]);
-        }
-
         return $owner;
     }
 

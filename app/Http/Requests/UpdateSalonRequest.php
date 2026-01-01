@@ -25,15 +25,15 @@ class UpdateSalonRequest extends FormRequest
             'logo_url' => 'nullable|string|max:500|url',
             'address' => 'sometimes|required|string|max:500',
             'city' => 'sometimes|required|string|max:100',
-            'postal_code' => 'nullable|string|max:20',
             'latitude' => 'nullable|numeric|between:-90,90',
             'longitude' => 'nullable|numeric|between:-180,180',
             'phone' => 'sometimes|required|string|max:20',
             'email' => 'sometimes|required|email|max:255',
-            'website' => 'nullable|string|max:500|url',
             'currency' => 'sometimes|required|string|size:3',
             'cancellation_window_hours' => 'sometimes|required|integer|min:0|max:720',
             'price_range' => 'nullable|string|in:budget,standard,premium,luxury',
+            'capacity' => 'nullable|integer|min:1|max:10000',
+            'status' => 'nullable|string|in:PENDING,APPROVED,REJECTED,SUSPENDED',
         ];
     }
 
@@ -50,7 +50,6 @@ class UpdateSalonRequest extends FormRequest
             'address.required' => 'L\'adresse est obligatoire',
             'address.max' => 'L\'adresse ne doit pas dépasser 500 caractères',
             'city.required' => 'La ville est obligatoire',
-            'postal_code.max' => 'Le code postal ne doit pas dépasser 20 caractères',
             'latitude.numeric' => 'La latitude doit être un nombre',
             'latitude.between' => 'La latitude doit être entre -90 et 90',
             'longitude.numeric' => 'La longitude doit être un nombre',
@@ -59,7 +58,6 @@ class UpdateSalonRequest extends FormRequest
             'phone.max' => 'Le numéro de téléphone ne doit pas dépasser 20 caractères',
             'email.required' => 'L\'email est obligatoire',
             'email.email' => 'L\'email doit être une adresse email valide',
-            'website.url' => 'Le site web doit être une URL valide',
             'currency.required' => 'La devise est obligatoire',
             'currency.size' => 'La devise doit être un code ISO 4217 (3 caractères)',
             'cancellation_window_hours.required' => 'La fenêtre d\'annulation est obligatoire',
@@ -67,6 +65,10 @@ class UpdateSalonRequest extends FormRequest
             'cancellation_window_hours.min' => 'La fenêtre d\'annulation doit être au minimum 0',
             'cancellation_window_hours.max' => 'La fenêtre d\'annulation ne doit pas dépasser 720 heures',
             'price_range.in' => 'La gamme de prix doit être l\'une des suivantes: budget, standard, premium, luxury',
+            'capacity.integer' => 'La capacité doit être un nombre entier',
+            'capacity.min' => 'La capacité doit être au minimum 1',
+            'capacity.max' => 'La capacité ne doit pas dépasser 10000',
+            'status.in' => 'Le statut doit être l\'un des suivants: PENDING, APPROVED, REJECTED, SUSPENDED',
         ];
     }
 }

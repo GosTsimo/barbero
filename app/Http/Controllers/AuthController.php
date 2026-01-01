@@ -521,15 +521,12 @@ class AuthController extends Controller
                 ], 400);
             }
 
-            // Créer le profil salon_owner et le salon associé
+            // Créer le profil salon_owner (SANS création de salon)
             $salonOwner = $this->authService->createSalonOwnerProfile($user, $request->validated());
 
             if (!$salonOwner) {
                 throw new \Exception('Impossible de créer le profil de propriétaire de salon');
             }
-
-            // Récupérer le salon créé
-            $salon = $salonOwner->salons()->first();
 
             // Ajouter le rôle salon_owner aux active_roles
             $activeRoles = json_decode($user->active_roles, true) ?? [];
@@ -573,7 +570,6 @@ class AuthController extends Controller
                 'data' => [
                     'user' => $user,
                     'salon_owner' => $salonOwner,
-                    'salon' => $salon,
                     'primary_role' => 'salon_owner'
                 ]
             ], 201);

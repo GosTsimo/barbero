@@ -65,19 +65,18 @@ class Salon extends Model
 | `logo_url` | string | URL du logo | Oui |
 | `address` | string | Adresse | Non |
 | `city` | string | Ville | Non |
-| `postal_code` | string | Code postal | Oui |
 | `latitude` | float | Latitude (GPS) | Oui |
 | `longitude` | float | Longitude (GPS) | Oui |
 | `phone` | string | Numéro de téléphone | Non |
 | `email` | string | Email du salon | Non |
-| `website` | string | Site web | Oui |
 | `currency` | string | Devise (code ISO) | Non |
 | `cancellation_window_hours` | int | Fenêtre d'annulation en heures | Non |
 | `is_active` | boolean | État actif/inactif | Non |
-| `status` | string | État du salon (active/inactive) | Non |
+| `status` | enum | État du salon (PENDING, APPROVED, REJECTED, SUSPENDED) | Non (default: PENDING) |
 | `rating` | float | Note moyenne (0-5) | Non |
 | `total_reviews` | int | Nombre total d'avis | Non |
 | `price_range` | string | Gamme de prix | Oui |
+| `capacity` | int | Capacité du salon | Oui |
 | `created_at` | timestamp | Date de création | Non |
 | `updated_at` | timestamp | Date de mise à jour | Non |
 
@@ -121,12 +120,10 @@ GET /api/salons?city=Paris&status=active&per_page=20&page=1
                 "logo_url": "https://example.com/logo1.png",
                 "address": "123 Avenue des Champs",
                 "city": "Paris",
-                "postal_code": "75008",
                 "latitude": 48.8699,
                 "longitude": 2.3077,
                 "phone": "+33123456789",
                 "email": "contact@barbero.fr",
-                "website": "https://barbero.fr",
                 "currency": "EUR",
                 "cancellation_window_hours": 24,
                 "is_active": true,
@@ -134,6 +131,7 @@ GET /api/salons?city=Paris&status=active&per_page=20&page=1
                 "rating": 4.8,
                 "total_reviews": 152,
                 "price_range": "premium",
+                "capacity": 12,
                 "barbers_count": 8,
                 "services_count": 12,
                 "created_at": "2025-01-15T10:30:00Z",
@@ -172,15 +170,14 @@ POST /api/salons
     "logo_url": "https://example.com/logo.png",
     "address": "123 Avenue des Champs",
     "city": "Paris",
-    "postal_code": "75008",
     "latitude": 48.8699,
     "longitude": 2.3077,
     "phone": "+33123456789",
     "email": "contact@barbero.fr",
-    "website": "https://barbero.fr",
     "currency": "EUR",
     "cancellation_window_hours": 24,
-    "price_range": "premium"
+    "price_range": "premium",
+    "capacity": 12
 }
 ```
 
@@ -198,19 +195,18 @@ POST /api/salons
             "logo_url": "https://example.com/logo.png",
             "address": "123 Avenue des Champs",
             "city": "Paris",
-            "postal_code": "75008",
             "latitude": 48.8699,
             "longitude": 2.3077,
             "phone": "+33123456789",
             "email": "contact@barbero.fr",
-            "website": "https://barbero.fr",
             "currency": "EUR",
             "cancellation_window_hours": 24,
             "is_active": true,
-            "status": "active",
+            "status": "PENDING",
             "rating": 0,
             "total_reviews": 0,
             "price_range": "premium",
+            "capacity": 12,
             "owner": {
                 "id_owner": 5,
                 "business_name": "Barbero SARL",
@@ -258,12 +254,10 @@ GET /api/salons/1
             "logo_url": "https://example.com/logo.png",
             "address": "123 Avenue des Champs",
             "city": "Paris",
-            "postal_code": "75008",
             "latitude": 48.8699,
             "longitude": 2.3077,
             "phone": "+33123456789",
             "email": "contact@barbero.fr",
-            "website": "https://barbero.fr",
             "currency": "EUR",
             "cancellation_window_hours": 24,
             "is_active": true,
@@ -271,6 +265,7 @@ GET /api/salons/1
             "rating": 4.8,
             "total_reviews": 152,
             "price_range": "premium",
+            "capacity": 12,
             "owner": {
                 "id_owner": 5,
                 "business_name": "Barbero SARL",
@@ -306,7 +301,8 @@ PUT /api/salons/{id}
     "name": "Barbero Premium Paris - Updated",
     "description": "Salon haut de gamme au centre de Paris avec nouveaux services",
     "cancellation_window_hours": 48,
-    "price_range": "luxury"
+    "price_range": "luxury",
+    "capacity": 15
 }
 ```
 
@@ -324,12 +320,10 @@ PUT /api/salons/{id}
             "logo_url": "https://example.com/logo.png",
             "address": "123 Avenue des Champs",
             "city": "Paris",
-            "postal_code": "75008",
             "latitude": 48.8699,
             "longitude": 2.3077,
             "phone": "+33123456789",
             "email": "contact@barbero.fr",
-            "website": "https://barbero.fr",
             "currency": "EUR",
             "cancellation_window_hours": 48,
             "is_active": true,
@@ -337,6 +331,7 @@ PUT /api/salons/{id}
             "rating": 4.8,
             "total_reviews": 152,
             "price_range": "luxury",
+            "capacity": 15,
             "owner": {
                 "id_owner": 5,
                 "business_name": "Barbero SARL",
@@ -387,9 +382,9 @@ DELETE /api/salons/1
 POST /api/salons/{id}/activate
 ```
 
-**Description :** Réactive un salon désactivé. Seul le propriétaire peut activer.
+**Description :** Active un salon désactivé. **Seul un administrateur peut activer un salon.**
 
-**Authentification :** Requise (auth:sanctum)
+**Authentification :** Requise (auth:sanctum + rôle admin)
 
 **Paramètres URL :**
 - `id` (int) - ID du salon
@@ -397,6 +392,7 @@ POST /api/salons/{id}/activate
 **Exemple de requête :**
 ```bash
 POST /api/salons/1/activate
+Authorization: Bearer ADMIN_TOKEN
 ```
 
 **Réponse (200 OK) :**
@@ -410,10 +406,20 @@ POST /api/salons/1/activate
             "id_owner": 5,
             "name": "Barbero Premium Paris",
             "is_active": true,
-            "status": "active",
+            "status": "APPROVED",
             // ... autres champs
         }
     }
+}
+```
+
+**Erreurs possibles:**
+```json
+{
+    "success": false,
+    "message": "Accès refusé. Seuls les administrateurs peuvent activer les salons",
+    "error_code": "ADMIN_ONLY",
+    "status": 403
 }
 ```
 
