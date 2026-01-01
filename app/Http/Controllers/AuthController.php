@@ -1,0 +1,680 @@
+<?php
+
+namespace App\Http\Controllers;
+
+use App\Models\User;
+use App\Models\Client;
+use App\Models\ActivityLog;
+use App\Models\SystemLog;
+use App\Models\UserDevice;
+use App\Models\LoyaltyPoint;
+use App\Http\Requests\LoginRequest;
+use App\Http\Requests\RegisterRequest;
+use App\Services\AuthService;
+use App\Services\PasswordResetService;
+use App\Http\Requests\AddBarberRoleRequest;
+use App\Http\Requests\AddSalonOwnerRoleRequest;
+use App\Http\Requests\SendPasswordResetLinkRequest;
+use App\Http\Requests\VerifyResetCodeRequest;
+use App\Http\Requests\ConfirmPasswordResetRequest;
+use Illuminate\Support\Facades\Hash;
+use Illuminate\Support\Facades\DB;
+
+class AuthController extends Controller
+{
+    protected $authService;
+    protected $passwordResetService;
+
+    public function __construct(AuthService $authService, PasswordResetService $passwordResetService)
+    {
+        $this->authService = $authService;
+        $this->passwordResetService = $passwordResetService;
+    }
+
+    /**
+     * Inscrire un nouvel utilisateur avec gestion des rôles
+     */
+    public function register(RegisterRequest $request)
+    {
+        try {
+            DB::beginTransaction();
+            
+            // Créer l'utilisateur
+            $user = $this->authService->registerUser($request->validated());
+
+            // 1. Enregistrer l'activité de création de compte
+            ActivityLog::create([
+                'log_name' => 'auth',
+                'action' => 'registration',
+                'description' => 'Création initiale du compte ' . $user->primary_role,
+                'causer_type' => 'App\Models\User',
+                'causer_id' => $user->id_user,
+                'subject_type' => 'App\Models\User',
+                'subject_id' => $user->id_user,
+                'ip_address' => $request->ip(),
+                'status' => 'success',
+            ]);
+
+            // 2. Enregistrer dans les logs système
+            SystemLog::create([
+                'id_user' => $user->id_user,
+                'action_type' => 'user_created',
+                'table_name' => 'users',
+                'record_id' => $user->id_user,
+                'ip_address' => $request->ip(),
+                'user_agent' => $request->userAgent(),
+            ]);
+
+            // 3. Enregistrer le device si fourni (pour les notifications push)
+            if ($request->has('device_token') && $request->filled('device_token')) {
+                UserDevice::create([
+                    'id_user' => $user->id_user,
+                    'expo_push_token' => $request->input('device_token'),
+                    'device_type' => $request->input('device_type', 'mobile'),
+                    'device_id' => null,
+                    'last_active' => now(),
+                ]);
+            }
+
+            // 4. Initialiser les points de fidélité (bonus de bienvenue = 0)
+            // Créer seulement pour les clients
+            if ($user->primary_role === 'client') {
+                $client = $this->authService->getClientProfile($user);
+                if ($client) {
+                    LoyaltyPoint::create([
+                        'id_client' => $client->id_clients,
+                        'transaction_type' => 'earned',
+                        'source_type' => 'REGISTRATION',
+                        'points' => 0,
+                        'current_balance' => 0,
+                        'status' => 'active',
+                        'notes' => 'Points de bienvenue - Inscription',
+                    ]);
+                }
+            }
+
+            // 5. Gérer le parrainage si un code de référence est fourni
+            if ($request->has('referral_code') && $request->filled('referral_code')) {
+                $this->handleReferral($user, $request->input('referral_code'));
+            }
+
+            DB::commit();
+
+            // Générer le token d'authentification
+            $token = $user->createToken('auth_token')->plainTextToken;
+
+            return response()->json([
+                'success' => true,
+                'message' => 'Inscription réussie',
+                'data' => [
+                    'user' => $user,
+                    'token' => $token,
+                    'role' => $user->primary_role
+                ]
+            ], 201);
+
+        } catch (\Exception $e) {
+            DB::rollBack();
+            
+            // Enregistrer l'erreur
+            SystemLog::create([
+                'action_type' => 'user_creation_failed',
+                'table_name' => 'users',
+                'ip_address' => $request->ip(),
+                'user_agent' => $request->userAgent(),
+            ]);
+
+            return response()->json([
+                'success' => false,
+                'message' => 'Erreur lors de l\'inscription',
+                'error' => $e->getMessage()
+            ], 400);
+        }
+    }
+
+    /**
+     * Gérer le parrainage
+     */
+    private function handleReferral($newUser, $referralCode)
+    {
+        // Chercher le parrain dans la table clients via referral_code
+        $referrerClient = Client::where('referral_code', $referralCode)->first();
+
+        if ($referrerClient && $referrerClient->id_user !== $newUser->id_user) {
+            // Incrémenter le compteur de parrainages du parrain
+            $referrerClient->increment('referrals_count');
+
+            // Ajouter des points de fidélité au filleul (bonus de bienvenue)
+            $newClient = $this->authService->getClientProfile($newUser);
+            if ($newClient) {
+                // Créer une entrée de points de bienvenue pour le filleul
+                LoyaltyPoint::create([
+                    'id_client' => $newClient->id_clients,
+                    'transaction_type' => 'earned',
+                    'source_type' => 'REFERRAL',
+                    'points' => 50,  // Bonus pour le filleul
+                    'current_balance' => 50,
+                    'status' => 'active',
+                    'notes' => 'Bonus de bienvenue - Parrainé par: ' . $referralCode,
+                ]);
+            }
+            
+            // Ajouter une récompense au parrain (pour chaque parrainage réussi)
+            LoyaltyPoint::create([
+                'id_client' => $referrerClient->id_clients,
+                'transaction_type' => 'earned',
+                'source_type' => 'REFERRAL',
+                'points' => 25,  // Récompense pour le parrain
+                'current_balance' => 25,
+                'status' => 'active',
+                'notes' => 'Récompense de parrainage - Client invité: ' . $newUser->email,
+            ]);
+            
+            // Enregistrer l'action dans activity_logs
+            ActivityLog::create([
+                'log_name' => 'auth',
+                'action' => 'referral',
+                'description' => 'Inscription via code de parrainage: ' . $referralCode,
+                'causer_type' => 'App\Models\User',
+                'causer_id' => $newUser->id_user,
+                'subject_type' => 'App\Models\User',
+                'subject_id' => $newUser->id_user,
+                'ip_address' => request()->ip(),
+                'status' => 'success',
+            ]);
+            
+            // Enregistrer aussi l'action pour le parrain
+            ActivityLog::create([
+                'log_name' => 'auth',
+                'action' => 'referral_earned',
+                'description' => 'Nouveau client parrainé: ' . $newUser->email,
+                'causer_type' => 'App\Models\User',
+                'causer_id' => $referrerClient->id_user,
+                'subject_type' => 'App\Models\User',
+                'subject_id' => $referrerClient->id_user,
+                'ip_address' => request()->ip(),
+                'status' => 'success',
+            ]);
+        }
+    }
+
+    /**
+     * Connecter l'utilisateur avec email ou numéro de téléphone
+     */
+    public function login(LoginRequest $request)
+    {
+        try {
+            $validated = $request->validated();
+            $user = $this->authService->authenticateUser(
+                $validated['email_or_phone'],
+                $validated['password']
+            );
+
+            if (!$user) {
+                // Tentative échouée : identifiants invalides
+                ActivityLog::create([
+                    'log_name' => 'auth',
+                    'action' => 'login_failed',
+                    'description' => 'Tentative de connexion échouée - Identifiants invalides - Email/Phone: ' . $validated['email_or_phone'],
+                    'ip_address' => $request->ip(),
+                    'status' => 'failed',
+                ]);
+
+                SystemLog::create([
+                    'action_type' => 'login_failed_invalid_credentials',
+                    'table_name' => 'users',
+                    'ip_address' => $request->ip(),
+                    'user_agent' => $request->userAgent(),
+                ]);
+
+                return response()->json([
+                    'success' => false,
+                    'message' => 'Identifiants invalides'
+                ], 401);
+            }
+
+            // Vérifier que l'utilisateur est actif
+            if (!$user->is_active) {
+                // Tentative échouée : compte désactivé
+                ActivityLog::create([
+                    'log_name' => 'auth',
+                    'action' => 'login_failed',
+                    'description' => 'Tentative de connexion échouée - Compte désactivé',
+                    'causer_type' => 'App\Models\User',
+                    'causer_id' => $user->id_user,
+                    'subject_type' => 'App\Models\User',
+                    'subject_id' => $user->id_user,
+                    'ip_address' => $request->ip(),
+                    'status' => 'failed',
+                ]);
+
+                SystemLog::create([
+                    'id_user' => $user->id_user,
+                    'action_type' => 'login_failed_account_inactive',
+                    'table_name' => 'users',
+                    'record_id' => $user->id_user,
+                    'ip_address' => $request->ip(),
+                    'user_agent' => $request->userAgent(),
+                ]);
+
+                return response()->json([
+                    'success' => false,
+                    'message' => 'Compte désactivé'
+                ], 403);
+            }
+
+            // Gérer le device_token s'il est fourni
+            if ($request->has('device_token') && $request->filled('device_token')) {
+                $this->updateOrCreateDevice($user, $request);
+            }
+
+            $token = $user->createToken('auth_token')->plainTextToken;
+
+            // Mettre à jour la dernière connexion
+            $user->update(['last_login' => now()]);
+
+            // Enregistrer la connexion réussie dans activity_logs
+            ActivityLog::create([
+                'log_name' => 'auth',
+                'action' => 'login',
+                'description' => 'Connexion réussie',
+                'causer_type' => 'App\Models\User',
+                'causer_id' => $user->id_user,
+                'subject_type' => 'App\Models\User',
+                'subject_id' => $user->id_user,
+                'ip_address' => $request->ip(),
+                'status' => 'success',
+            ]);
+
+            // Enregistrer aussi dans les logs système
+            SystemLog::create([
+                'id_user' => $user->id_user,
+                'action_type' => 'user_login',
+                'table_name' => 'users',
+                'record_id' => $user->id_user,
+                'ip_address' => $request->ip(),
+                'user_agent' => $request->userAgent(),
+            ]);
+
+            return response()->json([
+                'success' => true,
+                'message' => 'Connexion réussie',
+                'data' => [
+                    'user' => $user,
+                    'token' => $token,
+                    'role' => $user->primary_role
+                ]
+            ], 200);
+
+        } catch (\Exception $e) {
+            // Erreur système lors de la connexion
+            SystemLog::create([
+                'action_type' => 'login_error',
+                'table_name' => 'users',
+                'ip_address' => $request->ip(),
+                'user_agent' => $request->userAgent(),
+            ]);
+
+            return response()->json([
+                'success' => false,
+                'message' => 'Erreur lors de la connexion',
+                'error' => $e->getMessage()
+            ], 500);
+        }
+    }
+
+    /**
+     * Mettre à jour ou créer un device pour l'utilisateur
+     * Gère les cas suivants:
+     * 1. Même token → Pas de doublon (juste marquer comme actif)
+     * 2. Nouveau token Android → AJOUTER (pas remplacer, avoir 2 Android avec tokens différents)
+     * 3. Android puis iOS → 2 devices différents stockés
+     */
+    private function updateOrCreateDevice($user, $request)
+    {
+        $expoToken = $request->input('device_token');
+        $deviceType = $request->input('device_type', 'mobile');
+
+        // CAS 1: Le expo_push_token existe déjà pour cet utilisateur
+        // → Pas de doublon, juste mettre à jour last_active
+        $existingDevice = UserDevice::where('id_user', $user->id_user)
+                                    ->where('expo_push_token', $expoToken)
+                                    ->first();
+
+        if ($existingDevice) {
+            // Même token → Juste refresh last_active
+            $existingDevice->update([
+                'last_active' => now(),
+            ]);
+            return;
+        }
+
+        // CAS 2 & 3: Nouveau token pour cet utilisateur
+        // → AJOUTER le nouveau device (pas remplacer)
+        // (Permet d'avoir 2 Android avec tokens différents, ou Android + iOS)
+        UserDevice::create([
+            'id_user' => $user->id_user,
+            'expo_push_token' => $expoToken,
+            'device_type' => $deviceType,
+            'device_id' => null,
+            'last_active' => now(),
+        ]);
+    }
+
+    /**
+     * Obtenir l'utilisateur courant
+     */
+    public function me()
+    {
+        $user = auth('sanctum')->user();
+
+        if (!$user) {
+            return response()->json([
+                'success' => false,
+                'message' => 'Non authentifié'
+            ], 401);
+        }
+
+        return response()->json([
+            'success' => true,
+            'data' => $user
+        ], 200);
+    }
+
+    /**
+     * Déconnecter l'utilisateur
+     */
+    public function logout()
+    {
+        auth('sanctum')->user()->tokens()->delete();
+
+        return response()->json([
+            'success' => true,
+            'message' => 'Déconnexion réussie'
+        ], 200);
+    }
+
+    /**
+     * Rafraîchir le token
+     */
+    public function refresh()
+    {
+        $user = auth('sanctum')->user();
+        $user->tokens()->delete();
+        $token = $user->createToken('auth_token')->plainTextToken;
+
+        return response()->json([
+            'success' => true,
+            'message' => 'Token rafraîchi',
+            'data' => [
+                'token' => $token
+            ]
+        ], 200);
+    }
+
+    /**
+     * Ajouter le rôle de barbier à un utilisateur existant
+     */
+    public function addBarberRole(AddBarberRoleRequest $request)
+    {
+        try {
+            DB::beginTransaction();
+
+            $user = auth('sanctum')->user();
+
+            // Vérifier que l'utilisateur n'a pas déjà le rôle barbier
+            if ($user->barber) {
+                return response()->json([
+                    'success' => false,
+                    'message' => 'Cet utilisateur a déjà un profil de barbier'
+                ], 400);
+            }
+
+            // Créer le profil barbier
+            $barber = $this->authService->createBarberProfile($user, $request->validated());
+
+            if (!$barber) {
+                throw new \Exception('Impossible de créer le profil de barbier');
+            }
+
+            // Ajouter le rôle barbier aux active_roles
+            $activeRoles = json_decode($user->active_roles, true) ?? [];
+            if (!in_array('barber', $activeRoles)) {
+                $activeRoles[] = 'barber';
+                $user->update(['active_roles' => json_encode($activeRoles)]);
+            }
+
+            // Enregistrer l'action dans activity_logs
+            ActivityLog::create([
+                'log_name' => 'auth',
+                'action' => 'role_added',
+                'description' => 'Rôle de barbier ajouté au compte',
+                'causer_type' => 'App\Models\User',
+                'causer_id' => $user->id_user,
+                'subject_type' => 'App\Models\Barber',
+                'subject_id' => $barber->id_barber,
+                'ip_address' => $request->ip(),
+                'user_agent' => $request->userAgent(),
+                'status' => 'success',
+            ]);
+
+            // Enregistrer dans les logs système
+            SystemLog::create([
+                'id_user' => $user->id_user,
+                'action_type' => 'barber_role_added',
+                'table_name' => 'barbers',
+                'record_id' => $barber->id_barber,
+                'ip_address' => $request->ip(),
+                'user_agent' => $request->userAgent(),
+            ]);
+
+            DB::commit();
+
+            // Rafraîchir l'utilisateur pour avoir les dernières données
+            $user->refresh();
+
+            return response()->json([
+                'success' => true,
+                'message' => 'Rôle de barbier ajouté avec succès',
+                'data' => [
+                    'user' => $user,
+                    'barber' => $barber,
+                    'primary_role' => 'barber'
+                ]
+            ], 201);
+
+        } catch (\Exception $e) {
+            DB::rollBack();
+
+            // Enregistrer l'erreur
+            SystemLog::create([
+                'id_user' => auth('sanctum')->user()?->id_user,
+                'action_type' => 'barber_role_failed',
+                'table_name' => 'barbers',
+                'ip_address' => $request->ip(),
+                'user_agent' => $request->userAgent(),
+            ]);
+
+            return response()->json([
+                'success' => false,
+                'message' => 'Erreur lors de l\'ajout du rôle de barbier',
+                'error' => $e->getMessage()
+            ], 500);
+        }
+    }
+
+    /**
+     * Ajouter le rôle de propriétaire de salon à un utilisateur existant
+     */
+    public function addSalonOwnerRole(AddSalonOwnerRoleRequest $request)
+    {
+        try {
+            DB::beginTransaction();
+
+            $user = auth('sanctum')->user();
+
+            // Vérifier que l'utilisateur n'a pas déjà le rôle salon_owner
+            if ($user->salon_owner) {
+                return response()->json([
+                    'success' => false,
+                    'message' => 'Cet utilisateur a déjà un profil de propriétaire de salon'
+                ], 400);
+            }
+
+            // Créer le profil salon_owner et le salon associé
+            $salonOwner = $this->authService->createSalonOwnerProfile($user, $request->validated());
+
+            if (!$salonOwner) {
+                throw new \Exception('Impossible de créer le profil de propriétaire de salon');
+            }
+
+            // Récupérer le salon créé
+            $salon = $salonOwner->salons()->first();
+
+            // Ajouter le rôle salon_owner aux active_roles
+            $activeRoles = json_decode($user->active_roles, true) ?? [];
+            if (!in_array('salon_owner', $activeRoles)) {
+                $activeRoles[] = 'salon_owner';
+                $user->update(['active_roles' => json_encode($activeRoles)]);
+            }
+
+            // Enregistrer l'action dans activity_logs
+            ActivityLog::create([
+                'log_name' => 'auth',
+                'action' => 'role_added',
+                'description' => 'Rôle de propriétaire de salon ajouté au compte',
+                'causer_type' => 'App\Models\User',
+                'causer_id' => $user->id_user,
+                'subject_type' => 'App\Models\SalonOwner',
+                'subject_id' => $salonOwner->id_owner,
+                'ip_address' => $request->ip(),
+                'user_agent' => $request->userAgent(),
+                'status' => 'success',
+            ]);
+
+            // Enregistrer dans les logs système
+            SystemLog::create([
+                'id_user' => $user->id_user,
+                'action_type' => 'salon_owner_role_added',
+                'table_name' => 'salon_owners',
+                'record_id' => $salonOwner->id_owner,
+                'ip_address' => $request->ip(),
+                'user_agent' => $request->userAgent(),
+            ]);
+
+            DB::commit();
+
+            // Rafraîchir l'utilisateur pour avoir les dernières données
+            $user->refresh();
+
+            return response()->json([
+                'success' => true,
+                'message' => 'Rôle de propriétaire de salon ajouté avec succès',
+                'data' => [
+                    'user' => $user,
+                    'salon_owner' => $salonOwner,
+                    'salon' => $salon,
+                    'primary_role' => 'salon_owner'
+                ]
+            ], 201);
+
+        } catch (\Exception $e) {
+            DB::rollBack();
+
+            // Enregistrer l'erreur
+            SystemLog::create([
+                'id_user' => auth('sanctum')->user()?->id_user,
+                'action_type' => 'salon_owner_role_failed',
+                'table_name' => 'salon_owners',
+                'ip_address' => $request->ip(),
+                'user_agent' => $request->userAgent(),
+            ]);
+
+            return response()->json([
+                'success' => false,
+                'message' => 'Erreur lors de l\'ajout du rôle de propriétaire de salon',
+                'error' => $e->getMessage()
+            ], 500);
+        }
+    }
+
+    /**
+     * ÉTAPE 1: Envoyer le lien de réinitialisation par email
+     */
+    public function sendPasswordResetLink(SendPasswordResetLinkRequest $request)
+    {
+        try {
+            $result = $this->passwordResetService->sendPasswordResetLink(
+                email: $request->validated()['email'],
+                ipAddress: $request->ip(),
+                userAgent: $request->userAgent()
+            );
+
+            return response()->json([
+                'success' => true,
+                'message' => $result['message'],
+                'data' => [
+                    'expires_in' => $result['expires_in'], // En minutes
+                ]
+            ], 200);
+
+        } catch (\Exception $e) {
+            return response()->json([
+                'success' => false,
+                'message' => $e->getMessage(),
+            ], 400);
+        }
+    }
+
+    /**
+     * ÉTAPE 2: Vérifier le code de réinitialisation
+     */
+    public function verifyResetCode(VerifyResetCodeRequest $request)
+    {
+        try {
+            $result = $this->passwordResetService->verifyResetCode(
+                email: $request->validated()['email'],
+                code: $request->validated()['code']
+            );
+
+            return response()->json([
+                'success' => true,
+                'message' => $result['message'],
+                'data' => [
+                    'verified' => $result['verified'],
+                ]
+            ], 200);
+
+        } catch (\Exception $e) {
+            return response()->json([
+                'success' => false,
+                'message' => $e->getMessage(),
+            ], 400);
+        }
+    }
+
+    /**
+     * ÉTAPE 3: Confirmer la réinitialisation du mot de passe
+     */
+    public function confirmPasswordReset(ConfirmPasswordResetRequest $request)
+    {
+        try {
+            $result = $this->passwordResetService->confirmPasswordReset(
+                email: $request->validated()['email'],
+                code: $request->validated()['code'],
+                newPassword: $request->validated()['password']
+            );
+
+            return response()->json([
+                'success' => true,
+                'message' => $result['message'],
+            ], 200);
+
+        } catch (\Exception $e) {
+            return response()->json([
+                'success' => false,
+                'message' => $e->getMessage(),
+            ], 400);
+        }
+    }
+}
