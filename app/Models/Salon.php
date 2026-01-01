@@ -33,6 +33,7 @@ use Illuminate\Database\Eloquent\Model;
  * @property float $rating
  * @property int $total_reviews
  * @property string|null $price_range
+ * @property int|null $capacity
  * @property Carbon $created_at
  * @property Carbon $updated_at
  * 
@@ -60,7 +61,8 @@ class Salon extends Model
 		'cancellation_window_hours' => 'int',
 		'is_active' => 'bool',
 		'rating' => 'float',
-		'total_reviews' => 'int'
+		'total_reviews' => 'int',
+		'capacity' => 'int'
 	];
 
 	protected $fillable = [
@@ -82,7 +84,8 @@ class Salon extends Model
 		'status',
 		'rating',
 		'total_reviews',
-		'price_range'
+		'price_range',
+		'capacity'
 	];
 
 	public function salon_owner()

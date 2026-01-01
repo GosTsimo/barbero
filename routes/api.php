@@ -46,6 +46,17 @@ Route::middleware('auth:sanctum')->group(function () {
 
     // Routes supplémentaires protégées (avec rate limiting global)
     Route::middleware('throttle:protected')->group(function () {
+        // Routes utilisateur
+        Route::prefix('user')->name('user.')->group(function () {
+            Route::get('/me', [\App\Http\Controllers\UserController::class, 'me'])->name('me');
+            Route::put('/profile', [\App\Http\Controllers\UserController::class, 'updateProfile'])->name('update-profile');
+            Route::get('/roles', [\App\Http\Controllers\UserController::class, 'getWithRoles'])->name('roles');
+            Route::get('/salons', [\App\Http\Controllers\UserController::class, 'getSalons'])->name('salons');
+            Route::get('/staff', [\App\Http\Controllers\UserController::class, 'getStaff'])->name('staff');
+            Route::get('/loyalty-points', [\App\Http\Controllers\UserController::class, 'getLoyaltyPoints'])->name('loyalty-points');
+        });
+
+        // Routes pour les autres ressources
         Route::apiResource('users', \App\Http\Controllers\UserController::class);
         Route::apiResource('services', \App\Http\Controllers\ServiceController::class);
         Route::apiResource('appointments', \App\Http\Controllers\AppointmentController::class);
@@ -62,6 +73,18 @@ Route::middleware('auth:sanctum')->group(function () {
             Route::delete('/{id_favorite}', [\App\Http\Controllers\UserFavoriteController::class, 'destroy'])->name('destroy');
             Route::post('/salons/{salon_id}/visit', [\App\Http\Controllers\UserFavoriteController::class, 'recordVisit'])->name('record-visit');
             Route::delete('/salons/{salon_id}', [\App\Http\Controllers\UserFavoriteController::class, 'destroySalon'])->name('destroy-salon');
+        });
+
+        // Routes pour les salons
+        Route::prefix('salons')->name('salons.')->group(function () {
+            Route::get('/', [\App\Http\Controllers\SalonController::class, 'index'])->name('index');
+            Route::post('/', [\App\Http\Controllers\SalonController::class, 'store'])->name('store');
+            Route::get('/owner/my-salons', [\App\Http\Controllers\SalonController::class, 'getOwnedSalons'])->name('my-salons');
+            Route::get('/{id}', [\App\Http\Controllers\SalonController::class, 'show'])->name('show');
+            Route::put('/{id}', [\App\Http\Controllers\SalonController::class, 'update'])->name('update');
+            Route::delete('/{id}', [\App\Http\Controllers\SalonController::class, 'destroy'])->name('destroy');
+            Route::get('/{id}/stats', [\App\Http\Controllers\SalonController::class, 'getStats'])->name('stats');
+            Route::post('/{id}/activate', [\App\Http\Controllers\SalonController::class, 'activate'])->name('activate');
         });
     });
 });

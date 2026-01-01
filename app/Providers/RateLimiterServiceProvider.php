@@ -72,9 +72,9 @@ class RateLimiterServiceProvider extends ServiceProvider
                 });
         });
 
-        // Rate limiter pour l'ajout de rôles (5 tentatives par heure par utilisateur)
+        // Rate limiter pour l'ajout de rôles (5 tentatives par 60 minutes par utilisateur)
         RateLimiter::for('add-role', function (Request $request) {
-            return Limit::perHours(1, 5)
+            return Limit::perMinutes(60, 5)
                 ->by($request->user()?->id ?: $request->ip())
                 ->response(function (Request $request, array $headers) {
                     return response()->json([

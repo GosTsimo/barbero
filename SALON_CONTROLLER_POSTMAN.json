@@ -1,0 +1,319 @@
+{
+  "info": {
+    "_postman_id": "salon-controller-collection",
+    "name": "Barbero Salon Controller API",
+    "description": "Collection complète des endpoints du SalonController pour la gestion des salons",
+    "schema": "https://schema.getpostman.com/json/collection/v2.1.0/collection.json"
+  },
+  "item": [
+    {
+      "name": "Salon Management",
+      "item": [
+        {
+          "name": "Get All Salons",
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "Authorization",
+                "value": "Bearer {{token}}",
+                "type": "text"
+              },
+              {
+                "key": "Accept",
+                "value": "application/json",
+                "type": "text"
+              }
+            ],
+            "url": {
+              "raw": "{{base_url}}/api/salons?city=Paris&status=active&per_page=15&page=1",
+              "host": [
+                "{{base_url}}"
+              ],
+              "path": [
+                "api",
+                "salons"
+              ],
+              "query": [
+                {
+                  "key": "city",
+                  "value": "Paris",
+                  "disabled": true
+                },
+                {
+                  "key": "status",
+                  "value": "active",
+                  "disabled": true
+                },
+                {
+                  "key": "per_page",
+                  "value": "15"
+                },
+                {
+                  "key": "page",
+                  "value": "1"
+                },
+                {
+                  "key": "search",
+                  "value": "Barbero",
+                  "disabled": true
+                }
+              ]
+            },
+            "description": "Récupère la liste de tous les salons avec pagination et filtres optionnels\n\n**Paramètres de requête:**\n- `per_page` (int, default: 15) - Nombre de salons par page\n- `page` (int, default: 1) - Numéro de page\n- `city` (string) - Filtrer par ville\n- `status` (string, default: 'active') - Filtrer par statut\n- `search` (string) - Rechercher par nom, email ou téléphone"
+          },
+          "response": []
+        },
+        {
+          "name": "Get Salon by ID",
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "Authorization",
+                "value": "Bearer {{token}}",
+                "type": "text"
+              },
+              {
+                "key": "Accept",
+                "value": "application/json",
+                "type": "text"
+              }
+            ],
+            "url": {
+              "raw": "{{base_url}}/api/salons/1",
+              "host": [
+                "{{base_url}}"
+              ],
+              "path": [
+                "api",
+                "salons",
+                "1"
+              ]
+            },
+            "description": "Récupère les détails complets d'un salon incluant les barbiers, services et avis"
+          },
+          "response": []
+        },
+        {
+          "name": "Create Salon",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Authorization",
+                "value": "Bearer {{token}}",
+                "type": "text"
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json",
+                "type": "text"
+              },
+              {
+                "key": "Accept",
+                "value": "application/json",
+                "type": "text"
+              }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"name\": \"Barbero Premium Paris\",\n  \"description\": \"Salon haut de gamme au centre de Paris\",\n  \"logo_url\": \"https://example.com/logo.png\",\n  \"address\": \"123 Avenue des Champs\",\n  \"city\": \"Paris\",\n  \"postal_code\": \"75008\",\n  \"latitude\": 48.8699,\n  \"longitude\": 2.3077,\n  \"phone\": \"+33123456789\",\n  \"email\": \"contact@barbero.fr\",\n  \"website\": \"https://barbero.fr\",\n  \"currency\": \"EUR\",\n  \"cancellation_window_hours\": 24,\n  \"price_range\": \"premium\"\n}"
+            },
+            "url": {
+              "raw": "{{base_url}}/api/salons",
+              "host": [
+                "{{base_url}}"
+              ],
+              "path": [
+                "api",
+                "salons"
+              ]
+            },
+            "description": "Crée un nouveau salon. Seuls les propriétaires de salon peuvent créer."
+          },
+          "response": []
+        },
+        {
+          "name": "Update Salon",
+          "request": {
+            "method": "PUT",
+            "header": [
+              {
+                "key": "Authorization",
+                "value": "Bearer {{token}}",
+                "type": "text"
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json",
+                "type": "text"
+              },
+              {
+                "key": "Accept",
+                "value": "application/json",
+                "type": "text"
+              }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"name\": \"Barbero Premium Paris - Updated\",\n  \"description\": \"Salon haut de gamme au centre de Paris avec nouveaux services\",\n  \"cancellation_window_hours\": 48,\n  \"price_range\": \"luxury\"\n}"
+            },
+            "url": {
+              "raw": "{{base_url}}/api/salons/1",
+              "host": [
+                "{{base_url}}"
+              ],
+              "path": [
+                "api",
+                "salons",
+                "1"
+              ]
+            },
+            "description": "Met à jour les informations d'un salon. Seul le propriétaire peut modifier."
+          },
+          "response": []
+        },
+        {
+          "name": "Delete (Deactivate) Salon",
+          "request": {
+            "method": "DELETE",
+            "header": [
+              {
+                "key": "Authorization",
+                "value": "Bearer {{token}}",
+                "type": "text"
+              },
+              {
+                "key": "Accept",
+                "value": "application/json",
+                "type": "text"
+              }
+            ],
+            "url": {
+              "raw": "{{base_url}}/api/salons/1",
+              "host": [
+                "{{base_url}}"
+              ],
+              "path": [
+                "api",
+                "salons",
+                "1"
+              ]
+            },
+            "description": "Désactive un salon. Seul le propriétaire peut désactiver."
+          },
+          "response": []
+        },
+        {
+          "name": "Activate Salon",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Authorization",
+                "value": "Bearer {{token}}",
+                "type": "text"
+              },
+              {
+                "key": "Accept",
+                "value": "application/json",
+                "type": "text"
+              }
+            ],
+            "url": {
+              "raw": "{{base_url}}/api/salons/1/activate",
+              "host": [
+                "{{base_url}}"
+              ],
+              "path": [
+                "api",
+                "salons",
+                "1",
+                "activate"
+              ]
+            },
+            "description": "Réactive un salon désactivé. Seul le propriétaire peut activer."
+          },
+          "response": []
+        },
+        {
+          "name": "Get My Salons",
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "Authorization",
+                "value": "Bearer {{token}}",
+                "type": "text"
+              },
+              {
+                "key": "Accept",
+                "value": "application/json",
+                "type": "text"
+              }
+            ],
+            "url": {
+              "raw": "{{base_url}}/api/salons/owner/my-salons",
+              "host": [
+                "{{base_url}}"
+              ],
+              "path": [
+                "api",
+                "salons",
+                "owner",
+                "my-salons"
+              ]
+            },
+            "description": "Récupère tous les salons de l'utilisateur propriétaire actuel."
+          },
+          "response": []
+        },
+        {
+          "name": "Get Salon Stats",
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "Authorization",
+                "value": "Bearer {{token}}",
+                "type": "text"
+              },
+              {
+                "key": "Accept",
+                "value": "application/json",
+                "type": "text"
+              }
+            ],
+            "url": {
+              "raw": "{{base_url}}/api/salons/1/stats",
+              "host": [
+                "{{base_url}}"
+              ],
+              "path": [
+                "api",
+                "salons",
+                "1",
+                "stats"
+              ]
+            },
+            "description": "Récupère les statistiques d'un salon (barbiers, services, réservations, etc.). Seul le propriétaire peut consulter."
+          },
+          "response": []
+        }
+      ]
+    }
+  ],
+  "variable": [
+    {
+      "key": "base_url",
+      "value": "http://localhost:8000",
+      "type": "string"
+    },
+    {
+      "key": "token",
+      "value": "",
+      "type": "string"
+    }
+  ]
+}
