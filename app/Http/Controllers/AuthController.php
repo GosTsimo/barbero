@@ -17,6 +17,7 @@ use App\Http\Requests\AddSalonOwnerRoleRequest;
 use App\Http\Requests\SendPasswordResetLinkRequest;
 use App\Http\Requests\VerifyResetCodeRequest;
 use App\Http\Requests\ConfirmPasswordResetRequest;
+use App\Http\Requests\CreateAdminRequest;
 use Illuminate\Support\Facades\Hash;
 use Illuminate\Support\Facades\DB;
 
@@ -38,6 +39,16 @@ class AuthController extends Controller
     {
         try {
             DB::beginTransaction();
+
+            // Log tentative si 'admin' est fourni (double protection)
+            if ($request->filled('role') && $request->input('role') === 'admin') {
+                SystemLog::create([
+                    'action_type' => 'register_admin_attempt',
+                    'table_name' => 'users',
+                    'ip_address' => $request->ip(),
+                    'user_agent' => $request->userAgent(),
+                ]);
+            }
             
             // Créer l'utilisateur
             $user = $this->authService->registerUser($request->validated());
@@ -671,6 +682,103 @@ class AuthController extends Controller
                 'success' => false,
                 'message' => $e->getMessage(),
             ], 400);
+        }
+    }
+
+    /**
+     * Créer un compte administrateur
+     * POST /api/auth/create-admin
+     * Admin only (protected by AdminMiddleware)
+     */
+    public function createAdmin(CreateAdminRequest $request)
+    {
+        try {
+            $user = Auth::user();
+
+            DB::beginTransaction();
+
+            // Créer l'utilisateur admin
+            $newAdmin = User::create([
+                'name' => $request->name,
+                'email' => $request->email,
+                'password_hash' => Hash::make($request->password),
+                'primary_role' => 'admin',
+                'language' => $request->language ?? 'en',
+                'is_active' => true,
+                'is_deleted' => false,
+            ]);
+
+            // Enregistrer l'activité
+            ActivityLog::create([
+                'log_name' => 'auth',
+                'action' => 'create_admin',
+                'description' => 'Compte admin créé: ' . $newAdmin->email,
+                'causer_type' => 'App\Models\User',
+                'causer_id' => $user->id_user,
+                'subject_type' => 'App\Models\User',
+                'subject_id' => $newAdmin->id_user,
+                'ip_address' => $request->ip(),
+                'user_agent' => $request->userAgent(),
+                'status' => 'success',
+            ]);
+
+            // Enregistrer dans les logs système
+            SystemLog::create([
+                'id_user' => $user->id_user,
+                'action_type' => 'admin_created',
+                'table_name' => 'users',
+                'record_id' => $newAdmin->id_user,
+                'ip_address' => $request->ip(),
+                'user_agent' => $request->userAgent(),
+            ]);
+
+            DB::commit();
+
+            return response()->json([
+                'success' => true,
+                'message' => 'Compte administrateur créé avec succès',
+                'data' => [
+                    'admin' => [
+                        'id_user' => $newAdmin->id_user,
+                        'name' => $newAdmin->name,
+                        'email' => $newAdmin->email,
+                        'primary_role' => $newAdmin->primary_role,
+                        'is_active' => $newAdmin->is_active,
+                        'created_at' => $newAdmin->created_at,
+                    ],
+                ],
+            ], 201);
+        } catch (\Exception $e) {
+            DB::rollBack();
+            $user = Auth::user();
+
+            // Enregistrer l'erreur
+            ActivityLog::create([
+                'log_name' => 'auth',
+                'action' => 'create_admin',
+                'description' => 'Erreur lors de la création d\'admin: ' . $e->getMessage(),
+                'causer_type' => 'App\Models\User',
+                'causer_id' => $user->id_user,
+                'ip_address' => $request->ip(),
+                'user_agent' => $request->userAgent(),
+                'status' => 'failed',
+            ]);
+
+            SystemLog::create([
+                'id_user' => $user->id_user,
+                'action_type' => 'admin_create_error',
+                'table_name' => 'users',
+                'record_id' => null,
+                'ip_address' => $request->ip(),
+                'user_agent' => $request->userAgent(),
+            ]);
+
+            return response()->json([
+                'success' => false,
+                'message' => 'Erreur lors de la création du compte administrateur',
+                'error_code' => 'CREATE_ADMIN_ERROR',
+                'error' => $e->getMessage(),
+            ], 500);
         }
     }
 }

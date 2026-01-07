@@ -26,7 +26,7 @@ class RegisterRequest extends FormRequest
             'email' => 'required|email|unique:users,email',
             'phone_number' => 'nullable|string|max:20|unique:users,phone_number',
             'password' => 'required|string|min:6|confirmed',
-            'role' => 'nullable|in:client,barber,salon_owner',
+            'role' => 'nullable|in:client,barber,salon_owner|not_in:admin',
             'language' => 'nullable|in:FR,EN,ES,AR,DE',
             
             // Champs spécifiques pour barbier
@@ -35,8 +35,7 @@ class RegisterRequest extends FormRequest
             'id_salon' => 'required_if:role,barber|integer|exists:salons,id_salon',
             
             // Champs spécifiques pour propriétaire de salon
-            'business_name' => 'nullable|string|max:255',
-            'salon_name' => 'required_if:role,salon_owner|string|max:255',
+            'business_name' => 'required_if:role,salon_owner|string|max:255',
             'address' => 'nullable|string',
             'city' => 'nullable|string|max:100',
             'currency' => 'nullable|string|size:3',
@@ -69,9 +68,10 @@ class RegisterRequest extends FormRequest
             'password.min' => 'Le mot de passe doit contenir au moins 6 caractères',
             'password.confirmed' => 'Les mots de passe ne correspondent pas',
             'role.in' => 'Le rôle doit être: client, barber ou salon_owner',
+            'role.not_in' => 'Le rôle admin ne peut pas être donné lors de l\'inscription',
             'id_salon.required_if' => 'Un salon est requis pour les barbiers',
             'id_salon.exists' => 'Le salon sélectionné n\'existe pas',
-            'salon_name.required_if' => 'Le nom du salon est requis pour les propriétaires',
+            'business_name.required_if' => 'Le nom de l\'entreprise est requis pour les propriétaires de salon',
         ];
     }
 }

@@ -30,7 +30,7 @@ class RateLimiterServiceProvider extends ServiceProvider
 
         // Rate limiter pour l'enregistrement (3 comptes par 30 minutes par IP)
         RateLimiter::for('register', function (Request $request) {
-            return Limit::perMinutes(30, 3)
+            return Limit::perMinutes(30, 10)
                 ->by($request->ip())
                 ->response(function (Request $request, array $headers) {
                     return response()->json([

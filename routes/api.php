@@ -43,6 +43,9 @@ Route::middleware('auth:sanctum')->group(function () {
     Route::post('/auth/add-salon-owner-role', [AuthController::class, 'addSalonOwnerRole'])
         ->middleware('throttle:add-role')
         ->name('auth.add-salon-owner-role');
+    Route::post('/auth/create-admin', [AuthController::class, 'createAdmin'])
+        ->middleware(['throttle:create-admin', \App\Http\Middleware\AdminMiddleware::class])
+        ->name('auth.create-admin');
 
     // Routes supplémentaires protégées (avec rate limiting global)
     Route::middleware('throttle:protected')->group(function () {
@@ -85,6 +88,72 @@ Route::middleware('auth:sanctum')->group(function () {
             Route::delete('/{id}', [\App\Http\Controllers\SalonController::class, 'destroy'])->name('destroy');
             Route::get('/{id}/stats', [\App\Http\Controllers\SalonController::class, 'getStats'])->name('stats');
             Route::post('/{id}/activate', [\App\Http\Controllers\SalonController::class, 'activate'])->name('activate');
+
+            // Routes pour les services du salon
+            Route::prefix('{id_salon}/services')->name('services.')->group(function () {
+                Route::get('/', [\App\Http\Controllers\ServicesController::class, 'index'])->name('index');
+                Route::post('/', [\App\Http\Controllers\ServicesController::class, 'store'])->name('store');
+            });
+
+            // Routes pour les disponibilités du salon
+            Route::prefix('{id_salon}/availabilities')->name('availabilities.')->group(function () {
+                Route::get('/', [\App\Http\Controllers\SalonAvailabilitiesController::class, 'index'])->name('index');
+                Route::post('/', [\App\Http\Controllers\SalonAvailabilitiesController::class, 'store'])->name('store');
+            });
+
+            // Routes pour les fermetures du salon
+            Route::prefix('{id_salon}/closures')->name('closures.')->group(function () {
+                Route::get('/', [\App\Http\Controllers\SalonClosuresController::class, 'index'])->name('index');
+                Route::post('/', [\App\Http\Controllers\SalonClosuresController::class, 'store'])->name('store');
+            });
+        });
+
+        // Routes pour les services (standalone)
+        Route::prefix('services')->name('services.')->group(function () {
+            Route::get('/{id}', [\App\Http\Controllers\ServicesController::class, 'show'])->name('show');
+            Route::put('/{id}', [\App\Http\Controllers\ServicesController::class, 'update'])->name('update');
+            Route::delete('/{id}', [\App\Http\Controllers\ServicesController::class, 'destroy'])->name('destroy');
+        });
+
+        // Routes pour les disponibilités (standalone)
+        Route::prefix('availabilities')->name('availabilities.')->group(function () {
+            Route::get('/{id}', [\App\Http\Controllers\SalonAvailabilitiesController::class, 'show'])->name('show');
+            Route::put('/{id}', [\App\Http\Controllers\SalonAvailabilitiesController::class, 'update'])->name('update');
+            Route::delete('/{id}', [\App\Http\Controllers\SalonAvailabilitiesController::class, 'destroy'])->name('destroy');
+        });
+
+        // Routes pour les fermetures (standalone)
+        Route::prefix('closures')->name('closures.')->group(function () {
+            Route::get('/{id}', [\App\Http\Controllers\SalonClosuresController::class, 'show'])->name('show');
+            Route::put('/{id}', [\App\Http\Controllers\SalonClosuresController::class, 'update'])->name('update');
+            Route::delete('/{id}', [\App\Http\Controllers\SalonClosuresController::class, 'destroy'])->name('destroy');
+        });
+
+        // Routes pour les catégories de services
+        Route::prefix('service-categories')->name('service-categories.')->group(function () {
+            Route::get('/', [\App\Http\Controllers\ServiceCategoryController::class, 'index'])->name('index');
+            Route::post('/', [\App\Http\Controllers\ServiceCategoryController::class, 'store'])->name('store');
+            Route::get('/{id}', [\App\Http\Controllers\ServiceCategoryController::class, 'show'])->name('show');
+            Route::put('/{id}', [\App\Http\Controllers\ServiceCategoryController::class, 'update'])->name('update');
+            Route::delete('/{id}', [\App\Http\Controllers\ServiceCategoryController::class, 'destroy'])->name('destroy');
+        });
+
+        // Routes pour les réservations
+        Route::prefix('reservations')->name('reservations.')->group(function () {
+            Route::get('/', [\App\Http\Controllers\ReservationController::class, 'index'])->name('index');
+            Route::post('/', [\App\Http\Controllers\ReservationController::class, 'store'])->name('store');
+            Route::get('/{id}', [\App\Http\Controllers\ReservationController::class, 'show'])->name('show');
+            Route::put('/{id}', [\App\Http\Controllers\ReservationController::class, 'update'])->name('update');
+            Route::patch('/{id}/status', [\App\Http\Controllers\ReservationController::class, 'updateStatus'])->name('update-status');
+            Route::post('/{id}/confirm', [\App\Http\Controllers\ReservationController::class, 'confirm'])->name('confirm');
+            Route::post('/{id}/reschedule', [\App\Http\Controllers\ReservationController::class, 'reschedule'])->name('reschedule');
+            Route::post('/{id}/cancel', [\App\Http\Controllers\ReservationController::class, 'cancel'])->name('cancel');
+            Route::delete('/{id}', [\App\Http\Controllers\ReservationController::class, 'destroy'])->name('destroy');
+        });
+
+        // Routes pour les créneaux disponibles
+        Route::prefix('salons')->name('salons.')->group(function () {
+            Route::get('/{id_salon}/availability-slots', [\App\Http\Controllers\ReservationController::class, 'getAvailableSlots'])->name('availability-slots');
         });
     });
 });

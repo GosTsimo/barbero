@@ -3,6 +3,7 @@
 namespace App\Http\Controllers;
 
 use App\Models\Salon;
+use App\Utils\RoleChecker;
 use App\Models\SalonOwner;
 use App\Models\ActivityLog;
 use App\Models\SystemLog;
@@ -600,8 +601,8 @@ class SalonController extends Controller
             $user = Auth::user();
             $salon = Salon::find($id);
 
-            // Vérifier que l'utilisateur est admin
-            if ($user->primary_role !== 'admin') {
+            // Vérifier que l'utilisateur est admin (vérifie aussi active_roles)
+            if (!RoleChecker::hasRole($user, 'admin')) {
                 // Log: accès non autorisé (pas admin)
                 ActivityLog::create([
                     'log_name' => 'salon',
