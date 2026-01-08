@@ -63,8 +63,18 @@ Route::middleware('auth:sanctum')->group(function () {
         Route::apiResource('users', \App\Http\Controllers\UserController::class);
         Route::apiResource('services', \App\Http\Controllers\ServiceController::class);
         Route::apiResource('appointments', \App\Http\Controllers\AppointmentController::class);
-        Route::apiResource('barbers', \App\Http\Controllers\BarberController::class);
         Route::apiResource('reviews', \App\Http\Controllers\ReviewController::class);
+
+        // Routes pour les coiffeurs (barbers)
+        Route::prefix('barbers')->name('barbers.')->group(function () {
+            Route::get('/', [\App\Http\Controllers\BarberController::class, 'index'])->name('index');
+            Route::post('/', [\App\Http\Controllers\BarberController::class, 'store'])->name('store');
+            Route::get('/{id}', [\App\Http\Controllers\BarberController::class, 'show'])->name('show');
+            Route::put('/{id}', [\App\Http\Controllers\BarberController::class, 'update'])->name('update');
+            Route::delete('/{id}', [\App\Http\Controllers\BarberController::class, 'destroy'])->name('destroy');
+            Route::get('/service/{id_service}', [\App\Http\Controllers\BarberController::class, 'getBarbersByService'])->name('by-service');
+            Route::get('/{id}/services', [\App\Http\Controllers\BarberController::class, 'getBarberServices'])->name('services');
+        });
 
         // Routes pour les favoris des utilisateurs
         Route::prefix('favorites')->name('favorites.')->group(function () {
@@ -148,12 +158,15 @@ Route::middleware('auth:sanctum')->group(function () {
             Route::post('/{id}/confirm', [\App\Http\Controllers\ReservationController::class, 'confirm'])->name('confirm');
             Route::post('/{id}/reschedule', [\App\Http\Controllers\ReservationController::class, 'reschedule'])->name('reschedule');
             Route::post('/{id}/cancel', [\App\Http\Controllers\ReservationController::class, 'cancel'])->name('cancel');
+            Route::post('/{id}/assign-barber', [\App\Http\Controllers\ReservationController::class, 'assignBarber'])->name('assign-barber');
+            Route::put('/{id}/change-barber', [\App\Http\Controllers\ReservationController::class, 'changeBarber'])->name('change-barber');
             Route::delete('/{id}', [\App\Http\Controllers\ReservationController::class, 'destroy'])->name('destroy');
         });
 
-        // Routes pour les créneaux disponibles
+        // Routes pour les créneaux disponibles et coiffeurs
         Route::prefix('salons')->name('salons.')->group(function () {
             Route::get('/{id_salon}/availability-slots', [\App\Http\Controllers\ReservationController::class, 'getAvailableSlots'])->name('availability-slots');
+            Route::get('/{id_salon}/services/{id_service}/available-barbers', [\App\Http\Controllers\ReservationController::class, 'getAvailableBarbers'])->name('available-barbers');
         });
     });
 });

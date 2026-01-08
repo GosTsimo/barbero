@@ -6,6 +6,7 @@ use App\Models\Reservation;
 use App\Models\Salon;
 use App\Models\Client;
 use App\Models\Service;
+use App\Models\Barber;
 use App\Models\SalonAvailability;
 use App\Models\SalonClosure;
 use App\Models\ActivityLog;
@@ -253,6 +254,34 @@ class ReservationController extends Controller
                 ], 422);
             }
 
+            // If barber is specified, validate it
+            $barber = null;
+            if ($request->id_barber) {
+                $barber = Barber::where('id_barber', $request->id_barber)
+                    ->where('id_salon', $request->id_salon)
+                    ->first();
+
+                if (!$barber) {
+                    return response()->json([
+                        'success' => false,
+                        'message' => 'Le coiffeur n\'existe pas ou ne travaille pas dans ce salon',
+                        'error_code' => 'BARBER_NOT_FOUND',
+                    ], 422);
+                }
+
+                // Verify barber has all requested services
+                $barberServices = $barber->services()->pluck('id_service')->toArray();
+                foreach ($request->services as $serviceId) {
+                    if (!in_array($serviceId, $barberServices)) {
+                        return response()->json([
+                            'success' => false,
+                            'message' => 'Le coiffeur n\'offre pas tous les services demandés',
+                            'error_code' => 'BARBER_SERVICE_UNAVAILABLE',
+                        ], 422);
+                    }
+                }
+            }
+
             // Calculate total price
             $totalPrice = $services->sum('price');
 
@@ -270,8 +299,20 @@ class ReservationController extends Controller
                 'status_notes' => $request->status_notes ?? null,
             ]);
 
-            // Attach services
-            $reservation->services()->attach($request->services);
+            // Attach services with proper data
+            $orderIndex = 0;
+            foreach ($request->services as $serviceId) {
+                $service = $services->find($serviceId);
+                if ($service) {
+                    $reservation->services()->attach($serviceId, [
+                        'id_barber' => $barber ? $barber->id_barber : null,
+                        'price_at_booking' => $service->price,
+                        'duration_at_booking' => $service->duration,
+                        'order_index' => $orderIndex++,
+                        'status' => 'pending',
+                    ]);
+                }
+            }
 
             ActivityLog::create([
                 'log_name' => 'reservation',
@@ -1005,5 +1046,338 @@ class ReservationController extends Controller
 
         return isset($validTransitions[$currentStatus]) && 
                in_array($newStatus, $validTransitions[$currentStatus]);
+    }
+
+    /**
+     * Get available barbers for a service in a salon
+     * GET /api/salons/{id_salon}/services/{id_service}/available-barbers
+     */
+    public function getAvailableBarbers(Request $request): JsonResponse
+    {
+        try {
+            $id_salon = $request->route('id_salon');
+            $id_service = $request->route('id_service');
+
+            // Validate salon and service exist
+            $salon = Salon::find($id_salon);
+            if (!$salon) {
+                return response()->json([
+                    'success' => false,
+                    'message' => 'Salon non trouvé',
+                    'error_code' => 'SALON_NOT_FOUND',
+                ], 404);
+            }
+
+            $service = Service::where('id_service', $id_service)
+                ->where('id_salon', $id_salon)
+                ->first();
+
+            if (!$service) {
+                return response()->json([
+                    'success' => false,
+                    'message' => 'Service non trouvé dans ce salon',
+                    'error_code' => 'SERVICE_NOT_FOUND',
+                ], 404);
+            }
+
+            // Get barbers who offer this service in this salon
+            $barbers = Barber::where('id_salon', $id_salon)
+                ->whereHas('services', function ($query) use ($id_service) {
+                    $query->where('id_service', $id_service);
+                })
+                ->with('user')
+                ->get()
+                ->map(function ($barber) {
+                    return [
+                        'id_barber' => $barber->id_barber,
+                        'name' => $barber->user->name ?? null,
+                        'phone_number' => $barber->user->phone_number ?? null,
+                        'years_of_experience' => $barber->years_of_experience,
+                        'biography' => $barber->biography,
+                        'status' => $barber->status,
+                    ];
+                });
+
+            return response()->json([
+                'success' => true,
+                'message' => 'Coiffeurs disponibles récupérés avec succès',
+                'data' => [
+                    'service' => [
+                        'id_service' => $service->id_service,
+                        'name' => $service->name,
+                    ],
+                    'salon' => [
+                        'id_salon' => $salon->id_salon,
+                        'name' => $salon->name,
+                    ],
+                    'barbers' => $barbers,
+                    'count' => $barbers->count(),
+                ],
+            ]);
+        } catch (\Exception $e) {
+            $user = Auth::user();
+
+            SystemLog::create([
+                'id_user' => $user->id_user ?? null,
+                'action_type' => 'get_available_barbers_error',
+                'table_name' => 'barbers',
+                'ip_address' => request()->ip(),
+                'user_agent' => request()->userAgent(),
+            ]);
+
+            return response()->json([
+                'success' => false,
+                'message' => 'Erreur lors de la récupération des coiffeurs disponibles',
+                'error_code' => 'GET_AVAILABLE_BARBERS_ERROR',
+                'error' => $e->getMessage(),
+            ], 500);
+        }
+    }
+
+    /**
+     * Assign barber to a reservation
+     * POST /api/reservations/{id}/assign-barber
+     */
+    public function assignBarber(Request $request, $id): JsonResponse
+    {
+        try {
+            $user = Auth::user();
+            $reservation = Reservation::find($id);
+
+            if (!$reservation) {
+                return response()->json([
+                    'success' => false,
+                    'message' => 'Réservation non trouvée',
+                    'error_code' => 'RESERVATION_NOT_FOUND',
+                ], 404);
+            }
+
+            // Authorization: Only owner or client can assign barber
+            $client = Client::where('id_user', $user->id_user)->first();
+            if ($client && $client->id_clients !== $reservation->id_client) {
+                return response()->json([
+                    'success' => false,
+                    'message' => 'Vous n\'êtes pas autorisé',
+                    'error_code' => 'UNAUTHORIZED',
+                ], 403);
+            }
+
+            // Validate request
+            $validated = $request->validate([
+                'id_barber' => 'required|integer|exists:barbers,id_barber',
+            ], [
+                'id_barber.required' => 'L\'ID du coiffeur est obligatoire',
+                'id_barber.exists' => 'Le coiffeur n\'existe pas',
+            ]);
+
+            $barber = Barber::where('id_barber', $validated['id_barber'])
+                ->where('id_salon', $reservation->id_salon)
+                ->first();
+
+            if (!$barber) {
+                return response()->json([
+                    'success' => false,
+                    'message' => 'Le coiffeur ne travaille pas dans ce salon',
+                    'error_code' => 'BARBER_NOT_IN_SALON',
+                ], 422);
+            }
+
+            // Verify barber has all reservation services
+            $serviceIds = $reservation->services()->pluck('id_service')->toArray();
+            $barberServices = $barber->services()->pluck('id_service')->toArray();
+
+            foreach ($serviceIds as $serviceId) {
+                if (!in_array($serviceId, $barberServices)) {
+                    return response()->json([
+                        'success' => false,
+                        'message' => 'Le coiffeur n\'offre pas tous les services',
+                        'error_code' => 'BARBER_SERVICE_MISMATCH',
+                    ], 422);
+                }
+            }
+
+            // Update reservation_services with barber ID
+            foreach ($serviceIds as $serviceId) {
+                $reservation->services()
+                    ->updateExistingPivot($serviceId, ['id_barber' => $barber->id_barber]);
+            }
+
+            ActivityLog::create([
+                'log_name' => 'reservation',
+                'action' => 'assign_barber',
+                'description' => 'Coiffeur assigné à la réservation: ' . $barber->user->name,
+                'causer_type' => 'App\Models\User',
+                'causer_id' => $user->id_user,
+                'subject_type' => 'App\Models\Reservation',
+                'subject_id' => $id,
+                'ip_address' => request()->ip(),
+                'user_agent' => request()->userAgent(),
+                'status' => 'success',
+            ]);
+
+            return response()->json([
+                'success' => true,
+                'message' => 'Coiffeur assigné avec succès',
+                'data' => [
+                    'id_reservation' => $reservation->id_reservation,
+                    'barber' => [
+                        'id_barber' => $barber->id_barber,
+                        'name' => $barber->user->name,
+                    ],
+                ],
+            ]);
+        } catch (\Exception $e) {
+            $user = Auth::user();
+
+            SystemLog::create([
+                'id_user' => $user->id_user ?? null,
+                'action_type' => 'assign_barber_error',
+                'table_name' => 'reservations',
+                'record_id' => $id,
+                'ip_address' => request()->ip(),
+                'user_agent' => request()->userAgent(),
+            ]);
+
+            return response()->json([
+                'success' => false,
+                'message' => 'Erreur lors de l\'assignation du coiffeur',
+                'error_code' => 'ASSIGN_BARBER_ERROR',
+                'error' => $e->getMessage(),
+            ], 500);
+        }
+    }
+
+    /**
+     * Change assigned barber for a reservation
+     * PUT /api/reservations/{id}/change-barber
+     */
+    public function changeBarber(Request $request, $id): JsonResponse
+    {
+        try {
+            $user = Auth::user();
+            $reservation = Reservation::find($id);
+
+            if (!$reservation) {
+                return response()->json([
+                    'success' => false,
+                    'message' => 'Réservation non trouvée',
+                    'error_code' => 'RESERVATION_NOT_FOUND',
+                ], 404);
+            }
+
+            // Authorization: Only owner or client can change barber
+            $client = Client::where('id_user', $user->id_user)->first();
+            if ($client && $client->id_clients !== $reservation->id_client) {
+                return response()->json([
+                    'success' => false,
+                    'message' => 'Vous n\'êtes pas autorisé',
+                    'error_code' => 'UNAUTHORIZED',
+                ], 403);
+            }
+
+            // Check if reservation has a barber assigned
+            $hasBarber = $reservation->services()
+                ->whereNotNull('id_barber')
+                ->first();
+
+            if (!$hasBarber) {
+                return response()->json([
+                    'success' => false,
+                    'message' => 'Aucun coiffeur n\'est actuellement assigné',
+                    'error_code' => 'NO_BARBER_ASSIGNED',
+                ], 422);
+            }
+
+            // Validate request
+            $validated = $request->validate([
+                'id_barber' => 'required|integer|exists:barbers,id_barber',
+            ], [
+                'id_barber.required' => 'L\'ID du nouveau coiffeur est obligatoire',
+                'id_barber.exists' => 'Le coiffeur n\'existe pas',
+            ]);
+
+            $newBarber = Barber::where('id_barber', $validated['id_barber'])
+                ->where('id_salon', $reservation->id_salon)
+                ->first();
+
+            if (!$newBarber) {
+                return response()->json([
+                    'success' => false,
+                    'message' => 'Le coiffeur ne travaille pas dans ce salon',
+                    'error_code' => 'BARBER_NOT_IN_SALON',
+                ], 422);
+            }
+
+            // Verify new barber has all reservation services
+            $serviceIds = $reservation->services()->pluck('id_service')->toArray();
+            $barberServices = $newBarber->services()->pluck('id_service')->toArray();
+
+            foreach ($serviceIds as $serviceId) {
+                if (!in_array($serviceId, $barberServices)) {
+                    return response()->json([
+                        'success' => false,
+                        'message' => 'Le nouveau coiffeur n\'offre pas tous les services',
+                        'error_code' => 'BARBER_SERVICE_MISMATCH',
+                    ], 422);
+                }
+            }
+
+            // Get old barber for logging
+            $oldBarberId = $reservation->services()->first()->pivot->id_barber;
+            $oldBarber = Barber::find($oldBarberId);
+
+            // Update reservation_services with new barber ID
+            foreach ($serviceIds as $serviceId) {
+                $reservation->services()
+                    ->updateExistingPivot($serviceId, ['id_barber' => $newBarber->id_barber]);
+            }
+
+            ActivityLog::create([
+                'log_name' => 'reservation',
+                'action' => 'change_barber',
+                'description' => 'Coiffeur changé de ' . ($oldBarber->user->name ?? 'N/A') . ' à ' . $newBarber->user->name,
+                'causer_type' => 'App\Models\User',
+                'causer_id' => $user->id_user,
+                'subject_type' => 'App\Models\Reservation',
+                'subject_id' => $id,
+                'ip_address' => request()->ip(),
+                'user_agent' => request()->userAgent(),
+                'status' => 'success',
+            ]);
+
+            return response()->json([
+                'success' => true,
+                'message' => 'Coiffeur changé avec succès',
+                'data' => [
+                    'id_reservation' => $reservation->id_reservation,
+                    'old_barber' => [
+                        'id_barber' => $oldBarber->id_barber,
+                        'name' => $oldBarber->user->name,
+                    ],
+                    'new_barber' => [
+                        'id_barber' => $newBarber->id_barber,
+                        'name' => $newBarber->user->name,
+                    ],
+                ],
+            ]);
+        } catch (\Exception $e) {
+            $user = Auth::user();
+
+            SystemLog::create([
+                'id_user' => $user->id_user ?? null,
+                'action_type' => 'change_barber_error',
+                'table_name' => 'reservations',
+                'record_id' => $id,
+                'ip_address' => request()->ip(),
+                'user_agent' => request()->userAgent(),
+            ]);
+
+            return response()->json([
+                'success' => false,
+                'message' => 'Erreur lors du changement du coiffeur',
+                'error_code' => 'CHANGE_BARBER_ERROR',
+                'error' => $e->getMessage(),
+            ], 500);
+        }
     }
 }

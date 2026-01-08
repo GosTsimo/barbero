@@ -21,6 +21,7 @@ class CreateReservationRequest extends FormRequest
     {
         return [
             'id_salon' => 'required|integer|exists:salons,id_salon',
+            'id_barber' => 'sometimes|nullable|integer|exists:barbers,id_barber',
             'reservation_date' => 'required|date_format:Y-m-d|after_or_equal:today',
             'start_time' => 'required|date_format:H:i:s',
             'end_time' => 'required|date_format:H:i:s|after:start_time',
@@ -59,6 +60,9 @@ class CreateReservationRequest extends FormRequest
             'services.*.integer' => 'Chaque service doit être un ID numérique',
             'services.*.exists' => 'Un ou plusieurs services n\'existent pas',
             
+            'id_barber.integer' => 'L\'ID du coiffeur doit être un nombre entier',
+            'id_barber.exists' => 'Le coiffeur n\'existe pas',
+            
             'is_walk_in.boolean' => 'La valeur de walk_in doit être un booléen',
             
             'source.in' => 'La source doit être l\'une des valeurs suivantes: mobile_app, web, phone, walk_in',
@@ -75,6 +79,7 @@ class CreateReservationRequest extends FormRequest
     {
         return [
             'id_salon' => 'Salon',
+            'id_barber' => 'Coiffeur',
             'reservation_date' => 'Date de réservation',
             'start_time' => 'Heure de début',
             'end_time' => 'Heure de fin',

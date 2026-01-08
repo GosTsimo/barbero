@@ -1,4 +1,59 @@
-# Release Notes
+# Release Notes - Barbero Project
+
+## [v2.1] - 2026-01-07 (Barber Management Implementation)
+
+### Added
+- **BarberController**: Complete CRUD controller for barber management
+  - `index()` - List all barbers with filtering and pagination
+  - `show()` - Get barber details with services
+  - `store()` - Create new barber with service assignment
+  - `update()` - Modify barber info and services
+  - `destroy()` - Delete barber with cascade service detachment
+  - `getBarbersByService()` - Filter barbers by service
+  - `getBarberServices()` - Get services offered by specific barber
+
+- **Request Validation Classes**:
+  - `CreateBarberRequest` - Validates barber creation input (id_user unique, id_salon, years_of_experience 0-100, biography max 1000, services array)
+  - `UpdateBarberRequest` - Validates barber update input (years_of_experience, biography, status enum, services)
+
+- **Routes Configuration**:
+  - POST `/api/barbers` - Create barber
+  - GET `/api/barbers` - List barbers with filters (salon_id, status, search, pagination)
+  - GET `/api/barbers/{id}` - Get barber details
+  - PUT `/api/barbers/{id}` - Update barber
+  - DELETE `/api/barbers/{id}` - Delete barber
+  - GET `/api/barbers/service/{id_service}` - Get barbers by service
+  - GET `/api/barbers/{id}/services` - Get barber's services
+
+- **Documentation**:
+  - `BARBER_CONTROLLER_API.md` - Complete API documentation with 7 endpoints, examples, error codes, and authorization
+
+### Features
+- Full authorization system (Admin + Salon Owner only)
+- Salon owner can only manage their own salon's barbers
+- Activity logging for all CRUD operations
+- System error logging
+- Comprehensive validation with French error messages
+- Service assignment and synchronization
+- Barber status management (ACTIVE, INACTIVE, ON_LEAVE)
+- Pagination and filtering support
+- Search by name, email, or phone
+
+### Database
+- Uses existing `barbers` table
+- Pivot table `barber_services` for many-to-many relationships
+- Activity logs recorded in `activity_logs`
+- Errors logged in `system_logs`
+
+### Security
+- Sanctum authentication required
+- Role-based access control (Admin/Salon Owner)
+- Rate limiting: 60 requests per minute
+- Comprehensive validation and error handling
+
+---
+
+## [v2.0] - 2026-01-07 (Previous Release)
 
 ## [Unreleased](https://github.com/laravel/laravel/compare/v12.11.0...12.x)
 

@@ -1,5 +1,102 @@
 # Changelog - Barbero Backend Security & Authorization Enhancement
 
+## Version 2.1 - Database Migrations & Reservation Service Enhancement
+**Release Date:** January 7, 2026
+**Status:** ✅ Complete & Production Ready
+
+### ✨ New Features
+
+#### Barber Selection in Reservation Creation ✨ **NEW**
+- **Files Modified:**
+  - `app/Http/Requests/CreateReservationRequest.php` - Added `id_barber` field
+  - `app/Http/Controllers/ReservationController.php` - Added barber validation logic
+- **Feature:** Clients can now optionally select a specific barber when creating reservations
+- **Validation:**
+  - Barber must exist in the database
+  - Barber must belong to the selected salon
+  - Barber must offer all requested services
+- **Implementation:**
+  - New optional field: `id_barber` in request body
+  - Barber ID stored in `reservation_services` table
+  - Fully backward compatible (barber selection is optional)
+- **Benefits:**
+  - Clients can request their preferred barber
+  - Improved customer satisfaction
+  - Better data tracking for barber utilization
+- **Documentation:** [BARBER_SELECTION_FEATURE.md](BARBER_SELECTION_FEATURE.md)
+
+### 🗄️ Database Migration Improvements
+
+#### 1. Cache Table Migration ✅
+- **Migration:** `2026_01_05_211525_create_cache_table.php`
+- **Purpose:** Created missing `cache` table required by Laravel cache driver
+- **Fixed Issue:** SQLSTATE[42S02] - Table 'barberia.cache' doesn't exist
+- **Impact:** Login method now works without cache errors
+
+#### 2. Personal Access Tokens Migration ✅
+- **Migration:** `2026_01_07_103346_create_personal_access_tokens_table.php`
+- **Published from:** Laravel Sanctum service provider
+- **Purpose:** Created table for API token management
+- **Fixed Issue:** SQLSTATE[42S02] - Table 'barberia.personal_access_tokens' doesn't exist
+- **Impact:** User registration with API authentication now works
+
+#### 3. Salons Table Enhancement ✅
+- **Migration:** `2026_01_07_104200_add_missing_columns_to_salons.php`
+- **Added Columns:**
+  - `capacity` (integer) - Salon capacity
+  - `address`, `city`, `postal_code` (string) - Location details
+  - `latitude`, `longitude` (decimal) - GPS coordinates
+  - `phone`, `email`, `website` (string) - Contact information
+  - `currency` (string) - Currency code
+  - `cancellation_window_hours` (integer) - Cancellation policy
+  - `is_active`, `status`, `rating`, `total_reviews` - Status tracking
+- **Fixed Issue:** SQLSTATE[42S22] - Unknown column 'capacity' in field list
+- **Impact:** Salon creation method now works with all required fields
+
+#### 4. Reservation Services Table Enhancement ✅
+- **Migration:** `2026_01_07_104600_modify_reservation_services_table.php`
+- **Modified Columns:**
+  - Made `id_barber` nullable (was required)
+  - Added `price_at_booking` (decimal) - Service price at booking time
+  - Added `discounted_price` (decimal) - Applied discount
+  - Added `duration_at_booking` (integer) - Service duration
+  - Added `order_index` (tinyint) - Service order in reservation
+  - Added `status` (enum) - Service status tracking
+  - Added `start_time`, `end_time` (time) - Service timing
+- **Fixed Issue:** SQLSTATE[HY000] - Field 'id_barber' doesn't have a default value
+- **Impact:** Reservation service creation now stores complete service information
+
+### 🔧 ReservationController Updates
+
+#### Enhanced Service Attachment Logic ✅
+- **File:** `app/Http/Controllers/ReservationController.php`
+- **Method:** `store()` - Create new reservation
+- **Changes:**
+  - Instead of simple `attach()`, now creates complete `reservation_services` entries
+  - Captures service price and duration at booking time (for historical reference)
+  - Sets order index for service sequence
+  - Initializes status as 'pending'
+  - **NEW:** Assigns barber ID to each service if specified
+- **Code Example:**
+```php
+$orderIndex = 0;
+foreach ($request->services as $serviceId) {
+    $service = $services->find($serviceId);
+    if ($service) {
+        $reservation->services()->attach($serviceId, [
+            'id_barber' => $barber ? $barber->id_barber : null,
+            'price_at_booking' => $service->price,
+            'duration_at_booking' => $service->duration,
+            'order_index' => $orderIndex++,
+            'status' => 'pending',
+        ]);
+    }
+}
+```
+- **Impact:** Reservations now properly track all service details and barber assignments
+
+---
+
 ## Version 2.0 - Multi-Role Authorization System
 **Release Date:** 2024
 **Status:** ✅ Complete & Production Ready
