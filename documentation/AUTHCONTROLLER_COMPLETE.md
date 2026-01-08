@@ -179,7 +179,7 @@ Authentifie un utilisateur avec email/téléphone et mot de passe. Supporte l'en
 #### Paramètres de requête
 ```json
 {
-  "email_or_phone": "john@example.com",  // obligatoire (email ou phone)
+  "email_or_phone": "john@example.com",  // obligatoire (email Ou phone)
   "password": "SecurePass123!",          // obligatoire
   "device_token": "expo_push_token",     // optionnel
   "device_type": "android"               // optionnel
