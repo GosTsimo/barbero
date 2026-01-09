@@ -32,6 +32,11 @@ Route::post('/auth/password/confirm-reset', [AuthController::class, 'confirmPass
     ->middleware('throttle:password-reset-request')
     ->name('auth.password-confirm-reset');
 
+// Routes publiques pour les salons
+Route::get('/salons', [\App\Http\Controllers\SalonController::class, 'index'])
+    ->middleware('throttle:public')
+    ->name('salons.public.index');
+
 // Routes protégées (avec authentification Sanctum)
 Route::middleware('auth:sanctum')->group(function () {
     Route::get('/auth/me', [AuthController::class, 'me']);
@@ -90,7 +95,6 @@ Route::middleware('auth:sanctum')->group(function () {
 
         // Routes pour les salons
         Route::prefix('salons')->name('salons.')->group(function () {
-            Route::get('/', [\App\Http\Controllers\SalonController::class, 'index'])->name('index');
             Route::post('/', [\App\Http\Controllers\SalonController::class, 'store'])->name('store');
             Route::get('/owner/my-salons', [\App\Http\Controllers\SalonController::class, 'getOwnedSalons'])->name('my-salons');
             Route::get('/{id}', [\App\Http\Controllers\SalonController::class, 'show'])->name('show');
