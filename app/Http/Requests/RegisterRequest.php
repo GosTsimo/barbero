@@ -23,8 +23,8 @@ class RegisterRequest extends FormRequest
     {
         return [
             'name' => 'required|string|max:100',
-            'email' => 'required|email|unique:users,email',
-            'phone_number' => 'nullable|string|max:20|unique:users,phone_number',
+            'email' => 'nullable|email|unique:users,email',
+            'phone_number' => 'required|string|max:20|unique:users,phone_number',
             'password' => 'required|string|min:6|confirmed',
             'role' => 'nullable|in:client,barber,salon_owner|not_in:admin',
             'language' => 'nullable|in:FR,EN,ES,AR,DE',
@@ -60,9 +60,9 @@ class RegisterRequest extends FormRequest
         return [
             'name.required' => 'Le nom est obligatoire',
             'name.max' => 'Le nom ne peut pas dépasser 100 caractères',
-            'email.required' => 'L\'email est obligatoire',
             'email.email' => 'L\'email doit être valide',
             'email.unique' => 'Cet email est déjà utilisé',
+            'phone_number.required' => 'Le numéro de téléphone est obligatoire',
             'phone_number.unique' => 'Ce numéro de téléphone est déjà utilisé',
             'password.required' => 'Le mot de passe est obligatoire',
             'password.min' => 'Le mot de passe doit contenir au moins 6 caractères',
