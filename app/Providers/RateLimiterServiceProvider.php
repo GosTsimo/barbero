@@ -113,5 +113,19 @@ class RateLimiterServiceProvider extends ServiceProvider
                     ], 429, $headers);
                 });
         });
+
+        // Rate limiter pour les endpoints publics (60 requêtes par minute par IP)
+        RateLimiter::for('public', function (Request $request) {
+            return Limit::perMinute(60)
+                ->by($request->ip())
+                ->response(function (Request $request, array $headers) {
+                    return response()->json([
+                        'success' => false,
+                        'message' => 'Trop de requêtes. Veuillez réessayer plus tard.',
+                        'error_code' => 'PUBLIC_RATE_LIMIT_EXCEEDED',
+                        'retry_after' => $headers['Retry-After'] ?? 60,
+                    ], 429, $headers);
+                });
+        });
     }
 }
