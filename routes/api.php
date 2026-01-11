@@ -58,6 +58,7 @@ Route::middleware('auth:sanctum')->group(function () {
         Route::prefix('user')->name('user.')->group(function () {
             Route::get('/me', [\App\Http\Controllers\UserController::class, 'me'])->name('me');
             Route::put('/profile', [\App\Http\Controllers\UserController::class, 'updateProfile'])->name('update-profile');
+            Route::delete('/account', [\App\Http\Controllers\UserController::class, 'deleteAccount'])->name('delete-account');
             Route::get('/roles', [\App\Http\Controllers\UserController::class, 'getWithRoles'])->name('roles');
             Route::get('/salons', [\App\Http\Controllers\UserController::class, 'getSalons'])->name('salons');
             Route::get('/staff', [\App\Http\Controllers\UserController::class, 'getStaff'])->name('staff');

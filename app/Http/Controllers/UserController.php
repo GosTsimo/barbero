@@ -413,4 +413,60 @@ class UserController extends Controller
         if ($points >= 100) return 'Bronze';
         return 'Standard';
     }
+
+    /**
+     * Delete user account (soft delete)
+     */
+    public function deleteAccount(Request $request): JsonResponse
+    {
+        try {
+            $user = $request->user();
+            $userId = $user->id_user;
+
+            // Soft delete: mark user as deleted
+            $user->update(['is_deleted' => true]);
+
+            // Revoke all API tokens
+            $user->tokens()->delete();
+
+            // Log the deletion
+            \App\Models\ActivityLog::create([
+                'log_name' => 'user',
+                'action' => 'account_deletion',
+                'description' => 'Suppression du compte utilisateur',
+                'causer_type' => 'App\Models\User',
+                'causer_id' => $userId,
+                'subject_type' => 'App\Models\User',
+                'subject_id' => $userId,
+                'ip_address' => $request->ip(),
+                'status' => 'success',
+            ]);
+
+            // Log to system logs
+            \App\Models\SystemLog::create([
+                'id_user' => $userId,
+                'action_type' => 'user_deleted',
+                'table_name' => 'users',
+                'record_id' => $userId,
+                'ip_address' => $request->ip(),
+                'user_agent' => $request->userAgent(),
+            ]);
+
+            return response()->json([
+                'success' => true,
+                'message' => 'Compte supprimé avec succès',
+                'data' => [
+                    'user_id' => $userId,
+                    'deleted_at' => now()->toIso8601String(),
+                ],
+            ]);
+        } catch (\Exception $e) {
+            return response()->json([
+                'success' => false,
+                'message' => 'Erreur lors de la suppression du compte',
+                'error_code' => 'ACCOUNT_DELETION_ERROR',
+            ], 500);
+        }
+    }
 }
+

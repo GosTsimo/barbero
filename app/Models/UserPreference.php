@@ -15,7 +15,6 @@ use Illuminate\Database\Eloquent\Model;
  * @property bool $sms_reminders
  * @property bool $promotional_offers
  * @property string $theme_mode
- * @property string $language
  * @property string $timezone
  * @property string $color_scheme
  * @property string $date_format
@@ -51,7 +50,6 @@ class UserPreference extends Model
         'sms_reminders',
         'promotional_offers',
         'theme_mode',
-        'language',
         'timezone',
         'color_scheme',
         'date_format',

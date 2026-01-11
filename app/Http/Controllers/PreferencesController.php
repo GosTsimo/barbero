@@ -23,7 +23,6 @@ class PreferencesController extends Controller
                 'sms_reminders' => true,
                 'promotional_offers' => false,
                 'theme_mode' => 'light',
-                'language' => $user->language ?? 'fr',
                 'timezone' => 'Africa/Casablanca',
                 'color_scheme' => 'blue',
                 'date_format' => 'DD/MM/YYYY',
@@ -38,6 +37,7 @@ class PreferencesController extends Controller
             'success' => true,
             'data' => [
                 'preferences' => $preferences,
+                'language' => $user->language, // Language comes from users table
             ],
         ]);
     }
@@ -56,7 +56,6 @@ class PreferencesController extends Controller
             'sms_reminders' => 'sometimes|boolean',
             'promotional_offers' => 'sometimes|boolean',
             'theme_mode' => 'sometimes|in:light,dark',
-            'language' => 'sometimes|in:fr,en,ar',
             'timezone' => 'sometimes|timezone',
             'color_scheme' => 'sometimes|string|max:50',
             'date_format' => 'sometimes|in:DD/MM/YYYY,MM/DD/YYYY,YYYY-MM-DD',
@@ -77,6 +76,7 @@ class PreferencesController extends Controller
             'message' => 'Préférences mises à jour avec succès',
             'data' => [
                 'preferences' => $preferences,
+                'language' => $user->language, // Language comes from users table
             ],
         ]);
     }
