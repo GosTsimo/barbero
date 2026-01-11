@@ -64,6 +64,12 @@ Route::middleware('auth:sanctum')->group(function () {
             Route::get('/loyalty-points', [\App\Http\Controllers\UserController::class, 'getLoyaltyPoints'])->name('loyalty-points');
         });
 
+        // Routes pour les préférences utilisateur
+        Route::prefix('preferences')->name('preferences.')->group(function () {
+            Route::get('/', [\App\Http\Controllers\PreferencesController::class, 'getPreferences'])->name('get');
+            Route::put('/', [\App\Http\Controllers\PreferencesController::class, 'updatePreferences'])->name('update');
+        });
+
         // Routes pour les autres ressources
         Route::apiResource('users', \App\Http\Controllers\UserController::class);
         Route::apiResource('services', \App\Http\Controllers\ServiceController::class);
