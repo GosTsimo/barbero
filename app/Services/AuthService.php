@@ -26,6 +26,14 @@ class AuthService
             throw new \Exception('Rôle invalide. Les rôles autorisés sont: client, barber, salon_owner');
         }
 
+        // CLIENT est toujours assigné par défaut (obligatoire)
+        $activeRoles = ['client'];
+        
+        // Ajouter le rôle principal si différent de client
+        if ($primaryRole !== 'client') {
+            $activeRoles[] = $primaryRole;
+        }
+
         // Créer l'utilisateur
         $user = User::create([
             'name' => $data['name'],
@@ -33,7 +41,7 @@ class AuthService
             'phone_number' => $data['phone_number'] ?? null,
             'password_hash' => Hash::make($data['password']),
             'primary_role' => $primaryRole,
-            'active_roles' => json_encode([$primaryRole]),
+            'active_roles' => json_encode($activeRoles),
             'is_active' => true,
             'language' => $data['language'] ?? 'FR',
         ]);
