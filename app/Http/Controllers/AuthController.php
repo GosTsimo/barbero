@@ -313,7 +313,9 @@ class AuthController extends Controller
                 'data' => [
                     'user' => $user,
                     'token' => $token,
-                    'role' => $user->primary_role
+                    'role' => $user->primary_role,
+                    'salon_id' => $this->getSalonIdForUser($user),
+                    'salon_data' => $this->getSalonDataForUser($user),
                 ]
             ], 200);
 
@@ -780,5 +782,79 @@ class AuthController extends Controller
                 'error' => $e->getMessage(),
             ], 500);
         }
+    }
+
+    /**
+     * Get salon IDs for user (if salon owner with multiple salons)
+     */
+    private function getSalonIdForUser($user)
+    {
+        if ($user->primary_role !== 'salon_owner') {
+            return null;
+        }
+
+        $owner = \App\Models\SalonOwner::where('id_user', $user->id_user)->first();
+        if (!$owner) {
+            return null;
+        }
+
+        $salons = \App\Models\Salon::where('id_owner', $owner->id_owner)
+            ->orderBy('created_at', 'desc')
+            ->get();
+
+        // Retourner le premier salon (principal) si plusieurs, sinon null
+        return $salons->count() > 0 ? $salons->first()->id_salon : null;
+    }
+
+    /**
+     * Get all salons data for user (if salon owner)
+     */
+    private function getSalonDataForUser($user)
+    {
+        if ($user->primary_role !== 'salon_owner') {
+            return null;
+        }
+
+        $owner = \App\Models\SalonOwner::where('id_user', $user->id_user)->first();
+        if (!$owner) {
+            return null;
+        }
+
+        $salons = \App\Models\Salon::where('id_owner', $owner->id_owner)
+            ->orderBy('created_at', 'desc')
+            ->get();
+
+        if ($salons->isEmpty()) {
+            return null;
+        }
+
+        // Si un seul salon, retourner objet
+        if ($salons->count() === 1) {
+            $salon = $salons->first();
+            return [
+                'id_salon' => $salon->id_salon,
+                'name' => $salon->name,
+                'email' => $salon->email,
+                'phone' => $salon->phone,
+                'address' => $salon->address,
+                'city' => $salon->city,
+                'status' => $salon->status,
+                'is_active' => $salon->is_active,
+            ];
+        }
+
+        // Si plusieurs salons, retourner tableau
+        return $salons->map(function ($salon) {
+            return [
+                'id_salon' => $salon->id_salon,
+                'name' => $salon->name,
+                'email' => $salon->email,
+                'phone' => $salon->phone,
+                'address' => $salon->address,
+                'city' => $salon->city,
+                'status' => $salon->status,
+                'is_active' => $salon->is_active,
+            ];
+        })->toArray();
     }
 }
