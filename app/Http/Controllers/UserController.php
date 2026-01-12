@@ -203,7 +203,7 @@ class UserController extends Controller
         }
 
         $staff = $user->salon_owner->salons()
-            ->with('barbers:id_barber,id_user,id_salon,is_active')
+            ->with('barbers:id_barber,id_user,id_salon,status')
             ->get()
             ->flatMap(function ($salon) {
                 return $salon->barbers->map(function ($barber) use ($salon) {
@@ -214,7 +214,8 @@ class UserController extends Controller
                         'user_email' => $barber->user->email ?? 'Unknown',
                         'salon_id' => $barber->id_salon,
                         'salon_name' => $salon->name,
-                        'is_active' => (bool) $barber->is_active,
+                        'status' => $barber->status ?? 'ACTIVE',
+                        'is_active' => $barber->status === 'ACTIVE' || $barber->status === 'active',
                         'user' => [
                             'id' => $barber->id_user,
                             'name' => $barber->user->name ?? 'Unknown',
