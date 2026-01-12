@@ -268,8 +268,19 @@ class BarberController extends Controller
 
             // If salon owner, can only update in their salon
             if (RoleChecker::hasRole($user, 'salon_owner') && !RoleChecker::hasRole($user, 'admin')) {
-                $userSalon = Salon::where('id_owner', $user->id_user)->first();
-                if (!$userSalon || $userSalon->id_salon !== $barber->id_salon) {
+                $salonOwner = \App\Models\SalonOwner::where('id_user', $user->id_user)->first();
+                
+                if (!$salonOwner) {
+                    return response()->json([
+                        'success' => false,
+                        'message' => 'Vous n\'êtes pas propriétaire de salon',
+                        'error_code' => 'NOT_SALON_OWNER',
+                    ], 403);
+                }
+                
+                // Check if barber belongs to one of owner's salons
+                $ownerSalonIds = $salonOwner->salons()->pluck('id_salon')->toArray();
+                if (!in_array($barber->id_salon, $ownerSalonIds)) {
                     return response()->json([
                         'success' => false,
                         'message' => 'Vous pouvez seulement mettre à jour les coiffeurs dans votre salon',
