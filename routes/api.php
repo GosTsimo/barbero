@@ -149,6 +149,11 @@ Route::middleware('auth:sanctum')->group(function () {
                 // Advanced Stats
                 Route::get('/consumption-stats', [\App\Http\Controllers\InventoryController::class, 'getConsumptionStats'])->name('consumption-stats');
                 Route::get('/products/{productId}/history', [\App\Http\Controllers\InventoryController::class, 'getProductHistory'])->name('product-history');
+
+                // Suppliers, Orders & Reports
+                Route::get('/suppliers', [\App\Http\Controllers\InventoryController::class, 'getSuppliers'])->name('suppliers');
+                Route::get('/orders', [\App\Http\Controllers\InventoryController::class, 'getOrders'])->name('orders');
+                Route::get('/stock-reports', [\App\Http\Controllers\InventoryController::class, 'getStockReports'])->name('stock-reports');
             });
         });
 

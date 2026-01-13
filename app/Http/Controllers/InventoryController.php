@@ -6,6 +6,9 @@ use App\Models\Inventory;
 use App\Models\Product;
 use App\Models\Salon;
 use App\Models\SalonOwner;
+use App\Models\Supplier;
+use App\Models\InventoryOrder;
+use App\Models\StockReport;
 use App\Models\StockMovement;
 use App\Models\SystemLog;
 use App\Models\ActivityLog;
@@ -686,6 +689,170 @@ class InventoryController extends Controller
                 'success' => false,
                 'message' => 'Error retrieving product history',
                 'error_code' => 'GET_HISTORY_ERROR',
+                'error' => $e->getMessage(),
+            ], 500);
+        }
+    }
+
+    /**
+     * Get suppliers for a salon
+     * GET /api/salons/{id}/inventory/suppliers
+     */
+    public function getSuppliers($salonId): JsonResponse
+    {
+        try {
+            if (!$this->verifySalonOwnership($salonId)) {
+                return response()->json([
+                    'success' => false,
+                    'message' => 'Unauthorized',
+                    'error_code' => 'UNAUTHORIZED',
+                ], 403);
+            }
+
+            $suppliers = Supplier::all()
+                ->map(fn($supplier) => [
+                    'id' => $supplier->id_supplier,
+                    'name' => $supplier->name,
+                    'status' => $supplier->status,
+                    'contact_person' => $supplier->contact_person,
+                    'email' => $supplier->email,
+                    'phone' => $supplier->phone,
+                    'address' => $supplier->address,
+                ]);
+
+            return response()->json([
+                'success' => true,
+                'message' => 'Suppliers retrieved successfully',
+                'data' => $suppliers->values(),
+            ]);
+        } catch (\Exception $e) {
+            SystemLog::create([
+                'id_user' => Auth::user()->id_user ?? null,
+                'action_type' => 'get_suppliers_error',
+                'table_name' => 'suppliers',
+                'ip_address' => request()->ip(),
+                'user_agent' => request()->userAgent(),
+            ]);
+
+            return response()->json([
+                'success' => false,
+                'message' => 'Error retrieving suppliers',
+                'error_code' => 'GET_SUPPLIERS_ERROR',
+                'error' => $e->getMessage(),
+            ], 500);
+        }
+    }
+
+    /**
+     * Get inventory orders for a salon
+     * GET /api/salons/{id}/inventory/orders
+     */
+    public function getOrders($salonId): JsonResponse
+    {
+        try {
+            if (!$this->verifySalonOwnership($salonId)) {
+                return response()->json([
+                    'success' => false,
+                    'message' => 'Unauthorized',
+                    'error_code' => 'UNAUTHORIZED',
+                ], 403);
+            }
+
+            $orders = InventoryOrder::where('id_salon', $salonId)
+                ->with(['supplier', 'items'])
+                ->orderBy('order_date', 'desc')
+                ->paginate(20);
+
+            $formatted = $orders->items();
+            $data = array_map(function ($order) {
+                return [
+                    'id' => $order->id_order,
+                    'supplier_id' => $order->id_supplier,
+                    'supplier_name' => $order->supplier->name ?? null,
+                    'order_date' => $order->order_date->format('Y-m-d'),
+                    'status' => $order->status,
+                    'total_amount' => $order->total_amount,
+                    'items_count' => $order->items->count(),
+                ];
+            }, $formatted);
+
+            return response()->json([
+                'success' => true,
+                'message' => 'Orders retrieved successfully',
+                'data' => $data,
+                'pagination' => [
+                    'page' => $orders->currentPage(),
+                    'limit' => $orders->perPage(),
+                    'total' => $orders->total(),
+                ],
+            ]);
+        } catch (\Exception $e) {
+            SystemLog::create([
+                'id_user' => Auth::user()->id_user ?? null,
+                'action_type' => 'get_orders_error',
+                'table_name' => 'inventory_orders',
+                'ip_address' => request()->ip(),
+                'user_agent' => request()->userAgent(),
+            ]);
+
+            return response()->json([
+                'success' => false,
+                'message' => 'Error retrieving orders',
+                'error_code' => 'GET_ORDERS_ERROR',
+                'error' => $e->getMessage(),
+            ], 500);
+        }
+    }
+
+    /**
+     * Get stock reports for a salon
+     * GET /api/salons/{id}/inventory/stock-reports
+     */
+    public function getStockReports($salonId): JsonResponse
+    {
+        try {
+            if (!$this->verifySalonOwnership($salonId)) {
+                return response()->json([
+                    'success' => false,
+                    'message' => 'Unauthorized',
+                    'error_code' => 'UNAUTHORIZED',
+                ], 403);
+            }
+
+            $reports = StockReport::where('id_salon', $salonId)
+                ->with(['product', 'reportedBy'])
+                ->orderBy('reported_at', 'desc')
+                ->get()
+                ->map(fn($report) => [
+                    'id' => $report->id_report,
+                    'product_id' => $report->id_product,
+                    'product_name' => $report->product->name ?? 'Unknown Product',
+                    'reported_by' => $report->reportedBy->name ?? 'Unknown',
+                    'reason' => $report->reason,
+                    'status' => $report->status,
+                    'reported_at' => $report->reported_at->format('Y-m-d\TH:i:s\Z'),
+                    'resolved_at' => $report->resolved_at ? $report->resolved_at->format('Y-m-d\TH:i:s\Z') : null,
+                    'notes' => $report->notes,
+                ]);
+
+            return response()->json([
+                'success' => true,
+                'message' => 'Stock reports retrieved successfully',
+                'data' => $reports->values(),
+            ]);
+        } catch (\Exception $e) {
+            SystemLog::create([
+                'id_user' => Auth::user()->id_user ?? null,
+                'action_type' => 'get_stock_reports_error',
+                'table_name' => 'stock_reports',
+                'ip_address' => request()->ip(),
+                'user_agent' => request()->userAgent(),
+            ]);
+
+            return response()->json([
+                'success' => false,
+                'message' => 'Error retrieving stock reports',
+                'error_code' => 'GET_REPORTS_ERROR',
                 'error' => $e->getMessage(),
             ], 500);
         }
