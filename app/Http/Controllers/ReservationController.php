@@ -9,6 +9,7 @@ use App\Models\Service;
 use App\Models\Barber;
 use App\Models\SalonAvailability;
 use App\Models\SalonClosure;
+use App\Models\SalonOwner;
 use App\Models\ActivityLog;
 use App\Models\SystemLog;
 use App\Http\Requests\CreateReservationRequest;
