@@ -210,8 +210,10 @@ class UserController extends Controller
                     return [
                         'id' => $barber->id_barber,
                         'user_id' => $barber->id_user,
-                        'user_name' => $barber->user->name ?? 'Unknown',
-                        'user_email' => $barber->user->email ?? 'Unknown',
+                        'name' => $barber->user->name ?? 'Unknown',
+                        'email' => $barber->user->email ?? 'Unknown',
+                        'role' => 'Coiffeur',
+                        'avatar' => $barber->user->avatar_url ?? null,
                         'salon_id' => $barber->id_salon,
                         'salon_name' => $salon->name,
                         'status' => $barber->status ?? 'ACTIVE',
@@ -221,6 +223,7 @@ class UserController extends Controller
                             'name' => $barber->user->name ?? 'Unknown',
                             'email' => $barber->user->email ?? 'Unknown',
                             'phone' => $barber->user->phone_number ?? null,
+                            'avatar' => $barber->user->avatar_url ?? null,
                         ],
                     ];
                 });

@@ -1000,6 +1000,12 @@ class ReservationController extends Controller
      */
     private function formatReservationData($reservation): array
     {
+        // Get first staff_id from services pivot
+        $staffId = $reservation->services()
+            ->first()
+            ?->pivot
+            ?->id_barber;
+
         return [
             'id_reservation' => $reservation->id_reservation,
             'id_client' => $reservation->id_client,
@@ -1012,6 +1018,7 @@ class ReservationController extends Controller
             'status_notes' => $reservation->status_notes,
             'is_walk_in' => $reservation->is_walk_in,
             'source' => $reservation->source,
+            'staff_id' => $staffId,
             'client' => $reservation->client ? [
                 'id_clients' => $reservation->client->id_clients,
                 'name' => $reservation->client->user->name ?? null,

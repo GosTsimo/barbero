@@ -552,6 +552,78 @@ class BarberController extends Controller
     }
 
     /**
+     * Get barber schedule
+     * GET /api/barbers/{id}/schedule
+     */
+    public function getSchedule($id): JsonResponse
+    {
+        try {
+            $barber = Barber::with('availabilities')->find($id);
+
+            if (!$barber) {
+                return response()->json([
+                    'success' => false,
+                    'message' => 'Barber not found',
+                    'error_code' => 'BARBER_NOT_FOUND',
+                ], 404);
+            }
+
+            // Days mapping
+            $daysOfWeek = [
+                0 => 'Sunday',
+                1 => 'Monday',
+                2 => 'Tuesday',
+                3 => 'Wednesday',
+                4 => 'Thursday',
+                5 => 'Friday',
+                6 => 'Saturday',
+            ];
+
+            // Group availabilities by day of week
+            $schedule = collect($daysOfWeek)->map(function ($dayName, $dayIndex) use ($barber) {
+                $availability = $barber->availabilities->where('day_of_week', $dayIndex)->first();
+
+                if ($availability) {
+                    return [
+                        'day' => $dayName,
+                        'day_of_week' => $dayIndex,
+                        'start_time' => $availability->start_time->format('H:i'),
+                        'end_time' => $availability->end_time->format('H:i'),
+                        'is_working' => true,
+                        'breaks' => [], // TODO: Add breaks table if needed
+                    ];
+                } else {
+                    return [
+                        'day' => $dayName,
+                        'day_of_week' => $dayIndex,
+                        'start_time' => null,
+                        'end_time' => null,
+                        'is_working' => false,
+                        'breaks' => [],
+                    ];
+                }
+            })->values();
+
+            return response()->json([
+                'success' => true,
+                'message' => 'Schedule retrieved successfully',
+                'data' => [
+                    'barber_id' => $barber->id_barber,
+                    'barber_name' => $barber->user->name ?? 'Unknown',
+                    'schedule' => $schedule,
+                ],
+            ]);
+        } catch (\Exception $e) {
+            return response()->json([
+                'success' => false,
+                'message' => 'Error retrieving schedule',
+                'error_code' => 'GET_SCHEDULE_ERROR',
+                'error' => $e->getMessage(),
+            ], 500);
+        }
+    }
+
+    /**
      * Format barber data for response
      */
     private function formatBarberData($barber): array
