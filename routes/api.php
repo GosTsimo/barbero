@@ -132,6 +132,24 @@ Route::middleware('auth:sanctum')->group(function () {
             Route::get('/{id}/bookings', [\App\Http\Controllers\ReservationController::class, 'getSalonBookings'])->name('bookings');
             Route::get('/{id}/walk-ins', [\App\Http\Controllers\ReservationController::class, 'getSalonWalkIns'])->name('walk-ins');
             Route::get('/{id}/cancellations', [\App\Http\Controllers\ReservationController::class, 'getSalonCancellations'])->name('cancellations');
+
+            // Routes pour l'inventaire du salon (salon owner)
+            Route::prefix('{id}/inventory')->name('inventory.')->group(function () {
+                // Products
+                Route::get('/products', [\App\Http\Controllers\InventoryController::class, 'getProducts'])->name('products');
+                Route::post('/products', [\App\Http\Controllers\InventoryController::class, 'createProduct'])->name('create-product');
+                Route::put('/products/{productId}', [\App\Http\Controllers\InventoryController::class, 'updateProduct'])->name('update-product');
+                Route::delete('/products/{productId}', [\App\Http\Controllers\InventoryController::class, 'deleteProduct'])->name('delete-product');
+
+                // Stats & Alerts
+                Route::get('/stats', [\App\Http\Controllers\InventoryController::class, 'getStats'])->name('stats');
+                Route::get('/alerts', [\App\Http\Controllers\InventoryController::class, 'getAlerts'])->name('alerts');
+                Route::put('/alerts/{alertId}', [\App\Http\Controllers\InventoryController::class, 'updateAlertStatus'])->name('update-alert');
+
+                // Advanced Stats
+                Route::get('/consumption-stats', [\App\Http\Controllers\InventoryController::class, 'getConsumptionStats'])->name('consumption-stats');
+                Route::get('/products/{productId}/history', [\App\Http\Controllers\InventoryController::class, 'getProductHistory'])->name('product-history');
+            });
         });
 
         // Routes pour les services (standalone)
