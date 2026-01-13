@@ -1380,4 +1380,239 @@ class ReservationController extends Controller
             ], 500);
         }
     }
+
+    /**
+     * Get salon bookings for salon owner
+     * GET /api/salons/{id}/bookings
+     */
+    public function getSalonBookings($id): JsonResponse
+    {
+        try {
+            $user = Auth::user();
+            $salonOwner = SalonOwner::where('id_user', $user->id_user)->first();
+
+            if (!$salonOwner) {
+                return response()->json([
+                    'success' => false,
+                    'message' => 'Vous n\'êtes pas propriétaire de salon',
+                    'error_code' => 'NOT_SALON_OWNER',
+                ], 403);
+            }
+
+            // Verify salon ownership
+            if (!in_array($id, $salonOwner->salons()->pluck('id_salon')->toArray())) {
+                return response()->json([
+                    'success' => false,
+                    'message' => 'Vous n\'êtes pas propriétaire de ce salon',
+                    'error_code' => 'UNAUTHORIZED',
+                ], 403);
+            }
+
+            // Get all reservations for salon (excluding CANCELLED)
+            $reservations = Reservation::where('id_salon', $id)
+                ->whereNotIn('status', ['CANCELLED'])
+                ->with(['client.user', 'services'])
+                ->orderBy('reservation_date', 'desc')
+                ->get();
+
+            $bookings = $reservations->map(function ($reservation) {
+                $barber = $reservation->services()
+                    ->first()
+                    ?->pivot
+                    ?->id_barber;
+
+                return [
+                    'id_reservation' => $reservation->id_reservation,
+                    'client_name' => $reservation->client?->user?->name ?? 'Unknown',
+                    'status' => $reservation->status,
+                    'staff_id' => $barber,
+                    'service_id' => $reservation->services->first()?->id_service,
+                    'reservation_date' => $reservation->reservation_date->format('Y-m-d'),
+                    'start_time' => $reservation->start_time->format('H:i:s'),
+                    'end_time' => $reservation->end_time->format('H:i:s'),
+                    'total_price' => $reservation->total_price,
+                    'is_walk_in' => $reservation->is_walk_in,
+                ];
+            });
+
+            return response()->json([
+                'success' => true,
+                'message' => 'Réservations du salon récupérées',
+                'data' => [
+                    'total' => $bookings->count(),
+                    'bookings' => $bookings->values(),
+                ],
+            ]);
+        } catch (\Exception $e) {
+            $user = Auth::user();
+
+            SystemLog::create([
+                'id_user' => $user->id_user ?? null,
+                'action_type' => 'salon_bookings_error',
+                'table_name' => 'reservations',
+                'ip_address' => request()->ip(),
+                'user_agent' => request()->userAgent(),
+            ]);
+
+            return response()->json([
+                'success' => false,
+                'message' => 'Erreur lors de la récupération des réservations',
+                'error_code' => 'GET_BOOKINGS_ERROR',
+                'error' => $e->getMessage(),
+            ], 500);
+        }
+    }
+
+    /**
+     * Get salon walk-ins for salon owner
+     * GET /api/salons/{id}/walk-ins
+     */
+    public function getSalonWalkIns($id): JsonResponse
+    {
+        try {
+            $user = Auth::user();
+            $salonOwner = SalonOwner::where('id_user', $user->id_user)->first();
+
+            if (!$salonOwner) {
+                return response()->json([
+                    'success' => false,
+                    'message' => 'Vous n\'êtes pas propriétaire de salon',
+                    'error_code' => 'NOT_SALON_OWNER',
+                ], 403);
+            }
+
+            // Verify salon ownership
+            if (!in_array($id, $salonOwner->salons()->pluck('id_salon')->toArray())) {
+                return response()->json([
+                    'success' => false,
+                    'message' => 'Vous n\'êtes pas propriétaire de ce salon',
+                    'error_code' => 'UNAUTHORIZED',
+                ], 403);
+            }
+
+            // Get walk-ins for salon
+            $walkIns = Reservation::where('id_salon', $id)
+                ->where('is_walk_in', true)
+                ->whereNotIn('status', ['CANCELLED'])
+                ->with(['client.user', 'services'])
+                ->orderBy('reservation_date', 'desc')
+                ->get();
+
+            $formatted = $walkIns->map(function ($reservation) {
+                $barber = $reservation->services()
+                    ->first()
+                    ?->pivot
+                    ?->id_barber;
+
+                return [
+                    'id_reservation' => $reservation->id_reservation,
+                    'client_name' => $reservation->client?->user?->name ?? 'Walk-in',
+                    'service_id' => $reservation->services->first()?->id_service,
+                    'staff_id' => $barber,
+                    'reservation_date' => $reservation->reservation_date->format('Y-m-d'),
+                    'start_time' => $reservation->start_time->format('H:i:s'),
+                    'status' => $reservation->status,
+                ];
+            });
+
+            return response()->json([
+                'success' => true,
+                'message' => 'Walk-ins du salon récupérés',
+                'data' => [
+                    'total' => $formatted->count(),
+                    'walk_ins' => $formatted->values(),
+                ],
+            ]);
+        } catch (\Exception $e) {
+            $user = Auth::user();
+
+            SystemLog::create([
+                'id_user' => $user->id_user ?? null,
+                'action_type' => 'salon_walkins_error',
+                'table_name' => 'reservations',
+                'ip_address' => request()->ip(),
+                'user_agent' => request()->userAgent(),
+            ]);
+
+            return response()->json([
+                'success' => false,
+                'message' => 'Erreur lors de la récupération des walk-ins',
+                'error_code' => 'GET_WALKINS_ERROR',
+                'error' => $e->getMessage(),
+            ], 500);
+        }
+    }
+
+    /**
+     * Get salon cancellations for salon owner
+     * GET /api/salons/{id}/cancellations
+     */
+    public function getSalonCancellations($id): JsonResponse
+    {
+        try {
+            $user = Auth::user();
+            $salonOwner = SalonOwner::where('id_user', $user->id_user)->first();
+
+            if (!$salonOwner) {
+                return response()->json([
+                    'success' => false,
+                    'message' => 'Vous n\'êtes pas propriétaire de salon',
+                    'error_code' => 'NOT_SALON_OWNER',
+                ], 403);
+            }
+
+            // Verify salon ownership
+            if (!in_array($id, $salonOwner->salons()->pluck('id_salon')->toArray())) {
+                return response()->json([
+                    'success' => false,
+                    'message' => 'Vous n\'êtes pas propriétaire de ce salon',
+                    'error_code' => 'UNAUTHORIZED',
+                ], 403);
+            }
+
+            // Get cancellations for salon
+            $cancellations = Reservation::where('id_salon', $id)
+                ->where('status', 'CANCELLED')
+                ->with(['client.user', 'reason_code'])
+                ->orderBy('updated_at', 'desc')
+                ->get();
+
+            $formatted = $cancellations->map(function ($reservation) {
+                return [
+                    'id_reservation' => $reservation->id_reservation,
+                    'client_name' => $reservation->client?->user?->name ?? 'Unknown',
+                    'reason' => $reservation->reason_code?->name ?? $reservation->status_notes ?? 'No reason provided',
+                    'cancelled_at' => $reservation->updated_at->format('Y-m-d H:i:s'),
+                    'original_date' => $reservation->reservation_date->format('Y-m-d'),
+                    'total_price' => $reservation->total_price,
+                ];
+            });
+
+            return response()->json([
+                'success' => true,
+                'message' => 'Annulations du salon récupérées',
+                'data' => [
+                    'total' => $formatted->count(),
+                    'cancellations' => $formatted->values(),
+                ],
+            ]);
+        } catch (\Exception $e) {
+            $user = Auth::user();
+
+            SystemLog::create([
+                'id_user' => $user->id_user ?? null,
+                'action_type' => 'salon_cancellations_error',
+                'table_name' => 'reservations',
+                'ip_address' => request()->ip(),
+                'user_agent' => request()->userAgent(),
+            ]);
+
+            return response()->json([
+                'success' => false,
+                'message' => 'Erreur lors de la récupération des annulations',
+                'error_code' => 'GET_CANCELLATIONS_ERROR',
+                'error' => $e->getMessage(),
+            ], 500);
+        }
+    }
 }

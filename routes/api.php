@@ -127,6 +127,11 @@ Route::middleware('auth:sanctum')->group(function () {
                 Route::get('/', [\App\Http\Controllers\SalonClosuresController::class, 'index'])->name('index');
                 Route::post('/', [\App\Http\Controllers\SalonClosuresController::class, 'store'])->name('store');
             });
+
+            // Routes pour les réservations du salon (salon owner)
+            Route::get('/{id}/bookings', [\App\Http\Controllers\ReservationController::class, 'getSalonBookings'])->name('bookings');
+            Route::get('/{id}/walk-ins', [\App\Http\Controllers\ReservationController::class, 'getSalonWalkIns'])->name('walk-ins');
+            Route::get('/{id}/cancellations', [\App\Http\Controllers\ReservationController::class, 'getSalonCancellations'])->name('cancellations');
         });
 
         // Routes pour les services (standalone)
