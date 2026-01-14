@@ -18,7 +18,7 @@ use App\Http\Controllers\NewsletterController;
 
 // Inscription à la newsletter / préinscription
 Route::post('/subscribe', [NewsletterController::class, 'subscribe'])
-    ->middleware('throttle:public');
+    ->middleware('throttle:subscription');
 
 // Routes publiques (sans authentification)
 Route::post('/auth/register', [AuthController::class, 'register'])

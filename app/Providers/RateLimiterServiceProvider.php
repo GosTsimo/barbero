@@ -127,5 +127,19 @@ class RateLimiterServiceProvider extends ServiceProvider
                     ], 429, $headers);
                 });
         });
+
+        // Rate limiter pour les inscriptions newsletter (5 par heure par IP)
+        RateLimiter::for('subscription', function (\Illuminate\Http\Request $request) {
+            return \Illuminate\Cache\RateLimiting\Limit::perHours(1, 5)
+                ->by($request->ip())
+                ->response(function (\Illuminate\Http\Request $request, array $headers) {
+                    return response()->json([
+                        'success' => false,
+                        'message' => 'Trop de tentatives d\'inscription. Veuillez réessayer plus tard.',
+                        'error_code' => 'SUBSCRIPTION_RATE_LIMITED',
+                        'retry_after' => $headers['Retry-After'] ?? 3600,
+                    ], 429, $headers);
+                });
+        });
     }
 }
