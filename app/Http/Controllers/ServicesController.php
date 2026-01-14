@@ -157,9 +157,9 @@ class ServicesController extends Controller
                 'price' => $request->price,
                 'id_category' => $request->id_category,
                 'gender_target' => $request->gender_target,
-                'skill_level_required' => $request->skill_level_required,
-                'buffer_before_minutes' => $request->buffer_before_minutes,
-                'buffer_after_minutes' => $request->buffer_after_minutes,
+                'skill_level_required' => $request->skill_level_required ?? 'regular',
+                'buffer_before_minutes' => $request->buffer_before_minutes ?? 0,
+                'buffer_after_minutes' => $request->buffer_after_minutes ?? 0,
                 'is_active' => $request->is_active ?? true,
                 'popularity_score' => $request->popularity_score ?? 0,
             ]);

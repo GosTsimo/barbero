@@ -26,9 +26,9 @@ class CreateServiceRequest extends FormRequest
             'price' => 'required|numeric|min:0|max:99999.99',
             'id_category' => 'required|integer|exists:service_categories,id_category',
             'gender_target' => 'required|in:all,male,female',
-            'skill_level_required' => 'required|in:junior,regular,senior,expert',
-            'buffer_before_minutes' => 'required|integer|min:0|max:120',
-            'buffer_after_minutes' => 'required|integer|min:0|max:120',
+            'skill_level_required' => 'sometimes|in:junior,regular,senior,expert',
+            'buffer_before_minutes' => 'sometimes|integer|min:0|max:120',
+            'buffer_after_minutes' => 'sometimes|integer|min:0|max:120',
             'is_active' => 'sometimes|boolean',
             'popularity_score' => 'sometimes|integer|min:0|max:100',
         ];

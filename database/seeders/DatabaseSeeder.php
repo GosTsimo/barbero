@@ -11,6 +11,10 @@ class DatabaseSeeder extends Seeder
      */
     public function run(): void
     {
+        $this->call([
+            ServiceCategorySeeder::class,
+        ]);
+
         // Seeders optionnels pour développement
         // Décommenter les lignes ci-dessous si nécessaire
         
