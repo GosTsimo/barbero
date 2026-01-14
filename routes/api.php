@@ -3,6 +3,7 @@
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Route;
 use App\Http\Controllers\AuthController;
+use App\Http\Controllers\NewsletterController;
 
 /*
 |--------------------------------------------------------------------------
@@ -14,6 +15,10 @@ use App\Http\Controllers\AuthController;
 | be assigned to the "api" middleware group. Make something great!
 |
 */
+
+// Inscription à la newsletter / préinscription
+Route::post('/subscribe', [NewsletterController::class, 'subscribe'])
+    ->middleware('throttle:public');
 
 // Routes publiques (sans authentification)
 Route::post('/auth/register', [AuthController::class, 'register'])
