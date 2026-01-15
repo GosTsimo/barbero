@@ -693,7 +693,7 @@ class BarberController extends Controller
                 'role' => 'barber',
                 'rating' => $this->getBarberRating($barber->id_barber),
                 'review_count' => $this->getReviewCount($barber->id_barber),
-                'followers_count' => $this->getFollowersCount($barber->id_user),
+                'followers_count' => $this->getFollowersCount($barber->id_barber),
                 'total_bookings_count' => $this->getTotalBookings($barber->id_barber),
                 'specialties' => $this->getBarberSpecialties($barber->id_barber),
             ];
@@ -764,13 +764,22 @@ class BarberController extends Controller
     }
 
     /**
-     * Get followers count (users who have marked barber as favorite)
+     * Get followers count (users who have marked barber's salon as favorite)
      */
-    private function getFollowersCount($userId): int
+    private function getFollowersCount($barberId): int
     {
+        // Get barber's salon
+        $barber = Barber::find($barberId);
+        
+        if (!$barber || !$barber->id_salon) {
+            return 0;
+        }
+
+        // Count users who have marked this salon as favorite
         return DB::table('user_favorites')
-            ->where('id_barber', $userId)
-            ->count();
+            ->where('salon_id', $barber->id_salon)
+            ->distinct('user_id')
+            ->count('user_id');
     }
 
     /**
