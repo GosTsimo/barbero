@@ -10,6 +10,7 @@ use App\Models\ActivityLog;
 use App\Models\SystemLog;
 use App\Models\Reservation;
 use App\Models\ReservationService;
+use App\Models\SalonAvailability;
 use App\Models\Review;
 use App\Http\Requests\CreateBarberRequest;
 use App\Http\Requests\UpdateBarberRequest;
@@ -884,22 +885,28 @@ class BarberController extends Controller
     private function getWorkingHours($barberId, $today): float
     {
         $barber = Barber::find($barberId);
-        $salon = $barber->salon;
-
-        // Get salon availability for today's day of week
-        $dayOfWeek = strtolower($today->format('l'));
         
-        $availability = DB::table('salon_availabilities')
-            ->where('id_salon', $salon->id_salon)
-            ->where('day', $dayOfWeek)
-            ->first();
-
-        if (!$availability) {
+        if (!$barber || !$barber->id_salon) {
             return 8; // Default 8 hours
         }
 
-        $startTime = Carbon::createFromFormat('H:i:s', $availability->start_time);
-        $endTime = Carbon::createFromFormat('H:i:s', $availability->end_time);
+        $salon = $barber->salon;
+
+        // Get day of week (0=Sunday, 1=Monday, etc.)
+        $dayOfWeek = $today->dayOfWeek;
+        // Convert PHP day of week (0=Sunday) to match DB format (0=Sunday)
+        // This should match what the database uses
+        
+        $availability = SalonAvailability::where('id_salon', $salon->id_salon)
+            ->where('day_of_week', $dayOfWeek)
+            ->first();
+
+        if (!$availability || $availability->is_closed) {
+            return 8; // Default 8 hours if no availability or closed
+        }
+
+        $startTime = $availability->opening_time;
+        $endTime = $availability->closing_time;
         
         return $endTime->diffInHours($startTime);
     }
