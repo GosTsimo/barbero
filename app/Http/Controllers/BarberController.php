@@ -670,8 +670,8 @@ class BarberController extends Controller
         try {
             $user = Auth::user();
             
-            // Verify user is a barber
-            if ($user->primary_role !== 'barber') {
+            // Verify user is a barber (check primary_role OR active_roles)
+            if ($user->primary_role !== 'barber' && !$this->hasBarberRole($user)) {
                 return response()->json([
                     'success' => false,
                     'message' => 'Accès refusé. Seuls les coiffeurs peuvent accéder au dashboard',
@@ -1032,5 +1032,21 @@ class BarberController extends Controller
         }
 
         return $days;
+    }
+
+    /**
+     * Check if user has barber role in active_roles
+     */
+    private function hasBarberRole(User $user): bool
+    {
+        if (empty($user->active_roles)) {
+            return false;
+        }
+
+        $activeRoles = is_array($user->active_roles)
+            ? $user->active_roles
+            : json_decode($user->active_roles, true);
+
+        return in_array('barber', (array)$activeRoles);
     }
 }
