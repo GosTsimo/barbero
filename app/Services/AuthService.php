@@ -117,9 +117,9 @@ class AuthService
         return Barber::create([
             'id_user' => $user->id_user,
             'id_salon' => $data['id_salon'],
+            'specializations' => $data['specializations'] ?? null,
+            'bio' => $data['bio'] ?? null,
             'years_of_experience' => $data['years_of_experience'] ?? 0,
-            'specialization' => $data['specialization'] ?? null,
-            'status' => 'active',
         ]);
     }
 
