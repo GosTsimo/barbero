@@ -1630,10 +1630,19 @@ class BarberController extends Controller
 
             $reservation->save();
 
-            // Prepare response
-            $reservationService = ReservationService::where('id_reservation', $appointmentId)->first();
+            // Prepare response with proper client and service data
+            $reservationService = ReservationService::where('id_reservation', $appointmentId)
+                ->with(['service'])
+                ->first();
             $client = $reservation->client;
+            $clientUser = $client->user ?? null;
             $service = $reservationService->service ?? null;
+
+            // Get the correct price
+            $price = (float)$reservationService->price ?? 0;
+            if ($price == 0 && $service) {
+                $price = (float)$service->price ?? 0;
+            }
 
             return response()->json([
                 'success' => true,
@@ -1642,11 +1651,11 @@ class BarberController extends Controller
                     'appointment_date' => $reservation->reservation_date->format('Y-m-d'),
                     'appointment_time' => $reservation->reservation_date->format('H:i'),
                     'duration' => $reservationService->duration ?? 45,
-                    'client_name' => $client->name ?? 'N/A',
-                    'client_phone' => $client->phone_number ?? 'N/A',
-                    'is_vip' => (bool)$client->is_vip ?? false,
+                    'client_name' => $clientUser ? $clientUser->name : ($client->name ?? 'N/A'),
+                    'client_phone' => $clientUser ? $clientUser->phone_number : 'N/A',
+                    'is_vip' => (bool)($client->is_vip ?? false),
                     'service_name' => $service->name ?? 'N/A',
-                    'price' => (float)$reservationService->price ?? 0,
+                    'price' => $price,
                     'status' => strtolower($reservation->status),
                     'is_paid' => (bool)$reservation->is_paid,
                     'notes' => $reservation->notes ?? '',
