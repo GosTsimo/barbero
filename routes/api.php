@@ -94,6 +94,10 @@ Route::middleware('auth:sanctum')->group(function () {
             Route::get('/{id}/schedule', [\App\Http\Controllers\BarberController::class, 'getSchedule'])->name('schedule');
         });
 
+        // Routes pour le dashboard du coiffeur
+        Route::get('/barber/dashboard', [\App\Http\Controllers\BarberController::class, 'getDashboard'])
+            ->name('barber.dashboard');
+
         // Routes pour les favoris des utilisateurs
         Route::prefix('favorites')->name('favorites.')->group(function () {
             Route::get('/', [\App\Http\Controllers\UserFavoriteController::class, 'index'])->name('index');

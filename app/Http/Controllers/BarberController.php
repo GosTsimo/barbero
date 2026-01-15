@@ -8,12 +8,16 @@ use App\Models\Service;
 use App\Models\User;
 use App\Models\ActivityLog;
 use App\Models\SystemLog;
+use App\Models\Reservation;
+use App\Models\Review;
 use App\Http\Requests\CreateBarberRequest;
 use App\Http\Requests\UpdateBarberRequest;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Auth;
+use Illuminate\Support\Facades\DB;
 use App\Utils\RoleChecker;
+use Carbon\Carbon;
 
 class BarberController extends Controller
 {
@@ -655,5 +659,378 @@ class BarberController extends Controller
             'created_at' => $barber->created_at,
             'updated_at' => $barber->updated_at,
         ];
+    }
+
+    /**
+     * Get barber dashboard with all stats
+     * GET /api/barber/dashboard
+     */
+    public function getDashboard(Request $request): JsonResponse
+    {
+        try {
+            $user = Auth::user();
+            
+            // Verify user is a barber
+            if ($user->primary_role !== 'barber') {
+                return response()->json([
+                    'success' => false,
+                    'message' => 'Accès refusé. Seuls les coiffeurs peuvent accéder au dashboard',
+                    'error_code' => 'FORBIDDEN',
+                ], 403);
+            }
+
+            // Get barber profile
+            $barber = Barber::where('id_user', $user->id_user)->firstOrFail();
+
+            // Get today's date
+            $today = Carbon::today();
+
+            // ====== 1. PROFILE DATA ======
+            $profileData = [
+                'id' => $barber->id_barber,
+                'name' => $user->name,
+                'avatar_url' => $user->avatar ?? null,
+                'role' => 'barber',
+                'rating' => $this->getBarberRating($barber->id_barber),
+                'review_count' => $this->getReviewCount($barber->id_barber),
+                'followers_count' => $this->getFollowersCount($barber->id_user),
+                'total_bookings_count' => $this->getTotalBookings($barber->id_barber),
+                'specialties' => $this->getBarberSpecialties($barber->id_barber),
+            ];
+
+            // ====== 2. DAILY STATS ======
+            $dailyStats = $this->calculateDailyStats($barber->id_barber, $today);
+
+            // ====== 3. APPOINTMENTS TODAY ======
+            $appointmentsToday = $this->getAppointmentsToday($barber->id_barber, $today);
+
+            // ====== 4. PENDING RESERVATIONS ======
+            $pendingReservations = $this->getPendingReservations($barber->id_barber);
+
+            // ====== 5. NOTIFICATIONS ======
+            $notifications = $this->getNotifications($user->id_user);
+
+            // ====== 6. REVENUE CHART (Last 7 days) ======
+            $revenueChart = $this->getRevenueChart($barber->id_barber);
+
+            return response()->json([
+                'success' => true,
+                'data' => [
+                    'profile' => $profileData,
+                    'daily_stats' => $dailyStats,
+                    'appointments_today' => $appointmentsToday,
+                    'pending_reservations' => $pendingReservations,
+                    'notifications' => $notifications,
+                    'revenue_chart' => $revenueChart,
+                ],
+            ], 200);
+        } catch (\Exception $e) {
+            $user = Auth::user();
+
+            SystemLog::create([
+                'id_user' => $user->id_user ?? null,
+                'action_type' => 'barber_dashboard_error',
+                'table_name' => 'barbers',
+                'ip_address' => request()->ip(),
+                'user_agent' => request()->userAgent(),
+            ]);
+
+            return response()->json([
+                'success' => false,
+                'message' => 'Erreur lors du chargement du dashboard',
+                'error_code' => 'DASHBOARD_ERROR',
+                'error' => $e->getMessage(),
+            ], 500);
+        }
+    }
+
+    /**
+     * Get barber rating (average from reviews)
+     */
+    private function getBarberRating($barberId): float
+    {
+        $rating = Review::where('id_barber', $barberId)
+            ->avg('rating');
+        
+        return round($rating ?? 0, 1);
+    }
+
+    /**
+     * Get number of reviews for barber
+     */
+    private function getReviewCount($barberId): int
+    {
+        return Review::where('id_barber', $barberId)->count();
+    }
+
+    /**
+     * Get followers count (users who have marked barber as favorite)
+     */
+    private function getFollowersCount($userId): int
+    {
+        return DB::table('user_favorites')
+            ->where('id_barber', $userId)
+            ->count();
+    }
+
+    /**
+     * Get total bookings for barber
+     */
+    private function getTotalBookings($barberId): int
+    {
+        return Reservation::where('id_barber', $barberId)
+            ->whereIn('status', ['completed', 'confirmed', 'pending'])
+            ->count();
+    }
+
+    /**
+     * Get barber specialties (services they offer)
+     */
+    private function getBarberSpecialties($barberId): array
+    {
+        return Barber::find($barberId)
+            ->services()
+            ->pluck('name')
+            ->toArray();
+    }
+
+    /**
+     * Calculate daily stats for barber
+     */
+    private function calculateDailyStats($barberId, $today): array
+    {
+        // Count reservations and walk-ins today
+        $reservationsCount = Reservation::where('id_barber', $barberId)
+            ->where('date', $today)
+            ->where('status', '!=', 'cancelled')
+            ->count();
+
+        $walkInsCount = Reservation::where('id_barber', $barberId)
+            ->where('date', $today)
+            ->where('is_walk_in', true)
+            ->count();
+
+        // Calculate revenue
+        $revenue = Reservation::where('id_barber', $barberId)
+            ->where('date', $today)
+            ->where('status', '!=', 'cancelled')
+            ->sum('total_price');
+
+        // Calculate completion rate
+        $completedToday = Reservation::where('id_barber', $barberId)
+            ->where('date', $today)
+            ->where('status', 'completed')
+            ->count();
+
+        $completionRate = $reservationsCount > 0 ? round(($completedToday / $reservationsCount) * 100) : 0;
+
+        // Calculate booking rate (reservations / working hours)
+        $totalHours = $this->getWorkingHours($barberId, $today);
+        $bookingRate = $totalHours > 0 ? round(($reservationsCount / $totalHours) * 100) : 0;
+
+        // No-show rate (last 30 days)
+        $noShowCount = Reservation::where('id_barber', $barberId)
+            ->where('date', '>=', $today->copy()->subDays(30))
+            ->where('date', '<=', $today)
+            ->where('status', 'no_show')
+            ->count();
+
+        $last30Days = Reservation::where('id_barber', $barberId)
+            ->where('date', '>=', $today->copy()->subDays(30))
+            ->where('date', '<=', $today)
+            ->count();
+
+        $noShowRate = $last30Days > 0 ? round(($noShowCount / $last30Days) * 100) : 0;
+
+        // Daily objective (can be set per barber or default to 2000)
+        $dailyObjective = 2000.00;
+
+        return [
+            'date' => $today->format('Y-m-d'),
+            'reservations_count' => $reservationsCount,
+            'walk_ins_count' => $walkInsCount,
+            'revenue' => round($revenue ?? 0, 2),
+            'completion_rate' => $completionRate,
+            'booking_rate' => $bookingRate,
+            'no_show_rate' => $noShowRate,
+            'daily_objective_amount' => $dailyObjective,
+        ];
+    }
+
+    /**
+     * Get working hours for today
+     */
+    private function getWorkingHours($barberId, $today): float
+    {
+        $barber = Barber::find($barberId);
+        $salon = $barber->salon;
+
+        // Get salon availability for today's day of week
+        $dayOfWeek = strtolower($today->format('l'));
+        
+        $availability = DB::table('salon_availabilities')
+            ->where('id_salon', $salon->id_salon)
+            ->where('day', $dayOfWeek)
+            ->first();
+
+        if (!$availability) {
+            return 8; // Default 8 hours
+        }
+
+        $startTime = Carbon::createFromFormat('H:i:s', $availability->start_time);
+        $endTime = Carbon::createFromFormat('H:i:s', $availability->end_time);
+        
+        return $endTime->diffInHours($startTime);
+    }
+
+    /**
+     * Get appointments for today
+     */
+    private function getAppointmentsToday($barberId, $today): array
+    {
+        $appointments = Reservation::where('id_barber', $barberId)
+            ->where('date', $today)
+            ->where('status', '!=', 'cancelled')
+            ->orderBy('time')
+            ->get();
+
+        return $appointments->map(function ($appointment) {
+            $client = User::find($appointment->id_user);
+            $service = Service::find($appointment->id_service);
+
+            return [
+                'id' => $appointment->id_reservation,
+                'time' => $appointment->time,
+                'duration' => $this->formatDuration($appointment->duration),
+                'client_name' => $client->name ?? 'Unknown',
+                'client_avatar' => $client->avatar ?? null,
+                'service_name' => $service->name ?? 'Unknown',
+                'status' => strtolower($appointment->status),
+                'is_paid' => $appointment->is_paid ?? false,
+            ];
+        })->toArray();
+    }
+
+    /**
+     * Format duration in minutes to readable format
+     */
+    private function formatDuration($minutes): string
+    {
+        if ($minutes < 60) {
+            return "{$minutes}m";
+        }
+        
+        $hours = intdiv($minutes, 60);
+        $mins = $minutes % 60;
+        
+        if ($mins === 0) {
+            return "{$hours}h";
+        }
+        
+        return "{$hours}h{$mins}m";
+    }
+
+    /**
+     * Get pending reservations
+     */
+    private function getPendingReservations($barberId): array
+    {
+        $reservations = Reservation::where('id_barber', $barberId)
+            ->where('status', 'pending')
+            ->where('date', '>=', Carbon::today())
+            ->orderBy('date')
+            ->orderBy('time')
+            ->limit(10)
+            ->get();
+
+        return $reservations->map(function ($res) {
+            $client = User::find($res->id_user);
+            $service = Service::find($res->id_service);
+
+            return [
+                'id' => $res->id_reservation,
+                'client_name' => $client->name ?? 'Unknown',
+                'service_name' => $service->name ?? 'Unknown',
+                'requested_date' => $res->date->format('Y-m-d'),
+                'requested_time' => $res->time,
+                'created_at' => $res->created_at->format('Y-m-d\TH:i:s\Z'),
+            ];
+        })->toArray();
+    }
+
+    /**
+     * Get notifications
+     */
+    private function getNotifications($userId): array
+    {
+        // Get reminders from upcoming appointments
+        $tomorrow = Carbon::tomorrow();
+        $upcomingAppointment = Reservation::whereHas('barber.user', function ($q) use ($userId) {
+            $q->where('id_user', $userId);
+        })
+            ->where('date', '=', $tomorrow)
+            ->orderBy('time')
+            ->first();
+
+        $notifications = [];
+
+        if ($upcomingAppointment) {
+            $client = User::find($upcomingAppointment->id_user);
+            $notifications[] = [
+                'id' => 1,
+                'type' => 'reminder',
+                'title' => 'Prochain rendez-vous',
+                'message' => "Préparation pour {$client->name} à {$upcomingAppointment->time}",
+                'created_at' => Carbon::now()->format('Y-m-d\TH:i:s\Z'),
+                'is_read' => false,
+            ];
+        }
+
+        // Get pending reservations alert
+        $pendingCount = Reservation::whereHas('barber.user', function ($q) use ($userId) {
+            $q->where('id_user', $userId);
+        })
+            ->where('status', 'pending')
+            ->where('date', '>=', Carbon::today())
+            ->count();
+
+        if ($pendingCount > 0) {
+            $notifications[] = [
+                'id' => 2,
+                'type' => 'alert',
+                'title' => 'Réservations en attente',
+                'message' => "{$pendingCount} réservation(s) en attente de confirmation",
+                'created_at' => Carbon::now()->format('Y-m-d\TH:i:s\Z'),
+                'is_read' => false,
+            ];
+        }
+
+        return $notifications;
+    }
+
+    /**
+     * Get revenue chart (last 7 days)
+     */
+    private function getRevenueChart($barberId): array
+    {
+        $days = [];
+        $daysOfWeek = ['Lun', 'Mar', 'Mer', 'Jeu', 'Ven', 'Sam', 'Dim'];
+
+        for ($i = 6; $i >= 0; $i--) {
+            $date = Carbon::today()->subDays($i);
+            $dayIndex = $date->dayOfWeek === 0 ? 6 : $date->dayOfWeek - 1;
+            
+            $revenue = Reservation::where('id_barber', $barberId)
+                ->where('date', $date)
+                ->where('status', 'completed')
+                ->sum('total_price');
+
+            $days[] = [
+                'day' => $daysOfWeek[$dayIndex],
+                'amount' => round($revenue ?? 0, 2),
+            ];
+        }
+
+        return $days;
     }
 }
