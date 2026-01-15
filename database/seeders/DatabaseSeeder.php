@@ -12,7 +12,7 @@ class DatabaseSeeder extends Seeder
     public function run(): void
     {
         $this->call([
-            ServiceCategorySeeder::class,
+            ComprehensiveTestDataSeeder::class, // Comprehensive test data with 3 clients, 2 barbers, 1 salon
         ]);
 
         // Seeders optionnels pour développement

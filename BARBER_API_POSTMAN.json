@@ -1,0 +1,222 @@
+{
+  "info": {
+    "_postman_id": "barber-apis-2026",
+    "name": "Barbero - Barber API Endpoints",
+    "description": "Collection d'endpoints pour les coiffeurs (Barber)",
+    "schema": "https://schema.getpostman.com/json/collection/v2.1.0/collection.json"
+  },
+  "auth": {
+    "type": "bearer",
+    "bearer": [
+      {
+        "key": "token",
+        "value": "{{barber_token}}",
+        "type": "string"
+      }
+    ]
+  },
+  "item": [
+    {
+      "name": "Appointments",
+      "item": [
+        {
+          "name": "Get Appointments",
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{base_url}}/api/barber/appointments?startDate=2026-01-01&endDate=2026-01-31&page=1&pageSize=50",
+              "host": ["{{base_url}}"],
+              "path": ["api", "barber", "appointments"],
+              "query": [
+                {
+                  "key": "startDate",
+                  "value": "2026-01-01"
+                },
+                {
+                  "key": "endDate",
+                  "value": "2026-01-31"
+                },
+                {
+                  "key": "page",
+                  "value": "1"
+                },
+                {
+                  "key": "pageSize",
+                  "value": "50"
+                }
+              ]
+            }
+          }
+        },
+        {
+          "name": "Update Appointment",
+          "request": {
+            "method": "PATCH",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"status\": \"confirmed\",\n  \"is_paid\": true,\n  \"notes\": \"Mis à jour\"\n}"
+            },
+            "url": {
+              "raw": "{{base_url}}/api/barber/appointments/1",
+              "host": ["{{base_url}}"],
+              "path": ["api", "barber", "appointments", "1"]
+            }
+          }
+        }
+      ]
+    },
+    {
+      "name": "Available Slots",
+      "item": [
+        {
+          "name": "Get Available Slots",
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{base_url}}/api/barber/available-slots?date=2026-01-15",
+              "host": ["{{base_url}}"],
+              "path": ["api", "barber", "available-slots"],
+              "query": [
+                {
+                  "key": "date",
+                  "value": "2026-01-15"
+                }
+              ]
+            }
+          }
+        },
+        {
+          "name": "Create Slot",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"startTime\": \"08:00\",\n  \"endTime\": \"09:00\",\n  \"date\": \"2026-01-15\",\n  \"isUrgent\": false\n}"
+            },
+            "url": {
+              "raw": "{{base_url}}/api/barber/slots",
+              "host": ["{{base_url}}"],
+              "path": ["api", "barber", "slots"]
+            }
+          }
+        }
+      ]
+    },
+    {
+      "name": "Calendar Stats",
+      "item": [
+        {
+          "name": "Get Calendar Stats",
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{base_url}}/api/barber/calendar/stats?month=1&year=2026",
+              "host": ["{{base_url}}"],
+              "path": ["api", "barber", "calendar", "stats"],
+              "query": [
+                {
+                  "key": "month",
+                  "value": "1"
+                },
+                {
+                  "key": "year",
+                  "value": "2026"
+                }
+              ]
+            }
+          }
+        }
+      ]
+    },
+    {
+      "name": "Unavailable Dates",
+      "item": [
+        {
+          "name": "Get Unavailable Dates",
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{base_url}}/api/barber/unavailable-dates",
+              "host": ["{{base_url}}"],
+              "path": ["api", "barber", "unavailable-dates"]
+            }
+          }
+        }
+      ]
+    },
+    {
+      "name": "Flash Promo",
+      "item": [
+        {
+          "name": "Create Flash Promo",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"discountPercentage\": 20,\n  \"services\": [\"Coupe\", \"Barbe\"],\n  \"validUntil\": \"2026-01-20\",\n  \"description\": \"Promo spéciale\"\n}"
+            },
+            "url": {
+              "raw": "{{base_url}}/api/barber/flash-promo",
+              "host": ["{{base_url}}"],
+              "path": ["api", "barber", "flash-promo"]
+            }
+          }
+        }
+      ]
+    }
+  ],
+  "variable": [
+    {
+      "key": "base_url",
+      "value": "http://localhost:8000",
+      "type": "string"
+    },
+    {
+      "key": "barber_token",
+      "value": "YOUR_BEARER_TOKEN_HERE",
+      "type": "string"
+    }
+  ]
+}

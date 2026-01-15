@@ -11,7 +11,10 @@ use App\Models\SystemLog;
 use App\Models\Reservation;
 use App\Models\ReservationService;
 use App\Models\SalonAvailability;
+use App\Models\SalonClosure;
 use App\Models\Review;
+use App\Models\FlashPromo;
+use App\Models\BarberSlot;
 use App\Http\Requests\CreateBarberRequest;
 use App\Http\Requests\UpdateBarberRequest;
 use Illuminate\Http\JsonResponse;
@@ -1092,5 +1095,576 @@ class BarberController extends Controller
             : json_decode($user->active_roles, true);
 
         return in_array('barber', (array)$activeRoles);
+    }
+
+    /**
+     * Get appointments for a barber filtered by date range
+     * GET /api/barber/appointments?startDate=2026-01-01&endDate=2026-01-31
+     */
+    public function getAppointments(Request $request): JsonResponse
+    {
+        try {
+            $user = Auth::user();
+
+            // Verify user is a barber
+            if ($user->primary_role !== 'barber' && !$this->hasBarberRole($user)) {
+                return response()->json([
+                    'success' => false,
+                    'message' => 'Accès refusé. Seuls les coiffeurs peuvent accéder à cette ressource',
+                    'error_code' => 'FORBIDDEN',
+                ], 403);
+            }
+
+            $barber = Barber::where('id_user', $user->id_user)->firstOrFail();
+            $startDate = $request->get('startDate');
+            $endDate = $request->get('endDate');
+            $pageSize = $request->get('pageSize', 50);
+            $page = $request->get('page', 1);
+
+            if (!$startDate || !$endDate) {
+                return response()->json([
+                    'success' => false,
+                    'message' => 'Les paramètres startDate et endDate sont requis',
+                    'error_code' => 'MISSING_PARAMETERS',
+                ], 422);
+            }
+
+            $query = ReservationService::where('id_barber', $barber->id_barber)
+                ->with(['reservation', 'service'])
+                ->whereHas('reservation', function ($q) use ($startDate, $endDate) {
+                    $q->whereDate('reservation_date', '>=', $startDate)
+                      ->whereDate('reservation_date', '<=', $endDate);
+                });
+
+            $appointments = $query->paginate($pageSize, ['*'], 'page', $page);
+
+            $formattedData = $appointments->items();
+            $data = [];
+
+            foreach ($formattedData as $appointment) {
+                $reservation = $appointment->reservation;
+                $client = $reservation->client;
+                $service = $appointment->service;
+
+                $data[] = [
+                    'id' => $reservation->id_reservation,
+                    'appointment_date' => $reservation->reservation_date->format('Y-m-d'),
+                    'appointment_time' => $reservation->reservation_date->format('H:i'),
+                    'duration' => $appointment->duration ?? 45,
+                    'client_name' => $client->name ?? 'N/A',
+                    'client_phone' => $client->phone_number ?? 'N/A',
+                    'is_vip' => (bool)$client->is_vip ?? false,
+                    'service_name' => $service->name ?? 'N/A',
+                    'price' => (float)$appointment->price ?? 0,
+                    'status' => strtolower($reservation->status),
+                    'is_paid' => (bool)$reservation->is_paid,
+                    'notes' => $reservation->notes ?? '',
+                ];
+            }
+
+            return response()->json([
+                'success' => true,
+                'data' => [
+                    'data' => $data,
+                    'pagination' => [
+                        'page' => $appointments->currentPage(),
+                        'pageSize' => $appointments->perPage(),
+                        'total' => $appointments->total(),
+                    ],
+                ],
+            ], 200);
+        } catch (\Exception $e) {
+            return response()->json([
+                'success' => false,
+                'message' => 'Erreur lors de la récupération des rendez-vous',
+                'error_code' => 'GET_APPOINTMENTS_ERROR',
+                'error' => $e->getMessage(),
+            ], 500);
+        }
+    }
+
+    /**
+     * Get available slots for a barber on a specific date
+     * GET /api/barber/available-slots?date=2026-01-15
+     */
+    public function getAvailableSlots(Request $request): JsonResponse
+    {
+        try {
+            $user = Auth::user();
+
+            // Verify user is a barber
+            if ($user->primary_role !== 'barber' && !$this->hasBarberRole($user)) {
+                return response()->json([
+                    'success' => false,
+                    'message' => 'Accès refusé',
+                    'error_code' => 'FORBIDDEN',
+                ], 403);
+            }
+
+            $date = $request->get('date');
+            if (!$date) {
+                return response()->json([
+                    'success' => false,
+                    'message' => 'Le paramètre date est requis',
+                    'error_code' => 'MISSING_DATE',
+                ], 422);
+            }
+
+            $barber = Barber::where('id_user', $user->id_user)->firstOrFail();
+            $carbonDate = Carbon::parse($date);
+
+            // Get salon info
+            $salon = Salon::find($barber->id_salon);
+            if (!$salon) {
+                return response()->json([
+                    'success' => false,
+                    'message' => 'Salon non trouvé',
+                    'error_code' => 'SALON_NOT_FOUND',
+                ], 404);
+            }
+
+            // Get salon availability
+            $dayOfWeek = $carbonDate->dayOfWeek;
+            $availability = SalonAvailability::where('id_salon', $barber->id_salon)
+                ->where('day_of_week', $dayOfWeek)
+                ->first();
+
+            if (!$availability || $availability->is_closed) {
+                return response()->json([
+                    'success' => true,
+                    'data' => [
+                        'data' => [],
+                    ],
+                ], 200);
+            }
+
+            // Check for salon closures
+            $closure = SalonClosure::where('id_salon', $barber->id_salon)
+                ->whereDate('closure_date', $date)
+                ->first();
+
+            if ($closure) {
+                return response()->json([
+                    'success' => true,
+                    'data' => [
+                        'data' => [],
+                    ],
+                ], 200);
+            }
+
+            // Generate available slots based on salon hours and existing appointments
+            $slots = [];
+            $openingTime = Carbon::parse($date . ' ' . $availability->opening_time);
+            $closingTime = Carbon::parse($date . ' ' . $availability->closing_time);
+            $slotDuration = 60; // Default slot duration in minutes
+
+            // Get barber's appointments for the day
+            $appointments = ReservationService::where('id_barber', $barber->id_barber)
+                ->whereHas('reservation', function ($q) use ($date) {
+                    $q->whereDate('reservation_date', $date);
+                })
+                ->get();
+
+            $current = $openingTime->copy();
+            while ($current->addMinutes($slotDuration)->lte($closingTime)) {
+                $slotStart = $current->copy();
+                $slotEnd = $current->copy()->addMinutes($slotDuration);
+
+                // Check if slot is available
+                $isBooked = false;
+                foreach ($appointments as $apt) {
+                    $aptStart = Carbon::parse($apt->reservation->reservation_date);
+                    $aptEnd = $aptStart->copy()->addMinutes($apt->duration ?? 60);
+
+                    if (!($slotEnd->lte($aptStart) || $slotStart->gte($aptEnd))) {
+                        $isBooked = true;
+                        break;
+                    }
+                }
+
+                if (!$isBooked) {
+                    $slots[] = [
+                        'startTime' => $slotStart->format('H:i'),
+                        'endTime' => $slotEnd->format('H:i'),
+                        'duration' => $slotDuration,
+                        'isUrgent' => false,
+                    ];
+                }
+
+                $current = $slotEnd;
+            }
+
+            return response()->json([
+                'success' => true,
+                'data' => [
+                    'data' => $slots,
+                ],
+            ], 200);
+        } catch (\Exception $e) {
+            return response()->json([
+                'success' => false,
+                'message' => 'Erreur lors de la récupération des créneaux disponibles',
+                'error_code' => 'GET_SLOTS_ERROR',
+                'error' => $e->getMessage(),
+            ], 500);
+        }
+    }
+
+    /**
+     * Get calendar statistics for a barber by month
+     * GET /api/barber/calendar/stats?month=1&year=2026
+     */
+    public function getCalendarStats(Request $request): JsonResponse
+    {
+        try {
+            $user = Auth::user();
+
+            // Verify user is a barber
+            if ($user->primary_role !== 'barber' && !$this->hasBarberRole($user)) {
+                return response()->json([
+                    'success' => false,
+                    'message' => 'Accès refusé',
+                    'error_code' => 'FORBIDDEN',
+                ], 403);
+            }
+
+            $month = $request->get('month', Carbon::now()->month);
+            $year = $request->get('year', Carbon::now()->year);
+
+            $barber = Barber::where('id_user', $user->id_user)->firstOrFail();
+
+            // Get start and end dates for the month
+            $startDate = Carbon::create($year, $month, 1)->startOfDay();
+            $endDate = Carbon::create($year, $month, 1)->endOfMonth()->endOfDay();
+
+            // Count appointments by status
+            $appointments = ReservationService::where('id_barber', $barber->id_barber)
+                ->whereHas('reservation', function ($q) use ($startDate, $endDate) {
+                    $q->whereBetween('reservation_date', [$startDate, $endDate]);
+                })
+                ->with('reservation')
+                ->get();
+
+            $stats = [
+                'totalAppointments' => count($appointments),
+                'completedAppointments' => 0,
+                'cancelledAppointments' => 0,
+                'noShowAppointments' => 0,
+                'totalRevenue' => 0,
+                'occupancyRate' => 0,
+            ];
+
+            foreach ($appointments as $apt) {
+                $status = strtolower($apt->reservation->status);
+                if ($status === 'completed') {
+                    $stats['completedAppointments']++;
+                } elseif ($status === 'cancelled') {
+                    $stats['cancelledAppointments']++;
+                } elseif ($status === 'noshow') {
+                    $stats['noShowAppointments']++;
+                }
+
+                if ($status === 'completed' || $status === 'confirmed') {
+                    $stats['totalRevenue'] += (float)$apt->price ?? 0;
+                }
+            }
+
+            // Calculate occupancy rate
+            $daysInMonth = $endDate->diffInDays($startDate) + 1;
+            $totalPossibleSlots = $daysInMonth * 8; // Assuming 8 slots per day
+            if ($totalPossibleSlots > 0) {
+                $stats['occupancyRate'] = round(($stats['totalAppointments'] / $totalPossibleSlots) * 100, 1);
+            }
+
+            return response()->json([
+                'success' => true,
+                'data' => [
+                    'data' => $stats,
+                ],
+            ], 200);
+        } catch (\Exception $e) {
+            return response()->json([
+                'success' => false,
+                'message' => 'Erreur lors du calcul des statistiques',
+                'error_code' => 'STATS_ERROR',
+                'error' => $e->getMessage(),
+            ], 500);
+        }
+    }
+
+    /**
+     * Get unavailable dates for a barber
+     * GET /api/barber/unavailable-dates
+     */
+    public function getUnavailableDates(Request $request): JsonResponse
+    {
+        try {
+            $user = Auth::user();
+
+            // Verify user is a barber
+            if ($user->primary_role !== 'barber' && !$this->hasBarberRole($user)) {
+                return response()->json([
+                    'success' => false,
+                    'message' => 'Accès refusé',
+                    'error_code' => 'FORBIDDEN',
+                ], 403);
+            }
+
+            $barber = Barber::where('id_user', $user->id_user)->firstOrFail();
+
+            // Get salon closures
+            $closures = SalonClosure::where('id_salon', $barber->id_salon)
+                ->orderBy('closure_date', 'asc')
+                ->get();
+
+            $data = [];
+            foreach ($closures as $closure) {
+                $endDate = $closure->closure_end_date ?? $closure->closure_date;
+                $data[] = [
+                    'date' => $closure->closure_date->format('Y-m-d'),
+                    'reason' => $closure->reason ?? 'Indisponibilité',
+                    'type' => $this->mapClosureType($closure->reason),
+                    'endDate' => Carbon::parse($endDate)->format('Y-m-d'),
+                ];
+            }
+
+            return response()->json([
+                'success' => true,
+                'data' => [
+                    'data' => $data,
+                ],
+            ], 200);
+        } catch (\Exception $e) {
+            return response()->json([
+                'success' => false,
+                'message' => 'Erreur lors de la récupération des dates indisponibles',
+                'error_code' => 'GET_UNAVAILABLE_DATES_ERROR',
+                'error' => $e->getMessage(),
+            ], 500);
+        }
+    }
+
+    /**
+     * Create a new available slot for a barber
+     * POST /api/barber/slots
+     */
+    public function createSlot(Request $request): JsonResponse
+    {
+        try {
+            $user = Auth::user();
+
+            // Verify user is a barber
+            if ($user->primary_role !== 'barber' && !$this->hasBarberRole($user)) {
+                return response()->json([
+                    'success' => false,
+                    'message' => 'Accès refusé',
+                    'error_code' => 'FORBIDDEN',
+                ], 403);
+            }
+
+            $validated = $request->validate([
+                'startTime' => 'required|date_format:H:i',
+                'endTime' => 'required|date_format:H:i',
+                'date' => 'required|date_format:Y-m-d',
+                'isUrgent' => 'boolean',
+            ]);
+
+            $barber = Barber::where('id_user', $user->id_user)->firstOrFail();
+
+            // Create barber slot
+            $slot = BarberSlot::create([
+                'id_barber' => $barber->id_barber,
+                'slot_date' => $validated['date'],
+                'start_time' => $validated['startTime'],
+                'end_time' => $validated['endTime'],
+                'is_urgent' => $validated['isUrgent'] ?? false,
+                'status' => 'available',
+            ]);
+
+            return response()->json([
+                'success' => true,
+                'data' => [
+                    'id' => $slot->id_barber_slot,
+                    'startTime' => $slot->start_time,
+                    'endTime' => $slot->end_time,
+                    'date' => $slot->slot_date->format('Y-m-d'),
+                    'isUrgent' => (bool)$slot->is_urgent,
+                    'createdAt' => $slot->created_at->toIso8601String(),
+                ],
+            ], 201);
+        } catch (\Illuminate\Validation\ValidationException $e) {
+            return response()->json([
+                'success' => false,
+                'message' => 'Erreur de validation',
+                'error_code' => 'VALIDATION_ERROR',
+                'errors' => $e->errors(),
+            ], 422);
+        } catch (\Exception $e) {
+            return response()->json([
+                'success' => false,
+                'message' => 'Erreur lors de la création du créneau',
+                'error_code' => 'CREATE_SLOT_ERROR',
+                'error' => $e->getMessage(),
+            ], 500);
+        }
+    }
+
+    /**
+     * Create a flash promotion
+     * POST /api/barber/flash-promo
+     */
+    public function createFlashPromo(Request $request): JsonResponse
+    {
+        try {
+            $user = Auth::user();
+
+            // Verify user is a barber
+            if ($user->primary_role !== 'barber' && !$this->hasBarberRole($user)) {
+                return response()->json([
+                    'success' => false,
+                    'message' => 'Accès refusé',
+                    'error_code' => 'FORBIDDEN',
+                ], 403);
+            }
+
+            $validated = $request->validate([
+                'discountPercentage' => 'required|numeric|min:0|max:100',
+                'services' => 'required|array',
+                'validUntil' => 'required|date_format:Y-m-d',
+                'description' => 'nullable|string',
+            ]);
+
+            $barber = Barber::where('id_user', $user->id_user)->firstOrFail();
+
+            // Create flash promo
+            $promo = FlashPromo::create([
+                'id_barber' => $barber->id_barber,
+                'discount_percentage' => (int)$validated['discountPercentage'],
+                'services' => $validated['services'],
+                'valid_until' => $validated['validUntil'],
+                'description' => $validated['description'] ?? null,
+                'status' => 'active',
+            ]);
+
+            return response()->json([
+                'success' => true,
+                'data' => [
+                    'id' => $promo->id_flash_promo,
+                    'discountPercentage' => $promo->discount_percentage,
+                    'services' => $promo->services,
+                    'validUntil' => $promo->valid_until->format('Y-m-d'),
+                    'createdAt' => $promo->created_at->toIso8601String(),
+                ],
+            ], 201);
+        } catch (\Illuminate\Validation\ValidationException $e) {
+            return response()->json([
+                'success' => false,
+                'message' => 'Erreur de validation',
+                'error_code' => 'VALIDATION_ERROR',
+                'errors' => $e->errors(),
+            ], 422);
+        } catch (\Exception $e) {
+            return response()->json([
+                'success' => false,
+                'message' => 'Erreur lors de la création de la promo',
+                'error_code' => 'CREATE_PROMO_ERROR',
+                'error' => $e->getMessage(),
+            ], 500);
+        }
+    }
+
+    /**
+     * Update an appointment
+     * PATCH /api/barber/appointments/{appointmentId}
+     */
+    public function updateAppointment(Request $request, $appointmentId): JsonResponse
+    {
+        try {
+            $user = Auth::user();
+
+            // Verify user is a barber
+            if ($user->primary_role !== 'barber' && !$this->hasBarberRole($user)) {
+                return response()->json([
+                    'success' => false,
+                    'message' => 'Accès refusé',
+                    'error_code' => 'FORBIDDEN',
+                ], 403);
+            }
+
+            $barber = Barber::where('id_user', $user->id_user)->firstOrFail();
+
+            $reservation = Reservation::findOrFail($appointmentId);
+
+            // Verify the barber is associated with this reservation
+            $isBarberAssociated = ReservationService::where('id_reservation', $appointmentId)
+                ->where('id_barber', $barber->id_barber)
+                ->exists();
+
+            if (!$isBarberAssociated) {
+                return response()->json([
+                    'success' => false,
+                    'message' => 'Vous n\'avez pas accès à cette réservation',
+                    'error_code' => 'UNAUTHORIZED',
+                ], 403);
+            }
+
+            // Update allowed fields
+            if ($request->has('status')) {
+                $reservation->status = strtoupper($request->get('status'));
+            }
+            if ($request->has('is_paid')) {
+                $reservation->is_paid = (bool)$request->get('is_paid');
+            }
+            if ($request->has('notes')) {
+                $reservation->notes = $request->get('notes');
+            }
+
+            $reservation->save();
+
+            // Prepare response
+            $reservationService = ReservationService::where('id_reservation', $appointmentId)->first();
+            $client = $reservation->client;
+            $service = $reservationService->service ?? null;
+
+            return response()->json([
+                'success' => true,
+                'data' => [
+                    'id' => $reservation->id_reservation,
+                    'appointment_date' => $reservation->reservation_date->format('Y-m-d'),
+                    'appointment_time' => $reservation->reservation_date->format('H:i'),
+                    'duration' => $reservationService->duration ?? 45,
+                    'client_name' => $client->name ?? 'N/A',
+                    'client_phone' => $client->phone_number ?? 'N/A',
+                    'is_vip' => (bool)$client->is_vip ?? false,
+                    'service_name' => $service->name ?? 'N/A',
+                    'price' => (float)$reservationService->price ?? 0,
+                    'status' => strtolower($reservation->status),
+                    'is_paid' => (bool)$reservation->is_paid,
+                    'notes' => $reservation->notes ?? '',
+                    'updatedAt' => $reservation->updated_at->toIso8601String(),
+                ],
+            ], 200);
+        } catch (\Exception $e) {
+            return response()->json([
+                'success' => false,
+                'message' => 'Erreur lors de la mise à jour du rendez-vous',
+                'error_code' => 'UPDATE_APPOINTMENT_ERROR',
+                'error' => $e->getMessage(),
+            ], 500);
+        }
+    }
+
+    /**
+     * Map closure reason to closure type
+     */
+    private function mapClosureType($reason): string
+    {
+        if (stripos($reason, 'vacation') !== false || stripos($reason, 'congé') !== false) {
+            return 'vacation';
+        } elseif (stripos($reason, 'training') !== false || stripos($reason, 'formation') !== false) {
+            return 'training';
+        } else {
+            return 'maintenance';
+        }
     }
 }

@@ -98,6 +98,17 @@ Route::middleware('auth:sanctum')->group(function () {
         Route::get('/barber/dashboard', [\App\Http\Controllers\BarberController::class, 'getDashboard'])
             ->name('barber.dashboard');
 
+        // Routes pour les rendez-vous du coiffeur
+        Route::prefix('barber')->name('barber.')->group(function () {
+            Route::get('/appointments', [\App\Http\Controllers\BarberController::class, 'getAppointments'])->name('appointments');
+            Route::get('/available-slots', [\App\Http\Controllers\BarberController::class, 'getAvailableSlots'])->name('available-slots');
+            Route::get('/calendar/stats', [\App\Http\Controllers\BarberController::class, 'getCalendarStats'])->name('calendar-stats');
+            Route::get('/unavailable-dates', [\App\Http\Controllers\BarberController::class, 'getUnavailableDates'])->name('unavailable-dates');
+            Route::post('/slots', [\App\Http\Controllers\BarberController::class, 'createSlot'])->name('create-slot');
+            Route::post('/flash-promo', [\App\Http\Controllers\BarberController::class, 'createFlashPromo'])->name('create-flash-promo');
+            Route::patch('/appointments/{appointmentId}', [\App\Http\Controllers\BarberController::class, 'updateAppointment'])->name('update-appointment');
+        });
+
         // Routes pour les favoris des utilisateurs
         Route::prefix('favorites')->name('favorites.')->group(function () {
             Route::get('/', [\App\Http\Controllers\UserFavoriteController::class, 'index'])->name('index');
