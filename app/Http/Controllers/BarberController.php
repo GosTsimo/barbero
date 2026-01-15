@@ -9,6 +9,7 @@ use App\Models\User;
 use App\Models\ActivityLog;
 use App\Models\SystemLog;
 use App\Models\Reservation;
+use App\Models\ReservationService;
 use App\Models\Review;
 use App\Http\Requests\CreateBarberRequest;
 use App\Http\Requests\UpdateBarberRequest;
@@ -787,8 +788,10 @@ class BarberController extends Controller
      */
     private function getTotalBookings($barberId): int
     {
-        return Reservation::where('id_barber', $barberId)
-            ->whereIn('status', ['completed', 'confirmed', 'pending'])
+        return ReservationService::where('id_barber', $barberId)
+            ->whereHas('reservation', function ($q) {
+                $q->whereIn('status', ['completed', 'confirmed', 'pending']);
+            })
             ->count();
     }
 
@@ -808,28 +811,33 @@ class BarberController extends Controller
      */
     private function calculateDailyStats($barberId, $today): array
     {
-        // Count reservations and walk-ins today
-        $reservationsCount = Reservation::where('id_barber', $barberId)
-            ->where('date', $today)
-            ->where('status', '!=', 'cancelled')
-            ->count();
+        // Get reservations for today via reservation_services
+        $reservationServices = ReservationService::where('id_barber', $barberId)
+            ->whereHas('reservation', function ($q) use ($today) {
+                $q->where('reservation_date', $today)
+                  ->whereNotIn('status', ['cancelled']);
+            })
+            ->with('reservation')
+            ->get();
 
-        $walkInsCount = Reservation::where('id_barber', $barberId)
-            ->where('date', $today)
-            ->where('is_walk_in', true)
-            ->count();
+        $reservationsCount = $reservationServices->count();
+
+        // Count walk-ins today
+        $walkInsCount = $reservationServices->filter(function ($rs) {
+            return $rs->reservation->is_walk_in;
+        })->count();
 
         // Calculate revenue
-        $revenue = Reservation::where('id_barber', $barberId)
-            ->where('date', $today)
-            ->where('status', '!=', 'cancelled')
-            ->sum('total_price');
+        $revenue = $reservationServices->filter(function ($rs) {
+            return $rs->reservation->status !== 'cancelled';
+        })->sum(function ($rs) {
+            return $rs->price_at_booking - ($rs->discounted_price ?? 0);
+        });
 
         // Calculate completion rate
-        $completedToday = Reservation::where('id_barber', $barberId)
-            ->where('date', $today)
-            ->where('status', 'completed')
-            ->count();
+        $completedToday = $reservationServices->filter(function ($rs) {
+            return $rs->status === 'completed';
+        })->count();
 
         $completionRate = $reservationsCount > 0 ? round(($completedToday / $reservationsCount) * 100) : 0;
 
@@ -838,15 +846,19 @@ class BarberController extends Controller
         $bookingRate = $totalHours > 0 ? round(($reservationsCount / $totalHours) * 100) : 0;
 
         // No-show rate (last 30 days)
-        $noShowCount = Reservation::where('id_barber', $barberId)
-            ->where('date', '>=', $today->copy()->subDays(30))
-            ->where('date', '<=', $today)
+        $noShowCount = ReservationService::where('id_barber', $barberId)
             ->where('status', 'no_show')
+            ->whereHas('reservation', function ($q) use ($today) {
+                $q->where('reservation_date', '>=', $today->copy()->subDays(30))
+                  ->where('reservation_date', '<=', $today);
+            })
             ->count();
 
-        $last30Days = Reservation::where('id_barber', $barberId)
-            ->where('date', '>=', $today->copy()->subDays(30))
-            ->where('date', '<=', $today)
+        $last30Days = ReservationService::where('id_barber', $barberId)
+            ->whereHas('reservation', function ($q) use ($today) {
+                $q->where('reservation_date', '>=', $today->copy()->subDays(30))
+                  ->where('reservation_date', '<=', $today);
+            })
             ->count();
 
         $noShowRate = $last30Days > 0 ? round(($noShowCount / $last30Days) * 100) : 0;
@@ -897,25 +909,27 @@ class BarberController extends Controller
      */
     private function getAppointmentsToday($barberId, $today): array
     {
-        $appointments = Reservation::where('id_barber', $barberId)
-            ->where('date', $today)
-            ->where('status', '!=', 'cancelled')
-            ->orderBy('time')
+        $reservationServices = ReservationService::where('id_barber', $barberId)
+            ->whereHas('reservation', function ($q) use ($today) {
+                $q->where('reservation_date', $today)
+                  ->whereNotIn('status', ['cancelled']);
+            })
+            ->with(['reservation', 'service'])
+            ->orderBy('start_time')
             ->get();
 
-        return $appointments->map(function ($appointment) {
-            $client = User::find($appointment->id_user);
-            $service = Service::find($appointment->id_service);
+        return $reservationServices->map(function ($rs) {
+            $client = User::find($rs->reservation->id_client);
 
             return [
-                'id' => $appointment->id_reservation,
-                'time' => $appointment->time,
-                'duration' => $this->formatDuration($appointment->duration),
+                'id' => $rs->reservation->id_reservation,
+                'time' => optional($rs->start_time)->format('H:i') ?? 'TBD',
+                'duration' => $this->formatDuration($rs->duration_at_booking),
                 'client_name' => $client->name ?? 'Unknown',
                 'client_avatar' => $client->avatar ?? null,
-                'service_name' => $service->name ?? 'Unknown',
-                'status' => strtolower($appointment->status),
-                'is_paid' => $appointment->is_paid ?? false,
+                'service_name' => $rs->service->name ?? 'Unknown',
+                'status' => strtolower($rs->status),
+                'is_paid' => false, // Assuming based on reservation total_price
             ];
         })->toArray();
     }
@@ -944,25 +958,26 @@ class BarberController extends Controller
      */
     private function getPendingReservations($barberId): array
     {
-        $reservations = Reservation::where('id_barber', $barberId)
+        $reservationServices = ReservationService::where('id_barber', $barberId)
             ->where('status', 'pending')
-            ->where('date', '>=', Carbon::today())
-            ->orderBy('date')
-            ->orderBy('time')
+            ->whereHas('reservation', function ($q) {
+                $q->where('reservation_date', '>=', Carbon::today());
+            })
+            ->with(['reservation', 'service'])
+            ->orderBy('start_time')
             ->limit(10)
             ->get();
 
-        return $reservations->map(function ($res) {
-            $client = User::find($res->id_user);
-            $service = Service::find($res->id_service);
+        return $reservationServices->map(function ($rs) {
+            $client = User::find($rs->reservation->id_client);
 
             return [
-                'id' => $res->id_reservation,
+                'id' => $rs->reservation->id_reservation,
                 'client_name' => $client->name ?? 'Unknown',
-                'service_name' => $service->name ?? 'Unknown',
-                'requested_date' => $res->date->format('Y-m-d'),
-                'requested_time' => $res->time,
-                'created_at' => $res->created_at->format('Y-m-d\TH:i:s\Z'),
+                'service_name' => $rs->service->name ?? 'Unknown',
+                'requested_date' => $rs->reservation->reservation_date->format('Y-m-d'),
+                'requested_time' => optional($rs->start_time)->format('H:i') ?? 'TBD',
+                'created_at' => $rs->created_at->format('Y-m-d\TH:i:s\Z'),
             ];
         })->toArray();
     }
@@ -1029,10 +1044,12 @@ class BarberController extends Controller
             $date = Carbon::today()->subDays($i);
             $dayIndex = $date->dayOfWeek === 0 ? 6 : $date->dayOfWeek - 1;
             
-            $revenue = Reservation::where('id_barber', $barberId)
-                ->where('date', $date)
+            $revenue = ReservationService::where('id_barber', $barberId)
                 ->where('status', 'completed')
-                ->sum('total_price');
+                ->whereHas('reservation', function ($q) use ($date) {
+                    $q->where('reservation_date', $date);
+                })
+                ->sum(DB::raw('(price_at_booking - COALESCE(discounted_price, 0))'));
 
             $days[] = [
                 'day' => $daysOfWeek[$dayIndex],
