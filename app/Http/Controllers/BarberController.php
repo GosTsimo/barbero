@@ -994,35 +994,46 @@ class BarberController extends Controller
      */
     private function getNotifications($userId): array
     {
-        // Get reminders from upcoming appointments
-        $tomorrow = Carbon::tomorrow();
-        $upcomingAppointment = Reservation::whereHas('barber.user', function ($q) use ($userId) {
-            $q->where('id_user', $userId);
-        })
-            ->where('date', '=', $tomorrow)
-            ->orderBy('time')
-            ->first();
+        // Get barber ID from user
+        $barber = Barber::where('id_user', $userId)->first();
+        
+        if (!$barber) {
+            return [];
+        }
 
         $notifications = [];
 
+        // Get reminders from upcoming appointments (tomorrow)
+        $tomorrow = Carbon::tomorrow();
+        $upcomingAppointment = ReservationService::where('id_barber', $barber->id_barber)
+            ->whereHas('reservation', function ($q) use ($tomorrow) {
+                $q->where('reservation_date', $tomorrow)
+                  ->whereNotIn('status', ['cancelled']);
+            })
+            ->with(['reservation.client.user'])
+            ->orderBy('start_time')
+            ->first();
+
         if ($upcomingAppointment) {
-            $client = User::find($upcomingAppointment->id_user);
+            $clientName = $upcomingAppointment->reservation->client->user->name ?? 'Client';
+            $time = optional($upcomingAppointment->start_time)->format('H:i') ?? 'TBD';
+            
             $notifications[] = [
                 'id' => 1,
                 'type' => 'reminder',
                 'title' => 'Prochain rendez-vous',
-                'message' => "Préparation pour {$client->name} à {$upcomingAppointment->time}",
+                'message' => "Préparation pour {$clientName} à {$time}",
                 'created_at' => Carbon::now()->format('Y-m-d\TH:i:s\Z'),
                 'is_read' => false,
             ];
         }
 
         // Get pending reservations alert
-        $pendingCount = Reservation::whereHas('barber.user', function ($q) use ($userId) {
-            $q->where('id_user', $userId);
-        })
+        $pendingCount = ReservationService::where('id_barber', $barber->id_barber)
             ->where('status', 'pending')
-            ->where('date', '>=', Carbon::today())
+            ->whereHas('reservation', function ($q) {
+                $q->where('reservation_date', '>=', Carbon::today());
+            })
             ->count();
 
         if ($pendingCount > 0) {
