@@ -922,24 +922,27 @@ class BarberController extends Controller
         $reservationServices = ReservationService::where('id_barber', $barberId)
             ->whereHas('reservation', function ($q) use ($today) {
                 $q->where('reservation_date', $today)
-                  ->whereNotIn('status', ['cancelled']);
+                  ->whereNotIn('status', ['CANCELLED']);
             })
-            ->with(['reservation', 'service'])
+            ->with(['reservation.client.user', 'service'])
             ->orderBy('start_time')
             ->get();
 
         return $reservationServices->map(function ($rs) {
-            $client = User::find($rs->reservation->id_client);
+            // Get client user properly through the relationship
+            $clientUser = $rs->reservation->client->user ?? null;
+            $clientName = $clientUser ? $clientUser->name : ($rs->reservation->client->name ?? 'Unknown');
+            $clientAvatar = $clientUser ? $clientUser->avatar : null;
 
             return [
                 'id' => $rs->reservation->id_reservation,
                 'time' => optional($rs->start_time)->format('H:i') ?? 'TBD',
                 'duration' => $this->formatDuration($rs->duration_at_booking),
-                'client_name' => $client->name ?? 'Unknown',
-                'client_avatar' => $client->avatar ?? null,
+                'client_name' => $clientName,
+                'client_avatar' => $clientAvatar,
                 'service_name' => $rs->service->name ?? 'Unknown',
-                'status' => strtolower($rs->status),
-                'is_paid' => false, // Assuming based on reservation total_price
+                'status' => strtolower($rs->reservation->status),
+                'is_paid' => (bool)$rs->reservation->is_paid,
             ];
         })->toArray();
     }
