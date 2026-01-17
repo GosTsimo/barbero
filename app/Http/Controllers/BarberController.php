@@ -24,8 +24,14 @@ use App\Models\PortfolioTechnique;
 use App\Models\PortfolioProduct;
 use App\Models\PortfolioTool;
 use App\Models\PortfolioTag;
+use App\Models\PortfolioLike;
+use App\Models\PortfolioSave;
+use App\Models\PortfolioStyleCategory;
 use App\Http\Requests\CreateBarberRequest;
 use App\Http\Requests\UpdateBarberRequest;
+use App\Http\Requests\StorePortfolioRequest;
+use App\Http\Requests\UpdatePortfolioRequest;
+use App\Http\Requests\ToggleLookbookRequest;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Auth;
@@ -2506,4 +2512,1101 @@ class BarberController extends Controller
             'published_at' => $portfolio->published_at?->toIso8601String(),
         ];
     }
+
+    /**
+     * Get barber's portfolio statistics
+     * GET /api/barbers/{barberId}/portfolio/stats
+     *
+     * @param int $barberId
+     * @return JsonResponse
+     */
+    public function getPortfolioStats(int $barberId): JsonResponse
+    {
+        try {
+            // Verify barber exists
+            $barber = Barber::find($barberId);
+            if (!$barber) {
+                return response()->json([
+                    'success' => false,
+                    'message' => 'Coiffeur non trouvé',
+                    'error_code' => 'BARBER_NOT_FOUND',
+                ], 404);
+            }
+
+            // Get all portfolios for this barber
+            $portfolios = Portfolio::where('id_barber', $barberId)->get();
+
+            if ($portfolios->isEmpty()) {
+                return response()->json([
+                    'success' => true,
+                    'data' => [
+                        'total_items' => 0,
+                        'public_items' => 0,
+                        'in_lookbook' => 0,
+                        'total_views' => 0,
+                        'total_likes' => 0,
+                        'average_rating' => 0,
+                        'total_saves' => 0,
+                        'total_shares' => 0,
+                        'items_by_category' => [],
+                        'engagement_rate' => 0,
+                        'last_updated' => now()->toIso8601String(),
+                    ],
+                ]);
+            }
+
+            // Calculate statistics
+            $totalItems = $portfolios->count();
+            $publicItems = $portfolios->where('is_public', true)->count();
+            $inLookbook = $portfolios->where('in_lookbook', true)->count();
+            $totalViews = $portfolios->sum('views_count');
+            $totalLikes = $portfolios->sum('likes_count');
+            $totalSaves = $portfolios->sum('saves_count');
+            $totalShares = $portfolios->sum('shares_count');
+            
+            // Calculate average rating
+            $ratingsSum = $portfolios->sum('average_rating');
+            $averageRating = $totalItems > 0 ? round($ratingsSum / $totalItems, 2) : 0;
+
+            // Group by category
+            $itemsByCategory = $portfolios
+                ->groupBy('category')
+                ->map(function ($items) {
+                    return $items->count();
+                })
+                ->toArray();
+
+            // Calculate engagement rate (total interactions / total items / 100)
+            $totalInteractions = $totalLikes + $totalSaves + $totalShares;
+            $engagementRate = $totalItems > 0 ? round(($totalInteractions / $totalItems / 100) * 100, 2) : 0;
+
+            // Get last updated date
+            $lastUpdated = $portfolios->max('updated_at');
+
+            return response()->json([
+                'success' => true,
+                'data' => [
+                    'total_items' => $totalItems,
+                    'public_items' => $publicItems,
+                    'in_lookbook' => $inLookbook,
+                    'total_views' => $totalViews,
+                    'total_likes' => $totalLikes,
+                    'average_rating' => $averageRating,
+                    'total_saves' => $totalSaves,
+                    'total_shares' => $totalShares,
+                    'items_by_category' => $itemsByCategory,
+                    'engagement_rate' => $engagementRate,
+                    'last_updated' => $lastUpdated->toIso8601String(),
+                ],
+            ]);
+        } catch (\Exception $e) {
+            $user = Auth::user();
+            SystemLog::create([
+                'id_user' => $user->id_user ?? null,
+                'action_type' => 'get_portfolio_stats_error',
+                'table_name' => 'portfolios',
+                'ip_address' => request()->ip(),
+                'user_agent' => request()->userAgent(),
+            ]);
+
+            return response()->json([
+                'success' => false,
+                'message' => 'Erreur lors de la récupération des statistiques du portfolio',
+                'error_code' => 'GET_PORTFOLIO_STATS_ERROR',
+                'error' => $e->getMessage(),
+            ], 500);
+        }
+    }
+
+    /**
+     * Create a new portfolio item
+     * POST /api/barbers/{barberId}/portfolio
+     *
+     * @param int $barberId
+     * @param StorePortfolioRequest $request
+     * @return JsonResponse
+     */
+    public function storePortfolio(int $barberId, StorePortfolioRequest $request): JsonResponse
+    {
+        try {
+            // Get authenticated user
+            $user = Auth::user();
+            if (!$user) {
+                return response()->json([
+                    'success' => false,
+                    'message' => 'Token d\'authentification manquant ou invalide',
+                    'error' => 'UNAUTHORIZED',
+                ], 401);
+            }
+
+            // Check if user has barber role
+            $barber = Barber::where('id_user', $user->id_user)->first();
+            if (!$barber) {
+                return response()->json([
+                    'success' => false,
+                    'message' => 'Vous n\'êtes pas un coiffeur enregistré',
+                    'error' => 'BARBER_NOT_FOUND',
+                ], 403);
+            }
+
+            // Verify authorization: barberId must match authenticated barber's id
+            if ($barber->id_barber != $barberId) {
+                return response()->json([
+                    'success' => false,
+                    'message' => 'Vous ne pouvez créer que dans votre propre portfolio',
+                    'error' => 'FORBIDDEN_ACCESS',
+                ], 403);
+            }
+
+            // Create portfolio
+            $validated = $request->validated();
+            
+            $portfolio = Portfolio::create([
+                'id_barber' => $barberId,
+                'title' => $validated['title'],
+                'description' => $validated['description'],
+                'short_description' => $validated['title'], // Use title as short description if not provided
+                'category' => $validated['category'],
+                'style' => $validated['style'] ?? null,
+                'hair_type' => $validated['hair_type'] ?? null,
+                'service_id' => $validated['service_id'] ?? null,
+                'client_id' => $validated['client_id'] ?? null,
+                'duration_minutes' => $validated['duration_minutes'] ?? null,
+                'is_public' => $validated['is_public'] ?? true,
+                'in_lookbook' => $validated['submit_to_lookbook'] ?? false,
+                'published_at' => now(),
+            ]);
+
+            // Get main image (first with is_main=true or first image)
+            $mainImage = null;
+            foreach ($validated['images'] as $imageData) {
+                if ($imageData['is_main'] ?? false) {
+                    $mainImage = $imageData['url'];
+                    break;
+                }
+            }
+            if (!$mainImage && !empty($validated['images'])) {
+                $mainImage = $validated['images'][0]['url'];
+            }
+
+            if ($mainImage) {
+                $portfolio->main_image = $mainImage;
+                $portfolio->save();
+            }
+
+            // Create portfolio images
+            foreach ($validated['images'] as $imageData) {
+                PortfolioImage::create([
+                    'portfolio_id' => $portfolio->id,
+                    'image_url' => $imageData['url'],
+                    'sort_order' => $imageData['order'] ?? 0,
+                ]);
+            }
+
+            // Create techniques
+            if (!empty($validated['techniques'])) {
+                foreach ($validated['techniques'] as $technique) {
+                    PortfolioTechnique::create([
+                        'portfolio_id' => $portfolio->id,
+                        'technique_name' => $technique,
+                    ]);
+                }
+            }
+
+            // Create products
+            if (!empty($validated['products'])) {
+                foreach ($validated['products'] as $product) {
+                    PortfolioProduct::create([
+                        'portfolio_id' => $portfolio->id,
+                        'product_name' => $product,
+                    ]);
+                }
+            }
+
+            // Create tools
+            if (!empty($validated['tools'])) {
+                foreach ($validated['tools'] as $tool) {
+                    PortfolioTool::create([
+                        'portfolio_id' => $portfolio->id,
+                        'tool_name' => $tool,
+                    ]);
+                }
+            }
+
+            // Create tags
+            if (!empty($validated['tags'])) {
+                foreach ($validated['tags'] as $tag) {
+                    PortfolioTag::create([
+                        'portfolio_id' => $portfolio->id,
+                        'tag_name' => $tag,
+                    ]);
+                }
+            }
+
+            // Log activity
+            ActivityLog::create([
+                'id_user' => $user->id_user,
+                'action_type' => 'portfolio_created',
+                'table_name' => 'portfolios',
+                'record_id' => $portfolio->id,
+                'description' => 'Portfolio item created: ' . $portfolio->title,
+                'ip_address' => request()->ip(),
+                'user_agent' => request()->userAgent(),
+            ]);
+
+            return response()->json([
+                'success' => true,
+                'message' => 'Portfolio item created successfully',
+                'data' => [
+                    'id' => 'port-' . $portfolio->id,
+                    'barber_id' => $portfolio->id_barber,
+                    'title' => $portfolio->title,
+                    'created_at' => $portfolio->created_at->toIso8601String(),
+                ],
+            ], 201);
+        } catch (\Illuminate\Validation\ValidationException $e) {
+            return response()->json([
+                'success' => false,
+                'message' => 'Erreur de validation',
+                'error_code' => 'VALIDATION_ERROR',
+                'errors' => $e->errors(),
+            ], 422);
+        } catch (\Exception $e) {
+            $user = Auth::user();
+            SystemLog::create([
+                'id_user' => $user->id_user ?? null,
+                'action_type' => 'portfolio_creation_error',
+                'table_name' => 'portfolios',
+                'ip_address' => request()->ip(),
+                'user_agent' => request()->userAgent(),
+            ]);
+
+            return response()->json([
+                'success' => false,
+                'message' => 'Erreur lors de la création du portfolio',
+                'error_code' => 'STORE_PORTFOLIO_ERROR',
+                'error' => $e->getMessage(),
+            ], 500);
+        }
+    }
+
+    /**
+     * Update a portfolio item
+     * PUT /api/barbers/{barberId}/portfolio/{portfolioId}
+     *
+     * @param int $barberId
+     * @param int $portfolioId
+     * @param UpdatePortfolioRequest $request
+     * @return JsonResponse
+     */
+    public function updatePortfolio(int $barberId, int $portfolioId, UpdatePortfolioRequest $request): JsonResponse
+    {
+        try {
+            // Get authenticated user
+            $user = Auth::user();
+            if (!$user) {
+                return response()->json([
+                    'success' => false,
+                    'message' => 'Token d\'authentification manquant ou invalide',
+                    'error' => 'UNAUTHORIZED',
+                ], 401);
+            }
+
+            // Check if user has barber role
+            $barber = Barber::where('id_user', $user->id_user)->first();
+            if (!$barber) {
+                return response()->json([
+                    'success' => false,
+                    'message' => 'Vous n\'êtes pas un coiffeur enregistré',
+                    'error' => 'BARBER_NOT_FOUND',
+                ], 403);
+            }
+
+            // Verify authorization: barberId must match authenticated barber's id
+            if ($barber->id_barber != $barberId) {
+                return response()->json([
+                    'success' => false,
+                    'message' => 'Vous ne pouvez modifier que votre propre portfolio',
+                    'error' => 'FORBIDDEN_ACCESS',
+                ], 403);
+            }
+
+            // Get portfolio
+            $portfolio = Portfolio::find($portfolioId);
+            if (!$portfolio) {
+                return response()->json([
+                    'success' => false,
+                    'message' => 'Élément de portfolio non trouvé',
+                    'error' => 'PORTFOLIO_NOT_FOUND',
+                ], 404);
+            }
+
+            // Verify portfolio belongs to this barber
+            if ($portfolio->id_barber != $barberId) {
+                return response()->json([
+                    'success' => false,
+                    'message' => 'Ce portfolio n\'appartient pas à ce coiffeur',
+                    'error' => 'FORBIDDEN_ACCESS',
+                ], 403);
+            }
+
+            // Get validated data
+            $validated = $request->validated();
+
+            // Update main portfolio fields
+            if (isset($validated['title'])) {
+                $portfolio->title = $validated['title'];
+            }
+            if (isset($validated['description'])) {
+                $portfolio->description = $validated['description'];
+            }
+            if (isset($validated['short_description'])) {
+                $portfolio->short_description = $validated['short_description'];
+            }
+            if (isset($validated['category'])) {
+                $portfolio->category = $validated['category'];
+            }
+            if (isset($validated['style'])) {
+                $portfolio->style = $validated['style'];
+            }
+            if (isset($validated['hair_type'])) {
+                $portfolio->hair_type = $validated['hair_type'];
+            }
+            if (isset($validated['service_id'])) {
+                $portfolio->service_id = $validated['service_id'];
+            }
+            if (isset($validated['client_id'])) {
+                $portfolio->client_id = $validated['client_id'];
+            }
+            if (isset($validated['duration_minutes'])) {
+                $portfolio->duration_minutes = $validated['duration_minutes'];
+            }
+            if (isset($validated['is_public'])) {
+                $portfolio->is_public = $validated['is_public'];
+            }
+            if (isset($validated['in_lookbook'])) {
+                $portfolio->in_lookbook = $validated['in_lookbook'];
+            }
+
+            $portfolio->save();
+
+            // Update images if provided
+            if (!empty($validated['images'])) {
+                // Delete existing images
+                PortfolioImage::where('portfolio_id', $portfolio->id)->delete();
+                
+                // Create new images
+                foreach ($validated['images'] as $imageData) {
+                    PortfolioImage::create([
+                        'portfolio_id' => $portfolio->id,
+                        'image_url' => $imageData['url'],
+                        'sort_order' => $imageData['order'] ?? 0,
+                    ]);
+                }
+
+                // Update main_image
+                $mainImage = null;
+                foreach ($validated['images'] as $imageData) {
+                    if ($imageData['is_main'] ?? false) {
+                        $mainImage = $imageData['url'];
+                        break;
+                    }
+                }
+                if (!$mainImage && !empty($validated['images'])) {
+                    $mainImage = $validated['images'][0]['url'];
+                }
+
+                if ($mainImage) {
+                    $portfolio->main_image = $mainImage;
+                    $portfolio->save();
+                }
+            }
+
+            // Update techniques if provided
+            if (isset($validated['techniques'])) {
+                PortfolioTechnique::where('portfolio_id', $portfolio->id)->delete();
+                foreach ($validated['techniques'] as $technique) {
+                    PortfolioTechnique::create([
+                        'portfolio_id' => $portfolio->id,
+                        'technique_name' => $technique,
+                    ]);
+                }
+            }
+
+            // Update products if provided
+            if (isset($validated['products'])) {
+                PortfolioProduct::where('portfolio_id', $portfolio->id)->delete();
+                foreach ($validated['products'] as $product) {
+                    PortfolioProduct::create([
+                        'portfolio_id' => $portfolio->id,
+                        'product_name' => $product,
+                    ]);
+                }
+            }
+
+            // Update tools if provided
+            if (isset($validated['tools'])) {
+                PortfolioTool::where('portfolio_id', $portfolio->id)->delete();
+                foreach ($validated['tools'] as $tool) {
+                    PortfolioTool::create([
+                        'portfolio_id' => $portfolio->id,
+                        'tool_name' => $tool,
+                    ]);
+                }
+            }
+
+            // Update tags if provided
+            if (isset($validated['tags'])) {
+                PortfolioTag::where('portfolio_id', $portfolio->id)->delete();
+                foreach ($validated['tags'] as $tag) {
+                    PortfolioTag::create([
+                        'portfolio_id' => $portfolio->id,
+                        'tag_name' => $tag,
+                    ]);
+                }
+            }
+
+            // Log activity
+            ActivityLog::create([
+                'id_user' => $user->id_user,
+                'action_type' => 'portfolio_updated',
+                'table_name' => 'portfolios',
+                'record_id' => $portfolio->id,
+                'description' => 'Portfolio item updated: ' . $portfolio->title,
+                'ip_address' => request()->ip(),
+                'user_agent' => request()->userAgent(),
+            ]);
+
+            return response()->json([
+                'success' => true,
+                'message' => 'Portfolio item updated successfully',
+                'data' => [
+                    'id' => 'port-' . $portfolio->id,
+                    'title' => $portfolio->title,
+                    'updated_at' => $portfolio->updated_at->toIso8601String(),
+                ],
+            ], 200);
+        } catch (\Illuminate\Validation\ValidationException $e) {
+            return response()->json([
+                'success' => false,
+                'message' => 'Erreur de validation',
+                'error_code' => 'VALIDATION_ERROR',
+                'errors' => $e->errors(),
+            ], 422);
+        } catch (\Exception $e) {
+            $user = Auth::user();
+            SystemLog::create([
+                'id_user' => $user->id_user ?? null,
+                'action_type' => 'portfolio_update_error',
+                'table_name' => 'portfolios',
+                'ip_address' => request()->ip(),
+                'user_agent' => request()->userAgent(),
+            ]);
+
+            return response()->json([
+                'success' => false,
+                'message' => 'Erreur lors de la mise à jour du portfolio',
+                'error_code' => 'UPDATE_PORTFOLIO_ERROR',
+                'error' => $e->getMessage(),
+            ], 500);
+        }
+    }
+
+    /**
+     * Delete a portfolio item (soft delete)
+     * DELETE /api/barbers/{barberId}/portfolio/{portfolioId}
+     *
+     * @param int $barberId
+     * @param int $portfolioId
+     * @return JsonResponse
+     */
+    public function deletePortfolio(int $barberId, int $portfolioId): JsonResponse
+    {
+        try {
+            // Get authenticated user
+            $user = Auth::user();
+            if (!$user) {
+                return response()->json([
+                    'success' => false,
+                    'message' => 'Token d\'authentification manquant ou invalide',
+                    'error' => 'UNAUTHORIZED',
+                ], 401);
+            }
+
+            // Check if user has barber role
+            $barber = Barber::where('id_user', $user->id_user)->first();
+            if (!$barber) {
+                return response()->json([
+                    'success' => false,
+                    'message' => 'Vous n\'êtes pas un coiffeur enregistré',
+                    'error' => 'BARBER_NOT_FOUND',
+                ], 403);
+            }
+
+            // Verify authorization: barberId must match authenticated barber's id
+            if ($barber->id_barber != $barberId) {
+                return response()->json([
+                    'success' => false,
+                    'message' => 'Vous ne pouvez supprimer que votre propre portfolio',
+                    'error' => 'FORBIDDEN_ACCESS',
+                ], 403);
+            }
+
+            // Get portfolio
+            $portfolio = Portfolio::find($portfolioId);
+            if (!$portfolio) {
+                return response()->json([
+                    'success' => false,
+                    'message' => 'Élément de portfolio non trouvé',
+                    'error' => 'PORTFOLIO_NOT_FOUND',
+                ], 404);
+            }
+
+            // Verify portfolio belongs to this barber
+            if ($portfolio->id_barber != $barberId) {
+                return response()->json([
+                    'success' => false,
+                    'message' => 'Ce portfolio n\'appartient pas à ce coiffeur',
+                    'error' => 'FORBIDDEN_ACCESS',
+                ], 403);
+            }
+
+            // Store portfolio title before deletion for logging
+            $portfolioTitle = $portfolio->title;
+
+            // Soft delete the portfolio
+            $portfolio->delete();
+
+            // Log activity
+            ActivityLog::create([
+                'id_user' => $user->id_user,
+                'action_type' => 'portfolio_deleted',
+                'table_name' => 'portfolios',
+                'record_id' => $portfolio->id,
+                'description' => 'Portfolio item soft deleted: ' . $portfolioTitle,
+                'ip_address' => request()->ip(),
+                'user_agent' => request()->userAgent(),
+            ]);
+
+            return response()->json([
+                'success' => true,
+                'message' => 'Portfolio item deleted successfully',
+                'data' => null,
+            ], 200);
+        } catch (\Exception $e) {
+            $user = Auth::user();
+            SystemLog::create([
+                'id_user' => $user->id_user ?? null,
+                'action_type' => 'portfolio_delete_error',
+                'table_name' => 'portfolios',
+                'ip_address' => request()->ip(),
+                'user_agent' => request()->userAgent(),
+            ]);
+
+            return response()->json([
+                'success' => false,
+                'message' => 'Erreur lors de la suppression du portfolio',
+                'error_code' => 'DELETE_PORTFOLIO_ERROR',
+                'error' => $e->getMessage(),
+            ], 500);
+        }
+    }
+
+    /**
+     * Toggle portfolio lookbook status
+     * POST /api/barbers/{barberId}/portfolio/{portfolioId}/lookbook
+     *
+     * @param int $barberId
+     * @param int $portfolioId
+     * @param ToggleLookbookRequest $request
+     * @return JsonResponse
+     */
+    public function toggleLookbook(int $barberId, int $portfolioId, ToggleLookbookRequest $request): JsonResponse
+    {
+        try {
+            // Get authenticated user
+            $user = Auth::user();
+            if (!$user) {
+                return response()->json([
+                    'success' => false,
+                    'message' => 'Token d\'authentification manquant ou invalide',
+                    'error' => 'UNAUTHORIZED',
+                ], 401);
+            }
+
+            // Check if user has barber role
+            $barber = Barber::where('id_user', $user->id_user)->first();
+            if (!$barber) {
+                return response()->json([
+                    'success' => false,
+                    'message' => 'Vous n\'êtes pas un coiffeur enregistré',
+                    'error' => 'BARBER_NOT_FOUND',
+                ], 403);
+            }
+
+            // Verify authorization: barberId must match authenticated barber's id
+            if ($barber->id_barber != $barberId) {
+                return response()->json([
+                    'success' => false,
+                    'message' => 'Vous ne pouvez modifier que votre propre portfolio',
+                    'error' => 'FORBIDDEN_ACCESS',
+                ], 403);
+            }
+
+            // Get portfolio
+            $portfolio = Portfolio::find($portfolioId);
+            if (!$portfolio) {
+                return response()->json([
+                    'success' => false,
+                    'message' => 'Élément de portfolio non trouvé',
+                    'error' => 'PORTFOLIO_NOT_FOUND',
+                ], 404);
+            }
+
+            // Verify portfolio belongs to this barber
+            if ($portfolio->id_barber != $barberId) {
+                return response()->json([
+                    'success' => false,
+                    'message' => 'Ce portfolio n\'appartient pas à ce coiffeur',
+                    'error' => 'FORBIDDEN_ACCESS',
+                ], 403);
+            }
+
+            // Get validated data
+            $validated = $request->validated();
+
+            // Update lookbook status
+            $portfolio->in_lookbook = $validated['in_lookbook'];
+            $portfolio->save();
+
+            // Log activity
+            ActivityLog::create([
+                'id_user' => $user->id_user,
+                'action_type' => 'portfolio_lookbook_toggled',
+                'table_name' => 'portfolios',
+                'record_id' => $portfolio->id,
+                'description' => 'Portfolio lookbook status toggled to: ' . ($portfolio->in_lookbook ? 'true' : 'false'),
+                'ip_address' => request()->ip(),
+                'user_agent' => request()->userAgent(),
+            ]);
+
+            return response()->json([
+                'success' => true,
+                'message' => 'Lookbook status updated',
+                'data' => [
+                    'id' => 'port-' . $portfolio->id,
+                    'in_lookbook' => $portfolio->in_lookbook,
+                ],
+            ], 200);
+        } catch (\Illuminate\Validation\ValidationException $e) {
+            return response()->json([
+                'success' => false,
+                'message' => 'Erreur de validation',
+                'error_code' => 'VALIDATION_ERROR',
+                'errors' => $e->errors(),
+            ], 422);
+        } catch (\Exception $e) {
+            $user = Auth::user();
+            SystemLog::create([
+                'id_user' => $user->id_user ?? null,
+                'action_type' => 'portfolio_lookbook_toggle_error',
+                'table_name' => 'portfolios',
+                'ip_address' => request()->ip(),
+                'user_agent' => request()->userAgent(),
+            ]);
+
+            return response()->json([
+                'success' => false,
+                'message' => 'Erreur lors de la mise à jour du statut lookbook',
+                'error_code' => 'TOGGLE_LOOKBOOK_ERROR',
+                'error' => $e->getMessage(),
+            ], 500);
+        }
+    }
+
+    /**
+     * Add a like to a portfolio
+     * POST /api/portfolio/{portfolioId}/like
+     *
+     * @param int $portfolioId
+     * @return JsonResponse
+     */
+    public function addLike(int $portfolioId): JsonResponse
+    {
+        try {
+            // Get authenticated user
+            $user = Auth::user();
+            if (!$user) {
+                return response()->json([
+                    'success' => false,
+                    'message' => 'Token d\'authentification manquant ou invalide',
+                    'error' => 'UNAUTHORIZED',
+                ], 401);
+            }
+
+            // Get portfolio
+            $portfolio = Portfolio::find($portfolioId);
+            if (!$portfolio) {
+                return response()->json([
+                    'success' => false,
+                    'message' => 'Portfolio non trouvé',
+                    'error' => 'PORTFOLIO_NOT_FOUND',
+                ], 404);
+            }
+
+            // Check if user already liked this portfolio
+            $existingLike = PortfolioLike::where('portfolio_id', $portfolioId)
+                ->where('id_user', $user->id_user)
+                ->first();
+
+            if ($existingLike) {
+                return response()->json([
+                    'success' => false,
+                    'message' => 'Vous avez déjà aimé ce portfolio',
+                    'error' => 'ALREADY_LIKED',
+                ], 409);
+            }
+
+            // Create like
+            PortfolioLike::create([
+                'portfolio_id' => $portfolioId,
+                'id_user' => $user->id_user,
+            ]);
+
+            // Update likes count
+            $portfolio->likes_count = $portfolio->likes_count + 1;
+            $portfolio->save();
+
+            // Log activity
+            ActivityLog::create([
+                'id_user' => $user->id_user,
+                'action_type' => 'portfolio_liked',
+                'table_name' => 'portfolio_likes',
+                'record_id' => $portfolioId,
+                'description' => 'Portfolio liked',
+                'ip_address' => request()->ip(),
+                'user_agent' => request()->userAgent(),
+            ]);
+
+            return response()->json([
+                'success' => true,
+                'message' => 'Like added',
+                'data' => [
+                    'likes_count' => $portfolio->likes_count,
+                ],
+            ], 200);
+        } catch (\Exception $e) {
+            $user = Auth::user();
+            SystemLog::create([
+                'id_user' => $user->id_user ?? null,
+                'action_type' => 'portfolio_like_error',
+                'table_name' => 'portfolio_likes',
+                'ip_address' => request()->ip(),
+                'user_agent' => request()->userAgent(),
+            ]);
+
+            return response()->json([
+                'success' => false,
+                'message' => 'Erreur lors de l\'ajout du like',
+                'error_code' => 'ADD_LIKE_ERROR',
+                'error' => $e->getMessage(),
+            ], 500);
+        }
+    }
+
+    /**
+     * Remove a like from a portfolio
+     * DELETE /api/portfolio/{portfolioId}/like
+     *
+     * @param int $portfolioId
+     * @return JsonResponse
+     */
+    public function removeLike(int $portfolioId): JsonResponse
+    {
+        try {
+            // Get authenticated user
+            $user = Auth::user();
+            if (!$user) {
+                return response()->json([
+                    'success' => false,
+                    'message' => 'Token d\'authentification manquant ou invalide',
+                    'error' => 'UNAUTHORIZED',
+                ], 401);
+            }
+
+            // Get portfolio
+            $portfolio = Portfolio::find($portfolioId);
+            if (!$portfolio) {
+                return response()->json([
+                    'success' => false,
+                    'message' => 'Portfolio non trouvé',
+                    'error' => 'PORTFOLIO_NOT_FOUND',
+                ], 404);
+            }
+
+            // Check if user liked this portfolio
+            $like = PortfolioLike::where('portfolio_id', $portfolioId)
+                ->where('id_user', $user->id_user)
+                ->first();
+
+            if (!$like) {
+                return response()->json([
+                    'success' => false,
+                    'message' => 'Vous n\'avez pas aimé ce portfolio',
+                    'error' => 'LIKE_NOT_FOUND',
+                ], 404);
+            }
+
+            // Delete like
+            $like->delete();
+
+            // Update likes count
+            $portfolio->likes_count = max(0, $portfolio->likes_count - 1);
+            $portfolio->save();
+
+            // Log activity
+            ActivityLog::create([
+                'id_user' => $user->id_user,
+                'action_type' => 'portfolio_unliked',
+                'table_name' => 'portfolio_likes',
+                'record_id' => $portfolioId,
+                'description' => 'Portfolio unliked',
+                'ip_address' => request()->ip(),
+                'user_agent' => request()->userAgent(),
+            ]);
+
+            return response()->json([
+                'success' => true,
+                'message' => 'Like removed',
+                'data' => [
+                    'likes_count' => $portfolio->likes_count,
+                ],
+            ], 200);
+        } catch (\Exception $e) {
+            $user = Auth::user();
+            SystemLog::create([
+                'id_user' => $user->id_user ?? null,
+                'action_type' => 'portfolio_unlike_error',
+                'table_name' => 'portfolio_likes',
+                'ip_address' => request()->ip(),
+                'user_agent' => request()->userAgent(),
+            ]);
+
+            return response()->json([
+                'success' => false,
+                'message' => 'Erreur lors du retrait du like',
+                'error_code' => 'REMOVE_LIKE_ERROR',
+                'error' => $e->getMessage(),
+            ], 500);
+        }
+    }
+
+    /**
+     * Add a save to a portfolio
+     * POST /api/portfolio/{portfolioId}/save
+     *
+     * @param int $portfolioId
+     * @return JsonResponse
+     */
+    public function addSave(int $portfolioId): JsonResponse
+    {
+        try {
+            // Get authenticated user
+            $user = Auth::user();
+            if (!$user) {
+                return response()->json([
+                    'success' => false,
+                    'message' => 'Token d\'authentification manquant ou invalide',
+                    'error' => 'UNAUTHORIZED',
+                ], 401);
+            }
+
+            // Get portfolio
+            $portfolio = Portfolio::find($portfolioId);
+            if (!$portfolio) {
+                return response()->json([
+                    'success' => false,
+                    'message' => 'Portfolio non trouvé',
+                    'error' => 'PORTFOLIO_NOT_FOUND',
+                ], 404);
+            }
+
+            // Check if user already saved this portfolio
+            $existingSave = PortfolioSave::where('portfolio_id', $portfolioId)
+                ->where('id_user', $user->id_user)
+                ->first();
+
+            if ($existingSave) {
+                return response()->json([
+                    'success' => false,
+                    'message' => 'Vous avez déjà enregistré ce portfolio',
+                    'error' => 'ALREADY_SAVED',
+                ], 409);
+            }
+
+            // Create save
+            PortfolioSave::create([
+                'portfolio_id' => $portfolioId,
+                'id_user' => $user->id_user,
+            ]);
+
+            // Update saves count
+            $portfolio->saves_count = $portfolio->saves_count + 1;
+            $portfolio->save();
+
+            // Log activity
+            ActivityLog::create([
+                'id_user' => $user->id_user,
+                'action_type' => 'portfolio_saved',
+                'table_name' => 'portfolio_saves',
+                'record_id' => $portfolioId,
+                'description' => 'Portfolio saved',
+                'ip_address' => request()->ip(),
+                'user_agent' => request()->userAgent(),
+            ]);
+
+            return response()->json([
+                'success' => true,
+                'message' => 'Save added',
+                'data' => [
+                    'saves_count' => $portfolio->saves_count,
+                ],
+            ], 200);
+        } catch (\Exception $e) {
+            $user = Auth::user();
+            SystemLog::create([
+                'id_user' => $user->id_user ?? null,
+                'action_type' => 'portfolio_save_error',
+                'table_name' => 'portfolio_saves',
+                'ip_address' => request()->ip(),
+                'user_agent' => request()->userAgent(),
+            ]);
+
+            return response()->json([
+                'success' => false,
+                'message' => 'Erreur lors de l\'ajout de la sauvegarde',
+                'error_code' => 'ADD_SAVE_ERROR',
+                'error' => $e->getMessage(),
+            ], 500);
+        }
+    }
+
+    /**
+     * Remove a save from a portfolio
+     * DELETE /api/portfolio/{portfolioId}/save
+     *
+     * @param int $portfolioId
+     * @return JsonResponse
+     */
+    public function removeSave(int $portfolioId): JsonResponse
+    {
+        try {
+            // Get authenticated user
+            $user = Auth::user();
+            if (!$user) {
+                return response()->json([
+                    'success' => false,
+                    'message' => 'Token d\'authentification manquant ou invalide',
+                    'error' => 'UNAUTHORIZED',
+                ], 401);
+            }
+
+            // Get portfolio
+            $portfolio = Portfolio::find($portfolioId);
+            if (!$portfolio) {
+                return response()->json([
+                    'success' => false,
+                    'message' => 'Portfolio non trouvé',
+                    'error' => 'PORTFOLIO_NOT_FOUND',
+                ], 404);
+            }
+
+            // Check if user saved this portfolio
+            $save = PortfolioSave::where('portfolio_id', $portfolioId)
+                ->where('id_user', $user->id_user)
+                ->first();
+
+            if (!$save) {
+                return response()->json([
+                    'success' => false,
+                    'message' => 'Vous n\'avez pas enregistré ce portfolio',
+                    'error' => 'SAVE_NOT_FOUND',
+                ], 404);
+            }
+
+            // Delete save
+            $save->delete();
+
+            // Update saves count
+            $portfolio->saves_count = max(0, $portfolio->saves_count - 1);
+            $portfolio->save();
+
+            // Log activity
+            ActivityLog::create([
+                'id_user' => $user->id_user,
+                'action_type' => 'portfolio_unsaved',
+                'table_name' => 'portfolio_saves',
+                'record_id' => $portfolioId,
+                'description' => 'Portfolio unsaved',
+                'ip_address' => request()->ip(),
+                'user_agent' => request()->userAgent(),
+            ]);
+
+            return response()->json([
+                'success' => true,
+                'message' => 'Save removed',
+                'data' => [
+                    'saves_count' => $portfolio->saves_count,
+                ],
+            ], 200);
+        } catch (\Exception $e) {
+            $user = Auth::user();
+            SystemLog::create([
+                'id_user' => $user->id_user ?? null,
+                'action_type' => 'portfolio_unsave_error',
+                'table_name' => 'portfolio_saves',
+                'ip_address' => request()->ip(),
+                'user_agent' => request()->userAgent(),
+            ]);
+
+            return response()->json([
+                'success' => false,
+                'message' => 'Erreur lors du retrait de la sauvegarde',
+                'error_code' => 'REMOVE_SAVE_ERROR',
+                'error' => $e->getMessage(),
+            ], 500);
+        }
+    }
+
+    /**
+     * Get all portfolio style categories
+     * GET /api/portfolio/style-categories
+     */
+    public function getStyleCategories(): JsonResponse
+    {
+        try {
+            $categories = PortfolioStyleCategory::all();
+
+            return response()->json([
+                'success' => true,
+                'data' => $categories->toArray(),
+            ], 200);
+        } catch (\Exception $e) {
+            SystemLog::create([
+                'id_user' => Auth::user()?->id_user ?? null,
+                'action_type' => 'get_style_categories_error',
+                'table_name' => 'portfolio_style_categories',
+                'ip_address' => request()->ip(),
+                'user_agent' => request()->userAgent(),
+            ]);
+
+            return response()->json([
+                'success' => false,
+                'message' => 'Erreur lors de la récupération des catégories',
+                'error_code' => 'GET_STYLE_CATEGORIES_ERROR',
+                'error' => $e->getMessage(),
+            ], 500);
+        }
+    }
 }
+

@@ -42,6 +42,11 @@ Route::get('/salons', [\App\Http\Controllers\SalonController::class, 'index'])
     ->middleware('throttle:public')
     ->name('salons.public.index');
 
+// Routes publiques pour le portfolio
+Route::get('/portfolio/style-categories', [\App\Http\Controllers\BarberController::class, 'getStyleCategories'])
+    ->middleware('throttle:public')
+    ->name('portfolio.style-categories');
+
 // Routes protégées (avec authentification Sanctum)
 Route::middleware('auth:sanctum')->group(function () {
     Route::get('/auth/me', [AuthController::class, 'me']);
@@ -92,6 +97,11 @@ Route::middleware('auth:sanctum')->group(function () {
             Route::get('/service/{id_service}', [\App\Http\Controllers\BarberController::class, 'getBarbersByService'])->name('by-service');
             Route::get('/{id}/services', [\App\Http\Controllers\BarberController::class, 'getBarberServices'])->name('services');
             Route::get('/{id}/schedule', [\App\Http\Controllers\BarberController::class, 'getSchedule'])->name('schedule');
+            Route::post('/{barberId}/portfolio', [\App\Http\Controllers\BarberController::class, 'storePortfolio'])->name('portfolio.store');
+            Route::put('/{barberId}/portfolio/{portfolioId}', [\App\Http\Controllers\BarberController::class, 'updatePortfolio'])->name('portfolio.update');
+            Route::delete('/{barberId}/portfolio/{portfolioId}', [\App\Http\Controllers\BarberController::class, 'deletePortfolio'])->name('portfolio.destroy');
+            Route::post('/{barberId}/portfolio/{portfolioId}/lookbook', [\App\Http\Controllers\BarberController::class, 'toggleLookbook'])->name('portfolio.toggle-lookbook');
+            Route::get('/{barberId}/portfolio/stats', [\App\Http\Controllers\BarberController::class, 'getPortfolioStats'])->name('portfolio.stats');
             Route::get('/{barberId}/portfolio', [\App\Http\Controllers\BarberController::class, 'getPortfolio'])->name('portfolio');
         });
 
@@ -232,6 +242,14 @@ Route::middleware('auth:sanctum')->group(function () {
         Route::prefix('salons')->name('salons.')->group(function () {
             Route::get('/{id_salon}/availability-slots', [\App\Http\Controllers\ReservationController::class, 'getAvailableSlots'])->name('availability-slots');
             Route::get('/{id_salon}/services/{id_service}/available-barbers', [\App\Http\Controllers\ReservationController::class, 'getAvailableBarbers'])->name('available-barbers');
+        });
+
+        // Routes pour les likes du portfolio
+        Route::prefix('portfolio')->name('portfolio.')->group(function () {
+            Route::post('/{portfolioId}/like', [\App\Http\Controllers\BarberController::class, 'addLike'])->name('like');
+            Route::delete('/{portfolioId}/like', [\App\Http\Controllers\BarberController::class, 'removeLike'])->name('unlike');
+            Route::post('/{portfolioId}/save', [\App\Http\Controllers\BarberController::class, 'addSave'])->name('save');
+            Route::delete('/{portfolioId}/save', [\App\Http\Controllers\BarberController::class, 'removeSave'])->name('unsave');
         });
     });
 });
