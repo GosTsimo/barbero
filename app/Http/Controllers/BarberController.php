@@ -1871,4 +1871,240 @@ class BarberController extends Controller
             ], 500);
         }
     }
+
+    /**
+     * Get client details for a barber
+     * GET /api/barber/clients/{clientId}
+     */
+    public function showClient($clientId): JsonResponse
+    {
+        try {
+            $user = Auth::user();
+
+            // Verify user is a barber
+            if ($user->primary_role !== 'barber' && !$this->hasBarberRole($user)) {
+                return response()->json([
+                    'success' => false,
+                    'message' => 'Accès refusé. Seuls les coiffeurs peuvent accéder à cette ressource',
+                    'error_code' => 'FORBIDDEN',
+                ], 403);
+            }
+
+            $barber = Barber::where('id_user', $user->id_user)->firstOrFail();
+
+            // Get client
+            $client = Client::with('user')->find($clientId);
+            
+            if (!$client) {
+                return response()->json([
+                    'success' => false,
+                    'message' => 'Client non trouvé',
+                    'error_code' => 'CLIENT_NOT_FOUND',
+                ], 404);
+            }
+
+            // Verify barber has appointments with this client
+            $hasAppointments = ReservationService::where('id_barber', $barber->id_barber)
+                ->whereHas('reservation', function ($q) use ($clientId) {
+                    $q->where('id_client', $clientId);
+                })
+                ->exists();
+
+            if (!$hasAppointments) {
+                return response()->json([
+                    'success' => false,
+                    'message' => 'Vous n\'avez pas d\'historique avec ce client',
+                    'error_code' => 'UNAUTHORIZED',
+                ], 403);
+            }
+
+            $clientUser = $client->user;
+
+            // 1. Basic info
+            $joinDate = $clientUser->created_at->format('Y-m-d');
+            $loyaltyPoints = floor(($client->total_spent ?? 0) / 10) * 10;
+            $clientStatus = $client->is_vip ? 'VIP' : ($client->number_of_visits >= 5 ? 'Fidèle' : 'Nouveau');
+
+            // 2. Get last and next appointments
+            $lastAppointment = ReservationService::where('id_barber', $barber->id_barber)
+                ->whereHas('reservation', function ($q) use ($clientId) {
+                    $q->where('id_client', $clientId)
+                        ->where('reservation_date', '<=', Carbon::now())
+                        ->orderBy('reservation_date', 'desc');
+                })
+                ->with('reservation')
+                ->first();
+
+            $nextAppointment = ReservationService::where('id_barber', $barber->id_barber)
+                ->whereHas('reservation', function ($q) use ($clientId) {
+                    $q->where('id_client', $clientId)
+                        ->where('reservation_date', '>', Carbon::now())
+                        ->orderBy('reservation_date', 'asc');
+                })
+                ->with('reservation')
+                ->first();
+
+            // 3. Get preferred services (most booked)
+            $preferredServices = ReservationService::where('id_barber', $barber->id_barber)
+                ->whereHas('reservation', function ($q) use ($clientId) {
+                    $q->where('id_client', $clientId);
+                })
+                ->with('service')
+                ->select('id_service', DB::raw('COUNT(*) as booking_count'))
+                ->groupBy('id_service')
+                ->orderBy('booking_count', 'desc')
+                ->limit(5)
+                ->get();
+
+            $preferredServicesData = $preferredServices->map(function ($rs) {
+                return [
+                    'id' => $rs->service->id_service,
+                    'name' => $rs->service->name,
+                    'duration' => $rs->service->duration ?? 0,
+                    'price' => round($rs->service->price ?? 0, 2),
+                ];
+            })->toArray();
+
+            // 4. Get appointment history (last 20)
+            $appointmentsHistory = ReservationService::where('id_barber', $barber->id_barber)
+                ->whereHas('reservation', function ($q) use ($clientId) {
+                    $q->where('id_client', $clientId)
+                        ->orderBy('reservation_date', 'desc');
+                })
+                ->with(['reservation', 'service'])
+                ->orderBy('start_time', 'desc')
+                ->limit(20)
+                ->get();
+
+            $historyData = $appointmentsHistory->map(function ($rs) {
+                return [
+                    'id' => $rs->id_reservation,
+                    'date' => $rs->reservation->reservation_date->format('Y-m-d'),
+                    'time' => optional($rs->start_time)->format('H:i') ?? 'TBD',
+                    'service' => $rs->service->name ?? 'Unknown',
+                    'price' => round($rs->price ?? 0, 2),
+                    'duration' => $rs->duration_at_booking ?? 0,
+                    'status' => ucfirst(strtolower($rs->status)) ?? 'Unknown',
+                    'notes' => $rs->reservation->status_notes ?? '',
+                ];
+            })->toArray();
+
+            // 5. Get gallery
+            $galleryPhotos = ClientGallery::where('id_client', $clientId)
+                ->where('id_barber', $barber->id_barber)
+                ->orderBy('created_at', 'desc')
+                ->limit(10)
+                ->get();
+
+            $galleryData = $galleryPhotos->map(function ($photo) {
+                return [
+                    'id' => $photo->id_gallery,
+                    'url' => $photo->image_url,
+                    'date' => $photo->created_at->format('Y-m-d'),
+                    'appointmentId' => $photo->id_reservation,
+                ];
+            })->toArray();
+
+            // 6. Calculate statistics
+            $allAppointments = ReservationService::where('id_barber', $barber->id_barber)
+                ->whereHas('reservation', function ($q) use ($clientId) {
+                    $q->where('id_client', $clientId);
+                })
+                ->with('reservation')
+                ->get();
+
+            $totalAppointments = $allAppointments->count();
+            $cancelledAppointments = $allAppointments->filter(function ($apt) {
+                return $apt->reservation->status === 'CANCELLED';
+            })->count();
+            $noShowCount = $allAppointments->filter(function ($apt) {
+                return $apt->status === 'no_show';
+            })->count();
+
+            // Average rating from reviews
+            $reviews = Review::where('id_client', $clientId)
+                ->where('id_barber', $barber->id_barber)
+                ->get();
+            $averageRating = $reviews->count() > 0 ? round($reviews->avg('rating'), 1) : 0;
+
+            // Appointment frequency
+            if ($totalAppointments > 1) {
+                $firstAppointment = $allAppointments->last();
+                $lastAppointmentData = $allAppointments->first();
+                $daysDiff = $firstAppointment->reservation->reservation_date->diffInDays(
+                    $lastAppointmentData->reservation->reservation_date
+                );
+                $frequency = $daysDiff > 0 ? round(($totalAppointments - 1) / ($daysDiff / 30)) : $totalAppointments;
+                
+                if ($frequency >= 4) {
+                    $appointmentFrequency = 'Hebdomadaire';
+                } elseif ($frequency >= 2) {
+                    $appointmentFrequency = 'Bihebdomadaire';
+                } elseif ($frequency >= 1) {
+                    $appointmentFrequency = 'Mensuel';
+                } else {
+                    $appointmentFrequency = 'Occasionnel';
+                }
+            } else {
+                $appointmentFrequency = 'Premier RDV';
+            }
+
+            // Average spending
+            $averageSpending = $totalAppointments > 0 ? 
+                round(($client->total_spent ?? 0) / $totalAppointments, 2) : 0;
+
+            // Tags
+            $tags = [];
+            if ($client->is_vip) {
+                $tags[] = 'VIP';
+            }
+            if ($totalAppointments >= 10) {
+                $tags[] = 'Habitué';
+            }
+
+            return response()->json([
+                'success' => true,
+                'data' => [
+                    'data' => [
+                        'id' => $client->id_clients,
+                        'name' => $clientUser->name,
+                        'avatar' => $clientUser->profile_picture_url,
+                        'phone' => $clientUser->phone_number,
+                        'email' => $clientUser->email,
+                        'status' => $clientStatus,
+                        'joinDate' => $joinDate,
+                        'lastAppointment' => $lastAppointment ? 
+                            $lastAppointment->reservation->reservation_date->toIso8601String() : null,
+                        'nextAppointment' => $nextAppointment ? 
+                            $nextAppointment->reservation->reservation_date->toIso8601String() : null,
+                        'totalSpent' => round($client->total_spent ?? 0, 2),
+                        'visitCount' => (int)$client->number_of_visits,
+                        'averageSpending' => $averageSpending,
+                        'tags' => $tags,
+                        'notes' => '', // You may want to add a notes field to Client model
+                        'loyaltyPoints' => $loyaltyPoints,
+                        'preferredServices' => $preferredServicesData,
+                        'history' => $historyData,
+                        'gallery' => $galleryData,
+                        'statistics' => [
+                            'totalAppointments' => $totalAppointments,
+                            'cancelledAppointments' => $cancelledAppointments,
+                            'averageRating' => $averageRating,
+                            'noShowCount' => $noShowCount,
+                            'appointmentFrequency' => $appointmentFrequency,
+                        ],
+                        'createdAt' => $clientUser->created_at->toIso8601String(),
+                        'updatedAt' => $clientUser->updated_at->toIso8601String(),
+                    ],
+                ],
+            ], 200);
+        } catch (\Exception $e) {
+            return response()->json([
+                'success' => false,
+                'message' => 'Erreur lors de la récupération des détails du client',
+                'error_code' => 'SHOW_CLIENT_ERROR',
+                'error' => $e->getMessage(),
+            ], 500);
+        }
+}
 }
