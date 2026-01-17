@@ -92,6 +92,7 @@ Route::middleware('auth:sanctum')->group(function () {
             Route::get('/service/{id_service}', [\App\Http\Controllers\BarberController::class, 'getBarbersByService'])->name('by-service');
             Route::get('/{id}/services', [\App\Http\Controllers\BarberController::class, 'getBarberServices'])->name('services');
             Route::get('/{id}/schedule', [\App\Http\Controllers\BarberController::class, 'getSchedule'])->name('schedule');
+            Route::get('/{barberId}/portfolio', [\App\Http\Controllers\BarberController::class, 'getPortfolio'])->name('portfolio');
         });
 
         // Routes pour le dashboard du coiffeur

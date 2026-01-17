@@ -18,6 +18,12 @@ use App\Models\SalonClosure;
 use App\Models\Review;
 use App\Models\FlashPromo;
 use App\Models\BarberSlot;
+use App\Models\Portfolio;
+use App\Models\PortfolioImage;
+use App\Models\PortfolioTechnique;
+use App\Models\PortfolioProduct;
+use App\Models\PortfolioTool;
+use App\Models\PortfolioTag;
 use App\Http\Requests\CreateBarberRequest;
 use App\Http\Requests\UpdateBarberRequest;
 use Illuminate\Http\JsonResponse;
@@ -2343,5 +2349,161 @@ class BarberController extends Controller
                 'error' => $e->getMessage(),
             ], 500);
         }
+    }
+
+    /**
+     * Get barber's portfolio with optional filters
+     * GET /api/barbers/{barberId}/portfolio
+     *
+     * @param int $barberId
+     * @param Request $request
+     * @return JsonResponse
+     */
+    public function getPortfolio(int $barberId, Request $request): JsonResponse
+    {
+        try {
+            // Verify barber exists
+            $barber = Barber::find($barberId);
+            if (!$barber) {
+                return response()->json([
+                    'success' => false,
+                    'message' => 'Coiffeur non trouvé',
+                    'error_code' => 'BARBER_NOT_FOUND',
+                ], 404);
+            }
+
+            // Get pagination and filter parameters
+            $page = $request->get('page', 1);
+            $limit = $request->get('limit', 20);
+            $category = $request->get('category');
+            $filterPublic = $request->get('filterPublic');
+            $sortBy = $request->get('sortBy', 'published');
+            $search = $request->get('search');
+
+            // Build query
+            $query = Portfolio::where('id_barber', $barberId);
+
+            // Filter by category
+            if ($category) {
+                $query->where('category', $category);
+            }
+
+            // Filter by public/private
+            if ($filterPublic === 'public') {
+                $query->where('is_public', true);
+            } elseif ($filterPublic === 'private') {
+                $query->where('is_public', false);
+            }
+
+            // Search by title or description
+            if ($search) {
+                $query->where(function ($q) use ($search) {
+                    $q->where('title', 'like', "%{$search}%")
+                        ->orWhere('description', 'like', "%{$search}%")
+                        ->orWhere('short_description', 'like', "%{$search}%");
+                });
+            }
+
+            // Apply sorting
+            switch ($sortBy) {
+                case 'popular':
+                    $query->orderBy('views_count', 'desc');
+                    break;
+                case 'recent':
+                    $query->orderBy('published_at', 'desc');
+                    break;
+                case 'liked':
+                    $query->orderBy('likes_count', 'desc');
+                    break;
+                case 'rated':
+                    $query->orderBy('average_rating', 'desc');
+                    break;
+                case 'published':
+                default:
+                    $query->orderBy('published_at', 'desc');
+                    break;
+            }
+
+            // Get paginated results
+            $portfolios = $query->paginate($limit, ['*'], 'page', $page);
+
+            // Transform data
+            $data = $portfolios->map(function ($portfolio) {
+                return $this->transformPortfolioData($portfolio);
+            });
+
+            return response()->json([
+                'success' => true,
+                'message' => 'Portfolio récupéré avec succès',
+                'data' => $data,
+                'pagination' => [
+                    'current_page' => $portfolios->currentPage(),
+                    'total_pages' => $portfolios->lastPage(),
+                    'per_page' => $portfolios->perPage(),
+                    'total' => $portfolios->total(),
+                ],
+            ]);
+        } catch (\Exception $e) {
+            $user = Auth::user();
+            SystemLog::create([
+                'id_user' => $user->id_user ?? null,
+                'action_type' => 'get_portfolio_error',
+                'table_name' => 'portfolios',
+                'ip_address' => request()->ip(),
+                'user_agent' => request()->userAgent(),
+            ]);
+
+            return response()->json([
+                'success' => false,
+                'message' => 'Erreur lors de la récupération du portfolio',
+                'error_code' => 'GET_PORTFOLIO_ERROR',
+                'error' => $e->getMessage(),
+            ], 500);
+        }
+    }
+
+    /**
+     * Transform portfolio data to the desired format
+     *
+     * @param Portfolio $portfolio
+     * @return array
+     */
+    private function transformPortfolioData(Portfolio $portfolio): array
+    {
+        // Get related data
+        $portfolio->load('images', 'techniques', 'products', 'tools', 'tags', 'service', 'client');
+
+        return [
+            'id' => 'port-' . $portfolio->id,
+            'barber_id' => $portfolio->id_barber,
+            'title' => $portfolio->title,
+            'description' => $portfolio->description,
+            'short_description' => $portfolio->short_description,
+            'main_image' => $portfolio->main_image,
+            'images' => $portfolio->images->sortBy('sort_order')->pluck('image_url')->values()->toArray(),
+            'category' => $portfolio->category,
+            'style' => $portfolio->style,
+            'hair_type' => $portfolio->hair_type,
+            'techniques' => $portfolio->techniques->pluck('technique_name')->toArray(),
+            'products' => $portfolio->products->pluck('product_name')->toArray(),
+            'tools' => $portfolio->tools->pluck('tool_name')->toArray(),
+            'service_id' => $portfolio->service_id,
+            'service_name' => $portfolio->service?->name ?? null,
+            'client_id' => $portfolio->client_id,
+            'client_name' => $portfolio->client?->user?->name ?? null,
+            'client_image' => $portfolio->client?->profile_picture ?? null,
+            'duration_minutes' => $portfolio->duration_minutes,
+            'is_public' => $portfolio->is_public,
+            'in_lookbook' => $portfolio->in_lookbook,
+            'views_count' => $portfolio->views_count,
+            'likes_count' => $portfolio->likes_count,
+            'saves_count' => $portfolio->saves_count,
+            'shares_count' => $portfolio->shares_count,
+            'average_rating' => $portfolio->average_rating,
+            'tags' => $portfolio->tags->pluck('tag_name')->toArray(),
+            'created_at' => $portfolio->created_at->toIso8601String(),
+            'updated_at' => $portfolio->updated_at->toIso8601String(),
+            'published_at' => $portfolio->published_at?->toIso8601String(),
+        ];
     }
 }
