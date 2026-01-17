@@ -1727,14 +1727,14 @@ class BarberController extends Controller
                     'u.phone_number',
                     'u.email',
                     'c.is_vip',
-                    'c.created_at as client_created_at',
+                    'u.created_at as user_created_at',
                     DB::raw('COUNT(r.id_reservation) as visit_count'),
                     DB::raw('MAX(r.reservation_date) as last_appointment_date'),
                     DB::raw('COALESCE(SUM(r.total_price), 0) as total_spent')
                 )
                 ->where('rs.id_barber', $barber->id_barber)
                 ->whereIn('r.status', ['COMPLETED', 'CONFIRMED', 'PENDING'])
-                ->groupBy('c.id_clients', 'u.id_user', 'u.name', 'u.profile_picture_url', 'u.phone_number', 'u.email', 'c.is_vip', 'c.created_at');
+                ->groupBy('c.id_clients', 'u.id_user', 'u.name', 'u.profile_picture_url', 'u.phone_number', 'u.email', 'c.is_vip', 'u.created_at');
 
             // Apply search filter
             if ($search) {
@@ -1749,7 +1749,7 @@ class BarberController extends Controller
             if ($status === 'VIP') {
                 $query->where('c.is_vip', true);
             } elseif ($status === 'Nouveau') {
-                $query->where('c.created_at', '>=', Carbon::now()->subMonth());
+                $query->where('u.created_at', '>=', Carbon::now()->subMonth());
             } elseif ($status === 'Fidèle') {
                 $query->havingRaw('COUNT(r.id_reservation) >= 5');
             }
@@ -1806,7 +1806,7 @@ class BarberController extends Controller
                     'loyalty_points' => $loyaltyPoints,
                     'tags' => $tags,
                     'notes' => '',
-                    'created_at' => Carbon::parse($client->client_created_at)->toIso8601String(),
+                    'created_at' => Carbon::parse($client->user_created_at)->toIso8601String(),
                 ];
             }
 
@@ -1831,8 +1831,9 @@ class BarberController extends Controller
             $newClientsThisMonth = DB::table('reservation_services as rs')
                 ->join('reservations as r', 'rs.id_reservation', '=', 'r.id_reservation')
                 ->join('clients as c', 'r.id_client', '=', 'c.id_clients')
+                ->join('users as u', 'c.id_user', '=', 'u.id_user')
                 ->where('rs.id_barber', $barber->id_barber)
-                ->where('c.created_at', '>=', Carbon::now()->subMonth())
+                ->where('u.created_at', '>=', Carbon::now()->subMonth())
                 ->whereIn('r.status', ['COMPLETED', 'CONFIRMED', 'PENDING'])
                 ->distinct('c.id_clients')
                 ->count('c.id_clients');
