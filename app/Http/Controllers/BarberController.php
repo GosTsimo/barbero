@@ -1723,17 +1723,18 @@ class BarberController extends Controller
                     'c.id_clients',
                     'u.id_user',
                     'u.name',
-                    'u.avatar',
+                    'u.profile_picture_url',
                     'u.phone_number',
                     'u.email',
                     'c.is_vip',
+                    'c.created_at as client_created_at',
                     DB::raw('COUNT(r.id_reservation) as visit_count'),
                     DB::raw('MAX(r.reservation_date) as last_appointment_date'),
                     DB::raw('COALESCE(SUM(r.total_price), 0) as total_spent')
                 )
                 ->where('rs.id_barber', $barber->id_barber)
                 ->whereIn('r.status', ['COMPLETED', 'CONFIRMED', 'PENDING'])
-                ->groupBy('c.id_clients', 'u.id_user', 'u.name', 'u.avatar', 'u.phone_number', 'u.email', 'c.is_vip');
+                ->groupBy('c.id_clients', 'u.id_user', 'u.name', 'u.profile_picture_url', 'u.phone_number', 'u.email', 'c.is_vip', 'c.created_at');
 
             // Apply search filter
             if ($search) {
@@ -1752,6 +1753,9 @@ class BarberController extends Controller
             } elseif ($status === 'Fidèle') {
                 $query->havingRaw('COUNT(r.id_reservation) >= 5');
             }
+
+            // Order by latest appointment
+            $query->orderBy('last_appointment_date', 'desc');
 
             // Paginate results
             $clients = $query->paginate($pageSize, ['*'], 'page', $page);
@@ -1777,17 +1781,19 @@ class BarberController extends Controller
                 // Determine client status
                 $clientStatus = $client->is_vip ? 'VIP' : ($client->visit_count >= 5 ? 'Fidèle' : 'Nouveau');
 
-                // Get notes and tags from database if they exist (you might need to add these fields)
-                $notes = '';
+                // Get tags
                 $tags = [];
                 if ($client->is_vip) {
                     $tags[] = 'VIP';
+                }
+                if ($client->visit_count >= 10) {
+                    $tags[] = 'Habitué';
                 }
 
                 $clientsData[] = [
                     'id' => $client->id_clients,
                     'name' => $client->name,
-                    'avatar_url' => $client->avatar,
+                    'avatar_url' => $client->profile_picture_url,
                     'phone' => $client->phone_number,
                     'email' => $client->email,
                     'status' => $clientStatus,
@@ -1799,19 +1805,19 @@ class BarberController extends Controller
                     'visit_count' => (int)$client->visit_count,
                     'loyalty_points' => $loyaltyPoints,
                     'tags' => $tags,
-                    'notes' => $notes,
-                    'created_at' => Carbon::parse($client->created_at)->toIso8601String(),
+                    'notes' => '',
+                    'created_at' => Carbon::parse($client->client_created_at)->toIso8601String(),
                 ];
             }
 
             // Calculate stats
-            $totalClients = DB::table('reservation_services as rs')
+            $statsQuery = DB::table('reservation_services as rs')
                 ->join('reservations as r', 'rs.id_reservation', '=', 'r.id_reservation')
                 ->join('clients as c', 'r.id_client', '=', 'c.id_clients')
                 ->where('rs.id_barber', $barber->id_barber)
-                ->whereIn('r.status', ['COMPLETED', 'CONFIRMED', 'PENDING'])
-                ->distinct('c.id_clients')
-                ->count('c.id_clients');
+                ->whereIn('r.status', ['COMPLETED', 'CONFIRMED', 'PENDING']);
+
+            $totalClients = $statsQuery->distinct('c.id_clients')->count('c.id_clients');
 
             $vipClients = DB::table('reservation_services as rs')
                 ->join('reservations as r', 'rs.id_reservation', '=', 'r.id_reservation')
