@@ -8,6 +8,7 @@ use App\Models\Service;
 use App\Models\User;
 use App\Models\Client;
 use App\Models\ClientGallery;
+use App\Models\LoyaltyPoint;
 use App\Models\ActivityLog;
 use App\Models\SystemLog;
 use App\Models\Reservation;
@@ -1777,8 +1778,12 @@ class BarberController extends Controller
                     ->with('reservation')
                     ->first();
 
-                // Get loyalty points (10 points per €10 spent)
-                $loyaltyPoints = floor(($client->total_spent ?? 0) / 10) * 10;
+                // Get loyalty points from loyalty_points table
+                $lastLoyalty = LoyaltyPoint::where('id_client', $client->id_clients)
+                    ->where('status', 'active')
+                    ->orderBy('created_at', 'desc')
+                    ->first();
+                $loyaltyPoints = $lastLoyalty ? $lastLoyalty->current_balance : 0;
 
                 // Determine client status
                 $clientStatus = $client->is_vip ? 'VIP' : ($client->visit_count >= 5 ? 'Fidèle' : 'Nouveau');
@@ -1924,7 +1929,12 @@ class BarberController extends Controller
 
             // 1. Basic info
             $joinDate = $clientUser->created_at->format('Y-m-d');
-            $loyaltyPoints = floor(($client->total_spent ?? 0) / 10) * 10;
+            // Get loyalty points from loyalty_points table
+            $lastLoyalty = LoyaltyPoint::where('id_client', $clientId)
+                ->where('status', 'active')
+                ->orderBy('created_at', 'desc')
+                ->first();
+            $loyaltyPoints = $lastLoyalty ? $lastLoyalty->current_balance : 0;
             $clientStatus = $client->is_vip ? 'VIP' : ($client->number_of_visits >= 5 ? 'Fidèle' : 'Nouveau');
 
             // 2. Get last and next appointments
