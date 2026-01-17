@@ -100,6 +100,7 @@ Route::middleware('auth:sanctum')->group(function () {
 
         // Routes pour les rendez-vous du coiffeur
         Route::prefix('barber')->name('barber.')->group(function () {
+            Route::get('/services', [\App\Http\Controllers\BarberController::class, 'getMyServices'])->name('services');
             Route::get('/appointments', [\App\Http\Controllers\BarberController::class, 'getAppointments'])->name('appointments');
             Route::get('/clients', [\App\Http\Controllers\BarberController::class, 'getClients'])->name('clients');
             Route::get('/clients/{clientId}', [\App\Http\Controllers\BarberController::class, 'showClient'])->name('show-client');

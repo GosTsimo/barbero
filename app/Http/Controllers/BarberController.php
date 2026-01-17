@@ -497,6 +497,7 @@ class BarberController extends Controller
     }
 
     /**
+    /**
      * Get services offered by a barber
      * GET /api/barbers/{id}/services
      */
@@ -514,7 +515,7 @@ class BarberController extends Controller
             }
 
             $services = $barber->services()
-                ->with('category')
+                ->with('service_category')
                 ->get()
                 ->map(function ($service) {
                     return [
@@ -523,9 +524,9 @@ class BarberController extends Controller
                         'description' => $service->description,
                         'price' => $service->price,
                         'duration' => $service->duration,
-                        'category' => $service->category ? [
-                            'id_category' => $service->category->id_category,
-                            'name' => $service->category->name,
+                        'category' => $service->service_category ? [
+                            'id_category' => $service->service_category->id_category,
+                            'name' => $service->service_category->name,
                         ] : null,
                     ];
                 });
@@ -558,6 +559,71 @@ class BarberController extends Controller
                 'success' => false,
                 'message' => 'Erreur lors de la récupération des services',
                 'error_code' => 'GET_BARBER_SERVICES_ERROR',
+                'error' => $e->getMessage(),
+            ], 500);
+        }
+    }
+
+    /**
+     * Get services offered by the authenticated barber
+     * GET /api/barber/services
+     */
+    public function getMyServices(Request $request): JsonResponse
+    {
+        try {
+            $user = Auth::user();
+
+            // Verify user is a barber
+            if ($user->primary_role !== 'barber' && !$this->hasBarberRole($user)) {
+                return response()->json([
+                    'success' => false,
+                    'message' => 'Accès refusé. Seuls les coiffeurs peuvent accéder à cette ressource',
+                    'error_code' => 'FORBIDDEN',
+                ], 403);
+            }
+
+            $barber = Barber::where('id_user', $user->id_user)->firstOrFail();
+
+            // Get services offered by this barber
+            $services = $barber->services()
+                ->where('is_active', true)
+                ->with('service_category')
+                ->get()
+                ->map(function ($service) {
+                    return [
+                        'id' => $service->id_service,
+                        'name' => $service->name,
+                        'description' => $service->description,
+                        'price' => $service->price,
+                        'duration' => $service->duration,
+                        'category' => $service->service_category ? [
+                            'id' => $service->service_category->id_category,
+                            'name' => $service->service_category->name,
+                        ] : null,
+                        'is_active' => $service->is_active,
+                    ];
+                });
+
+            return response()->json([
+                'success' => true,
+                'data' => [
+                    'barber' => [
+                        'id' => $barber->id_barber,
+                        'name' => $user->name,
+                        'salon' => [
+                            'id' => $barber->salon->id_salon,
+                            'name' => $barber->salon->name,
+                        ],
+                    ],
+                    'services' => $services,
+                    'count' => $services->count(),
+                ],
+            ], 200);
+        } catch (\Exception $e) {
+            return response()->json([
+                'success' => false,
+                'message' => 'Erreur lors de la récupération des services',
+                'error_code' => 'GET_MY_SERVICES_ERROR',
                 'error' => $e->getMessage(),
             ], 500);
         }
