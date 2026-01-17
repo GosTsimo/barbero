@@ -2118,5 +2118,164 @@ class BarberController extends Controller
                 'error' => $e->getMessage(),
             ], 500);
         }
-}
+    }
+
+    /**
+     * Create a bulk promo for specific clients
+     * POST /api/barber/clients/bulk/promo
+     */
+    public function createBulkClientPromo(Request $request): JsonResponse
+    {
+        try {
+            $user = Auth::user();
+
+            // Verify user is a barber
+            if ($user->primary_role !== 'barber' && !$this->hasBarberRole($user)) {
+                return response()->json([
+                    'success' => false,
+                    'message' => 'Accès refusé. Seuls les coiffeurs peuvent créer des promos',
+                    'error_code' => 'FORBIDDEN',
+                ], 403);
+            }
+
+            $barber = Barber::where('id_user', $user->id_user)->firstOrFail();
+
+            // Validate request
+            $validated = $request->validate([
+                'clientIds' => 'required|array|min:1',
+                'clientIds.*' => 'required|integer|exists:clients,id_clients',
+                'discount' => 'required|numeric|min:1|max:100',
+                'services' => 'required|array|min:1',
+                'services.*' => 'required|integer|exists:services,id_service',
+                'validUntil' => 'required|string',
+                'description' => 'nullable|string|max:500',
+            ]);
+
+            // Validate services belong to the barber's salon and are offered by this barber
+            $serviceIds = $validated['services'];
+            $barberServices = $barber->services()->pluck('services.id_service')->toArray();
+            
+            $validServices = Service::where('id_salon', $barber->id_salon)
+                ->whereIn('id_service', $serviceIds)
+                ->where('is_active', true)
+                ->get();
+
+            if ($validServices->count() !== count($serviceIds)) {
+                $invalidIds = array_diff($serviceIds, $validServices->pluck('id_service')->toArray());
+                return response()->json([
+                    'success' => false,
+                    'message' => 'Certains services n\'appartiennent pas à votre salon',
+                    'error_code' => 'INVALID_SERVICES',
+                    'invalid_service_ids' => array_values($invalidIds),
+                ], 422);
+            }
+
+            // Check if barber offers these services
+            $servicesNotOffered = array_diff($serviceIds, $barberServices);
+            if (!empty($servicesNotOffered)) {
+                $notOfferedNames = Service::whereIn('id_service', $servicesNotOffered)->pluck('name')->toArray();
+                return response()->json([
+                    'success' => false,
+                    'message' => 'Vous ne proposez pas ces services: ' . implode(', ', $notOfferedNames),
+                    'error_code' => 'SERVICES_NOT_OFFERED',
+                    'services_not_offered' => $notOfferedNames,
+                ], 422);
+            }
+
+            // Parse date (DD/MM/YYYY format)
+            $validUntilDate = Carbon::createFromFormat('d/m/Y', $validated['validUntil']);
+
+            if ($validUntilDate->isPast()) {
+                return response()->json([
+                    'success' => false,
+                    'message' => 'La date d\'expiration doit être dans le futur',
+                    'error_code' => 'INVALID_DATE',
+                ], 422);
+            }
+
+            // Verify all clients have appointments with this barber
+            $clientIds = $validated['clientIds'];
+            foreach ($clientIds as $clientId) {
+                $hasAppointments = ReservationService::where('id_barber', $barber->id_barber)
+                    ->whereHas('reservation', function ($q) use ($clientId) {
+                        $q->where('id_client', $clientId);
+                    })
+                    ->exists();
+
+                if (!$hasAppointments) {
+                    $client = Client::find($clientId);
+                    $clientName = $client && $client->user ? $client->user->name : "ID: $clientId";
+                    return response()->json([
+                        'success' => false,
+                        'message' => "Vous n'avez pas d'historique avec le client: $clientName",
+                        'error_code' => 'UNAUTHORIZED_CLIENT',
+                    ], 403);
+                }
+            }
+
+            // Format services data for storage (IDs and names)
+            $servicesData = $validServices->map(function ($service) {
+                return [
+                    'id' => $service->id_service,
+                    'name' => $service->name,
+                    'price' => $service->price,
+                    'duration' => $service->duration,
+                ];
+            })->toArray();
+
+            // Create the bulk promo
+            $promo = FlashPromo::create([
+                'id_barber' => $barber->id_barber,
+                'discount_percentage' => (int) $validated['discount'],
+                'services' => $servicesData,
+                'client_ids' => $clientIds,
+                'is_bulk_promo' => true,
+                'valid_until' => $validUntilDate,
+                'description' => $validated['description'] ?? null,
+                'status' => 'active',
+            ]);
+
+            // Get client names for response
+            $clients = Client::with('user')
+                ->whereIn('id_clients', $clientIds)
+                ->get()
+                ->map(function ($client) {
+                    return [
+                        'id' => $client->id_clients,
+                        'name' => $client->user->name ?? 'Unknown',
+                    ];
+                });
+
+            return response()->json([
+                'success' => true,
+                'message' => 'Promo créée avec succès pour ' . count($clientIds) . ' client(s)',
+                'data' => [
+                    'promo' => [
+                        'id' => $promo->id_flash_promo,
+                        'discount' => $promo->discount_percentage,
+                        'services' => $promo->services,
+                        'validUntil' => $promo->valid_until->format('Y-m-d'),
+                        'description' => $promo->description,
+                        'status' => $promo->status,
+                        'clients' => $clients,
+                        'createdAt' => $promo->created_at->toIso8601String(),
+                    ],
+                ],
+            ], 201);
+        } catch (\Illuminate\Validation\ValidationException $e) {
+            return response()->json([
+                'success' => false,
+                'message' => 'Erreur de validation',
+                'error_code' => 'VALIDATION_ERROR',
+                'errors' => $e->errors(),
+            ], 422);
+        } catch (\Exception $e) {
+            return response()->json([
+                'success' => false,
+                'message' => 'Erreur lors de la création de la promo',
+                'error_code' => 'CREATE_BULK_PROMO_ERROR',
+                'error' => $e->getMessage(),
+            ], 500);
+        }
+    }
 }

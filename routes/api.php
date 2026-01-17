@@ -103,6 +103,7 @@ Route::middleware('auth:sanctum')->group(function () {
             Route::get('/appointments', [\App\Http\Controllers\BarberController::class, 'getAppointments'])->name('appointments');
             Route::get('/clients', [\App\Http\Controllers\BarberController::class, 'getClients'])->name('clients');
             Route::get('/clients/{clientId}', [\App\Http\Controllers\BarberController::class, 'showClient'])->name('show-client');
+            Route::post('/clients/bulk/promo', [\App\Http\Controllers\BarberController::class, 'createBulkClientPromo'])->name('create-bulk-promo');
             Route::get('/available-slots', [\App\Http\Controllers\BarberController::class, 'getAvailableSlots'])->name('available-slots');
             Route::get('/calendar/stats', [\App\Http\Controllers\BarberController::class, 'getCalendarStats'])->name('calendar-stats');
             Route::get('/unavailable-dates', [\App\Http\Controllers\BarberController::class, 'getUnavailableDates'])->name('unavailable-dates');
