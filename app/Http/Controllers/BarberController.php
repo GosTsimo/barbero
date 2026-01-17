@@ -1688,4 +1688,180 @@ class BarberController extends Controller
             return 'maintenance';
         }
     }
+
+    /**
+     * Get all clients for a barber
+     * GET /api/barber/clients
+     */
+    public function getClients(Request $request): JsonResponse
+    {
+        try {
+            $user = Auth::user();
+
+            // Verify user is a barber
+            if ($user->primary_role !== 'barber' && !$this->hasBarberRole($user)) {
+                return response()->json([
+                    'success' => false,
+                    'message' => 'Accès refusé. Seuls les coiffeurs peuvent accéder à cette ressource',
+                    'error_code' => 'FORBIDDEN',
+                ], 403);
+            }
+
+            $barber = Barber::where('id_user', $user->id_user)->firstOrFail();
+            
+            $page = $request->get('page', 1);
+            $pageSize = $request->get('pageSize', 20);
+            $status = $request->get('status'); // 'VIP', 'Fidèle', 'Nouveau'
+            $search = $request->get('search');
+
+            // Get unique clients who have made reservations with this barber
+            $query = DB::table('reservation_services as rs')
+                ->join('reservations as r', 'rs.id_reservation', '=', 'r.id_reservation')
+                ->join('clients as c', 'r.id_client', '=', 'c.id_clients')
+                ->join('users as u', 'c.id_user', '=', 'u.id_user')
+                ->select(
+                    'c.id_clients',
+                    'u.id_user',
+                    'u.name',
+                    'u.avatar',
+                    'u.phone_number',
+                    'u.email',
+                    'c.is_vip',
+                    DB::raw('COUNT(r.id_reservation) as visit_count'),
+                    DB::raw('MAX(r.reservation_date) as last_appointment_date'),
+                    DB::raw('COALESCE(SUM(r.total_price), 0) as total_spent')
+                )
+                ->where('rs.id_barber', $barber->id_barber)
+                ->whereIn('r.status', ['COMPLETED', 'CONFIRMED', 'PENDING'])
+                ->groupBy('c.id_clients', 'u.id_user', 'u.name', 'u.avatar', 'u.phone_number', 'u.email', 'c.is_vip');
+
+            // Apply search filter
+            if ($search) {
+                $query->where(function ($q) use ($search) {
+                    $q->where('u.name', 'like', "%{$search}%")
+                        ->orWhere('u.email', 'like', "%{$search}%")
+                        ->orWhere('u.phone_number', 'like', "%{$search}%");
+                });
+            }
+
+            // Apply status filter
+            if ($status === 'VIP') {
+                $query->where('c.is_vip', true);
+            } elseif ($status === 'Nouveau') {
+                $query->where('c.created_at', '>=', Carbon::now()->subMonth());
+            } elseif ($status === 'Fidèle') {
+                $query->havingRaw('COUNT(r.id_reservation) >= 5');
+            }
+
+            // Paginate results
+            $clients = $query->paginate($pageSize, ['*'], 'page', $page);
+
+            // Format client data
+            $formattedClients = $clients->items();
+            $clientsData = [];
+
+            foreach ($formattedClients as $client) {
+                // Get next appointment
+                $nextAppointment = ReservationService::where('id_barber', $barber->id_barber)
+                    ->whereHas('reservation', function ($q) use ($client) {
+                        $q->where('id_client', $client->id_clients)
+                            ->where('reservation_date', '>', Carbon::now())
+                            ->orderBy('reservation_date', 'asc');
+                    })
+                    ->with('reservation')
+                    ->first();
+
+                // Get loyalty points (10 points per €10 spent)
+                $loyaltyPoints = floor(($client->total_spent ?? 0) / 10) * 10;
+
+                // Determine client status
+                $clientStatus = $client->is_vip ? 'VIP' : ($client->visit_count >= 5 ? 'Fidèle' : 'Nouveau');
+
+                // Get notes and tags from database if they exist (you might need to add these fields)
+                $notes = '';
+                $tags = [];
+                if ($client->is_vip) {
+                    $tags[] = 'VIP';
+                }
+
+                $clientsData[] = [
+                    'id' => $client->id_clients,
+                    'name' => $client->name,
+                    'avatar_url' => $client->avatar,
+                    'phone' => $client->phone_number,
+                    'email' => $client->email,
+                    'status' => $clientStatus,
+                    'last_appointment' => $client->last_appointment_date ? 
+                        Carbon::parse($client->last_appointment_date)->toIso8601String() : null,
+                    'next_appointment' => $nextAppointment ? 
+                        $nextAppointment->reservation->reservation_date->toIso8601String() : null,
+                    'total_spent' => round($client->total_spent ?? 0, 2),
+                    'visit_count' => (int)$client->visit_count,
+                    'loyalty_points' => $loyaltyPoints,
+                    'tags' => $tags,
+                    'notes' => $notes,
+                    'created_at' => Carbon::parse($client->created_at)->toIso8601String(),
+                ];
+            }
+
+            // Calculate stats
+            $totalClients = DB::table('reservation_services as rs')
+                ->join('reservations as r', 'rs.id_reservation', '=', 'r.id_reservation')
+                ->join('clients as c', 'r.id_client', '=', 'c.id_clients')
+                ->where('rs.id_barber', $barber->id_barber)
+                ->whereIn('r.status', ['COMPLETED', 'CONFIRMED', 'PENDING'])
+                ->distinct('c.id_clients')
+                ->count('c.id_clients');
+
+            $vipClients = DB::table('reservation_services as rs')
+                ->join('reservations as r', 'rs.id_reservation', '=', 'r.id_reservation')
+                ->join('clients as c', 'r.id_client', '=', 'c.id_clients')
+                ->where('rs.id_barber', $barber->id_barber)
+                ->where('c.is_vip', true)
+                ->whereIn('r.status', ['COMPLETED', 'CONFIRMED', 'PENDING'])
+                ->distinct('c.id_clients')
+                ->count('c.id_clients');
+
+            $newClientsThisMonth = DB::table('reservation_services as rs')
+                ->join('reservations as r', 'rs.id_reservation', '=', 'r.id_reservation')
+                ->join('clients as c', 'r.id_client', '=', 'c.id_clients')
+                ->where('rs.id_barber', $barber->id_barber)
+                ->where('c.created_at', '>=', Carbon::now()->subMonth())
+                ->whereIn('r.status', ['COMPLETED', 'CONFIRMED', 'PENDING'])
+                ->distinct('c.id_clients')
+                ->count('c.id_clients');
+
+            $totalRevenue = DB::table('reservation_services as rs')
+                ->join('reservations as r', 'rs.id_reservation', '=', 'r.id_reservation')
+                ->where('rs.id_barber', $barber->id_barber)
+                ->where('r.status', 'COMPLETED')
+                ->sum('r.total_price');
+
+            return response()->json([
+                'success' => true,
+                'data' => [
+                    'data' => $clientsData,
+                    'pagination' => [
+                        'total' => $clients->total(),
+                        'page' => $clients->currentPage(),
+                        'pageSize' => $clients->perPage(),
+                        'totalPages' => $clients->lastPage(),
+                    ],
+                    'stats' => [
+                        'total_clients' => $totalClients,
+                        'vip_clients' => $vipClients,
+                        'new_clients_this_month' => $newClientsThisMonth,
+                        'total_revenue' => round($totalRevenue ?? 0, 2),
+                    ],
+                ],
+            ], 200);
+        } catch (\Exception $e) {
+            return response()->json([
+                'success' => false,
+                'message' => 'Erreur lors de la récupération des clients',
+                'error_code' => 'GET_CLIENTS_ERROR',
+                'error' => $e->getMessage(),
+            ], 500);
+        }
+    }
 }
