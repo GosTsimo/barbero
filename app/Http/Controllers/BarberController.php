@@ -6,6 +6,8 @@ use App\Models\Barber;
 use App\Models\Salon;
 use App\Models\Service;
 use App\Models\User;
+use App\Models\Client;
+use App\Models\ClientGallery;
 use App\Models\ActivityLog;
 use App\Models\SystemLog;
 use App\Models\Reservation;
