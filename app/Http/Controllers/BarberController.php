@@ -3937,7 +3937,7 @@ class BarberController extends Controller
     {
         try {
             $user = Auth::user();
-            $barber = Barber::where('id_user', $user->id)->first();
+            $barber = Barber::with('availabilities', 'user')->where('id_user', $user->id)->first();
 
             if (!$barber) {
                 return response()->json([
@@ -4016,7 +4016,7 @@ class BarberController extends Controller
     {
         try {
             $user = Auth::user();
-            $barber = Barber::where('id_user', $user->id)->first();
+            $barber = Barber::with('availabilities')->where('id_user', $user->id)->first();
 
             if (!$barber) {
                 return response()->json([
@@ -4109,7 +4109,7 @@ class BarberController extends Controller
     {
         try {
             $user = Auth::user();
-            $barber = Barber::where('id_user', $user->id)->first();
+            $barber = Barber::with('user')->where('id_user', $user->id)->first();
 
             if (!$barber) {
                 return response()->json([
@@ -4179,7 +4179,7 @@ class BarberController extends Controller
     {
         try {
             $user = Auth::user();
-            $barber = Barber::where('id_user', $user->id)->first();
+            $barber = Barber::with('user')->where('id_user', $user->id)->first();
 
             if (!$barber) {
                 return response()->json([
@@ -4240,7 +4240,7 @@ class BarberController extends Controller
     {
         try {
             $user = Auth::user();
-            $barber = Barber::where('id_user', $user->id)->first();
+            $barber = Barber::with('user')->where('id_user', $user->id)->first();
 
             if (!$barber) {
                 return response()->json([
@@ -4309,7 +4309,7 @@ class BarberController extends Controller
     {
         try {
             $user = Auth::user();
-            $barber = Barber::where('id_user', $user->id)->first();
+            $barber = Barber::with('user')->where('id_user', $user->id)->first();
 
             if (!$barber) {
                 return response()->json([
@@ -4373,7 +4373,7 @@ class BarberController extends Controller
     {
         try {
             $user = Auth::user();
-            $barber = Barber::where('id_user', $user->id)->first();
+            $barber = Barber::with('user')->where('id_user', $user->id)->first();
 
             if (!$barber) {
                 return response()->json([
@@ -4449,7 +4449,7 @@ class BarberController extends Controller
     {
         try {
             $user = Auth::user();
-            $barber = Barber::where('id_user', $user->id)->first();
+            $barber = Barber::with('availabilities', 'user')->where('id_user', $user->id)->first();
 
             if (!$barber) {
                 return response()->json([
