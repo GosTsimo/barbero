@@ -2677,6 +2677,8 @@ class BarberController extends Controller
             
             // Get main image (first with is_main=true or first image)
             $mainImage = null;
+            // Get main image (first with is_main=true or first image)
+            $mainImage = null;
             if (!empty($validated['images'])) {
                 foreach ($validated['images'] as $imageData) {
                     if ($imageData['is_main'] ?? false) {
@@ -3656,33 +3658,76 @@ class BarberController extends Controller
     private function uploadImageToCloudinary(string $base64ImageData): string
     {
         try {
-            // Extract base64 data from data URI if needed
+            \Log::info('📸 [uploadImageToCloudinary] Starting upload process', [
+                'input_size' => strlen($base64ImageData),
+                'has_data_prefix' => strpos($base64ImageData, 'data:') === 0 ? 'yes' : 'no',
+                'has_comma' => strpos($base64ImageData, ',') !== false ? 'yes' : 'no',
+            ]);
+
+            // Validate input
+            if (empty($base64ImageData)) {
+                throw new \Exception('Image data is empty');
+            }
+
+            $base64Only = $base64ImageData;
+
+            // Extract base64 data from data URI if it has the prefix
             if (strpos($base64ImageData, 'data:') === 0) {
-                if (strpos($base64ImageData, ',') !== false) {
-                    $parts = explode(',', $base64ImageData, 2);
-                    $base64Only = $parts[1];
-                } else {
-                    throw new \Exception('Invalid base64 data URI format - missing comma separator');
+                \Log::info('📸 [uploadImageToCloudinary] Has data: prefix, extracting base64');
+                
+                if (strpos($base64ImageData, ',') === false) {
+                    throw new \Exception('Invalid base64 data URI format - missing comma separator between header and data');
                 }
-            } else {
-                $base64Only = $base64ImageData;
+                
+                $parts = explode(',', $base64ImageData, 2);
+                \Log::info('📸 [uploadImageToCloudinary] Exploded parts', [
+                    'part_count' => count($parts),
+                    'has_part_0' => isset($parts[0]),
+                    'has_part_1' => isset($parts[1]),
+                    'part_1_length' => isset($parts[1]) ? strlen($parts[1]) : 0,
+                ]);
+
+                if (!isset($parts[1]) || empty($parts[1])) {
+                    throw new \Exception('Invalid base64 data URI - no data after comma (parts[1] missing or empty)');
+                }
+                
+                $base64Only = $parts[1];
+                \Log::info('📸 [uploadImageToCloudinary] Extracted base64 data', [
+                    'extracted_size' => strlen($base64Only),
+                ]);
+            }
+
+            // Validate base64 string
+            if (empty($base64Only)) {
+                throw new \Exception('Base64 data is empty after extraction');
             }
 
             // Decode base64 to binary
+            \Log::info('📸 [uploadImageToCloudinary] Decoding base64');
             $imageData = base64_decode($base64Only, true);
+            
             if ($imageData === false) {
                 throw new \Exception('Failed to decode base64 image data - invalid base64 string');
             }
 
             if (empty($imageData)) {
-                throw new \Exception('Image data is empty after decoding');
+                throw new \Exception('Image data is empty after decoding - decoded size is 0 bytes');
             }
 
+            \Log::info('📸 [uploadImageToCloudinary] Base64 decoded successfully', [
+                'decoded_size' => strlen($imageData),
+            ]);
+
             // Create temporary file
+            \Log::info('📸 [uploadImageToCloudinary] Creating temporary file');
             $tempFile = tempnam(sys_get_temp_dir(), 'barbero_');
             if ($tempFile === false) {
                 throw new \Exception('Failed to create temporary file');
             }
+
+            \Log::info('📸 [uploadImageToCloudinary] Temporary file created', [
+                'temp_file' => $tempFile,
+            ]);
 
             $bytesWritten = file_put_contents($tempFile, $imageData);
             if ($bytesWritten === false) {
@@ -3690,8 +3735,19 @@ class BarberController extends Controller
                 throw new \Exception('Failed to write image data to temporary file');
             }
 
+            if ($bytesWritten === 0) {
+                @unlink($tempFile);
+                throw new \Exception('No bytes written to temporary file');
+            }
+
+            \Log::info('📸 [uploadImageToCloudinary] Image data written to temp file', [
+                'bytes_written' => $bytesWritten,
+            ]);
+
             try {
                 // Upload to Cloudinary - THIS IS REQUIRED
+                \Log::info('📸 [uploadImageToCloudinary] Starting Cloudinary upload');
+                
                 $uploadResponse = Cloudinary::upload($tempFile, [
                     'folder' => 'barbero/portfolios',
                     'resource_type' => 'auto',
@@ -3706,7 +3762,6 @@ class BarberController extends Controller
                 \Log::info('✓ Image uploaded to Cloudinary', [
                     'url' => $uploadResponse,
                     'size_bytes' => strlen($imageData),
-                    'temp_file' => $tempFile,
                 ]);
 
                 return $uploadResponse;
@@ -3720,7 +3775,8 @@ class BarberController extends Controller
                 'error_code' => $e->getCode(),
                 'file' => $e->getFile(),
                 'line' => $e->getLine(),
-                'base64_size' => strlen($base64ImageData),
+                'input_size' => strlen($base64ImageData ?? ''),
+                'has_data_prefix' => isset($base64ImageData) && strpos($base64ImageData, 'data:') === 0 ? 'yes' : 'no',
             ]);
             
             // Re-throw the exception - DO NOT FALLBACK
