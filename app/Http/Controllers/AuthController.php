@@ -388,9 +388,24 @@ class AuthController extends Controller
             ], 401);
         }
 
+        // Charger la relation barber si elle existe
+        $user->load('barber:id_barber,id_user,id_salon,status');
+
+        $data = $user->toArray();
+
+        // Ajouter id_barber si l'utilisateur a le rôle barber
+        if ($user->barber) {
+            $data['id_barber'] = $user->barber->id_barber;
+            $data['barber'] = [
+                'id' => $user->barber->id_barber,
+                'salon_id' => $user->barber->id_salon,
+                'status' => $user->barber->status,
+            ];
+        }
+
         return response()->json([
             'success' => true,
-            'data' => $user
+            'data' => $data
         ], 200);
     }
 

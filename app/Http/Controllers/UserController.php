@@ -302,6 +302,11 @@ class UserController extends Controller
      */
     private function formatUserData(User $user, $withExtended = false): array
     {
+        // Charger la relation barber si nécessaire
+        if (!$user->relationLoaded('barber')) {
+            $user->load('barber:id_barber,id_user,id_salon,status');
+        }
+
         $data = [
             'id' => $user->id_user,
             'first_name' => $this->extractFirstName($user->name),
@@ -316,6 +321,16 @@ class UserController extends Controller
             'updated_at' => $user->updated_at->toIso8601String(),
             'last_login' => $user->last_login?->toIso8601String(),
         ];
+
+        // Ajouter id_barber si l'utilisateur a le rôle barber
+        if ($user->barber) {
+            $data['id_barber'] = $user->barber->id_barber;
+            $data['barber'] = [
+                'id' => $user->barber->id_barber,
+                'salon_id' => $user->barber->id_salon,
+                'status' => $user->barber->status,
+            ];
+        }
 
         if ($withExtended) {
             // Ajouter les informations étendues
