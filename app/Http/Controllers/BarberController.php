@@ -2673,6 +2673,21 @@ class BarberController extends Controller
             // Create portfolio
             $validated = $request->validated();
             
+            // Get main image (first with is_main=true or first image)
+            $mainImage = null;
+            if (!empty($validated['images'])) {
+                foreach ($validated['images'] as $imageData) {
+                    if ($imageData['is_main'] ?? false) {
+                        $mainImage = $imageData['url'];
+                        break;
+                    }
+                }
+                if (!$mainImage) {
+                    $mainImage = $validated['images'][0]['url'];
+                }
+            }
+
+            // Create portfolio with main_image
             $portfolio = Portfolio::create([
                 'id_barber' => $barberId,
                 'title' => $validated['title'],
@@ -2687,24 +2702,8 @@ class BarberController extends Controller
                 'is_public' => $validated['is_public'] ?? true,
                 'in_lookbook' => $validated['submit_to_lookbook'] ?? false,
                 'published_at' => now(),
+                'main_image' => $mainImage ?? '',  // ✅ Ajouter ici
             ]);
-
-            // Get main image (first with is_main=true or first image)
-            $mainImage = null;
-            foreach ($validated['images'] as $imageData) {
-                if ($imageData['is_main'] ?? false) {
-                    $mainImage = $imageData['url'];
-                    break;
-                }
-            }
-            if (!$mainImage && !empty($validated['images'])) {
-                $mainImage = $validated['images'][0]['url'];
-            }
-
-            if ($mainImage) {
-                $portfolio->main_image = $mainImage;
-                $portfolio->save();
-            }
 
             // Create portfolio images
             foreach ($validated['images'] as $imageData) {
