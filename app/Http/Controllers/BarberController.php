@@ -3745,6 +3745,21 @@ class BarberController extends Controller
             ]);
 
             try {
+                // Validate Cloudinary configuration
+                $cloudName = config('cloudinary.cloud_name');
+                $apiKey = config('cloudinary.api_key');
+                $apiSecret = config('cloudinary.api_secret');
+
+                \Log::info('📸 [uploadImageToCloudinary] Checking Cloudinary config', [
+                    'has_cloud_name' => !empty($cloudName),
+                    'has_api_key' => !empty($apiKey),
+                    'has_api_secret' => !empty($apiSecret),
+                ]);
+
+                if (empty($cloudName) || empty($apiKey) || empty($apiSecret)) {
+                    throw new \Exception('Cloudinary configuration incomplete: cloud_name=' . ($cloudName ? 'set' : 'MISSING') . ', api_key=' . ($apiKey ? 'set' : 'MISSING') . ', api_secret=' . ($apiSecret ? 'set' : 'MISSING'));
+                }
+
                 // Upload to Cloudinary - THIS IS REQUIRED
                 \Log::info('📸 [uploadImageToCloudinary] Starting Cloudinary upload');
                 
