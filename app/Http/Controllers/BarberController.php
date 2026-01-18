@@ -2689,22 +2689,12 @@ class BarberController extends Controller
                 }
             }
 
-            // Upload base64 images to Cloudinary if needed
+            // Upload base64 images to Cloudinary (REQUIRED)
             if ($mainImage && strpos($mainImage, 'data:') === 0) {
-                try {
-                    \Log::info('Attempting to upload main image to Cloudinary', ['size' => strlen($mainImage)]);
-                    $uploadedUrl = $this->uploadImageToCloudinary($mainImage);
-                    $mainImage = $uploadedUrl;
-                    \Log::info('Main image uploaded successfully', ['url' => $mainImage]);
-                } catch (\Exception $e) {
-                    \Log::error('Failed to upload main image to Cloudinary', [
-                        'error' => $e->getMessage(),
-                        'size' => strlen($mainImage),
-                        'trace' => $e->getTraceAsString(),
-                    ]);
-                    // Si upload échoue, garder la donnée base64 pour l'instant
-                    // (mieux que de perdre l'image)
-                }
+                \Log::info('📸 [Portfolio] Uploading main image to Cloudinary');
+                $uploadedUrl = $this->uploadImageToCloudinary($mainImage);
+                $mainImage = $uploadedUrl;
+                \Log::info('✓ [Portfolio] Main image uploaded to Cloudinary', ['url' => $mainImage]);
             }
 
             // Create portfolio with main_image
@@ -2725,48 +2715,29 @@ class BarberController extends Controller
                 'main_image' => $mainImage ?? '',
             ]);
 
+            \Log::info('✓ [Portfolio] Portfolio record created', ['portfolio_id' => $portfolio->id]);
+
             // Create portfolio images
             foreach ($validated['images'] as $imageData) {
                 $imageUrl = $imageData['url'];
                 
-                \Log::info('Processing portfolio image', [
+                // Upload base64 images to Cloudinary (REQUIRED)
+                if (strpos($imageUrl, 'data:') === 0) {
+                    \Log::info('📸 [Portfolio] Uploading portfolio image to Cloudinary', ['order' => $imageData['order'] ?? 0]);
+                    $imageUrl = $this->uploadImageToCloudinary($imageUrl);
+                    \Log::info('✓ [Portfolio] Portfolio image uploaded to Cloudinary', ['url' => $imageUrl]);
+                }
+                
+                PortfolioImage::create([
                     'portfolio_id' => $portfolio->id,
-                    'is_base64' => strpos($imageUrl, 'data:') === 0,
-                    'size' => strlen($imageUrl),
+                    'image_url' => $imageUrl,
+                    'sort_order' => $imageData['order'] ?? 0,
                 ]);
                 
-                // Upload base64 images to Cloudinary if needed
-                if (strpos($imageUrl, 'data:') === 0) {
-                    try {
-                        \Log::info('Attempting to upload portfolio image to Cloudinary');
-                        $imageUrl = $this->uploadImageToCloudinary($imageUrl);
-                        \Log::info('Portfolio image uploaded successfully', ['url' => $imageUrl]);
-                    } catch (\Exception $e) {
-                        \Log::error('Failed to upload portfolio image to Cloudinary', [
-                            'error' => $e->getMessage(),
-                            'size' => strlen($imageUrl),
-                            'trace' => $e->getTraceAsString(),
-                        ]);
-                        // Continue anyway to save the image record
-                    }
-                }
-                
-                try {
-                    PortfolioImage::create([
-                        'portfolio_id' => $portfolio->id,
-                        'image_url' => $imageUrl,
-                        'sort_order' => $imageData['order'] ?? 0,
-                    ]);
-                    \Log::info('Portfolio image saved to database', [
-                        'portfolio_id' => $portfolio->id,
-                        'url_length' => strlen($imageUrl),
-                    ]);
-                } catch (\Exception $e) {
-                    \Log::error('Failed to save portfolio image to database', [
-                        'error' => $e->getMessage(),
-                        'portfolio_id' => $portfolio->id,
-                    ]);
-                }
+                \Log::info('✓ [Portfolio] Portfolio image record saved to DB', [
+                    'portfolio_id' => $portfolio->id,
+                    'image_url_length' => strlen($imageUrl),
+                ]);
             }
 
             // Create techniques
@@ -3676,11 +3647,11 @@ class BarberController extends Controller
     }
 
     /**
-     * Upload a base64 image to Cloudinary
-     * Falls back to storing as data URI if Cloudinary fails
+     * Upload a base64 image to Cloudinary (REQUIRED)
      * 
      * @param string $base64ImageData The base64 image data string
-     * @return string The URL or data URI of the image
+     * @return string The Cloudinary URL of the uploaded image
+     * @throws \Exception If Cloudinary upload fails
      */
     private function uploadImageToCloudinary(string $base64ImageData): string
     {
@@ -3691,7 +3662,7 @@ class BarberController extends Controller
                     $parts = explode(',', $base64ImageData, 2);
                     $base64Only = $parts[1];
                 } else {
-                    throw new \Exception('Invalid base64 data URI format');
+                    throw new \Exception('Invalid base64 data URI format - missing comma separator');
                 }
             } else {
                 $base64Only = $base64ImageData;
@@ -3700,14 +3671,27 @@ class BarberController extends Controller
             // Decode base64 to binary
             $imageData = base64_decode($base64Only, true);
             if ($imageData === false) {
-                throw new \Exception('Failed to decode base64 image data');
+                throw new \Exception('Failed to decode base64 image data - invalid base64 string');
             }
 
-            // Try to upload to Cloudinary
-            try {
-                $tempFile = tempnam(sys_get_temp_dir(), 'barbero_');
-                file_put_contents($tempFile, $imageData);
+            if (empty($imageData)) {
+                throw new \Exception('Image data is empty after decoding');
+            }
 
+            // Create temporary file
+            $tempFile = tempnam(sys_get_temp_dir(), 'barbero_');
+            if ($tempFile === false) {
+                throw new \Exception('Failed to create temporary file');
+            }
+
+            $bytesWritten = file_put_contents($tempFile, $imageData);
+            if ($bytesWritten === false) {
+                @unlink($tempFile);
+                throw new \Exception('Failed to write image data to temporary file');
+            }
+
+            try {
+                // Upload to Cloudinary - THIS IS REQUIRED
                 $uploadResponse = Cloudinary::upload($tempFile, [
                     'folder' => 'barbero/portfolios',
                     'resource_type' => 'auto',
@@ -3715,51 +3699,32 @@ class BarberController extends Controller
                     'fetch_format' => 'auto',
                 ])->getSecureUrl();
 
-                @unlink($tempFile);
+                if (empty($uploadResponse)) {
+                    throw new \Exception('Cloudinary returned empty URL');
+                }
 
-                \Log::info('Image uploaded to Cloudinary', [
+                \Log::info('✓ Image uploaded to Cloudinary', [
                     'url' => $uploadResponse,
                     'size_bytes' => strlen($imageData),
+                    'temp_file' => $tempFile,
                 ]);
 
                 return $uploadResponse;
-            } catch (\Exception $cloudinaryError) {
-                \Log::warning('Cloudinary upload failed, storing as local file', [
-                    'cloudinary_error' => $cloudinaryError->getMessage(),
-                ]);
-
-                // Fallback: Store locally in storage/app/public/portfolios
-                $fileName = 'portfolio_' . uniqid() . '.jpg';
-                $filePath = 'portfolios/' . $fileName;
-                
-                try {
-                    \Storage::disk('public')->put($filePath, $imageData);
-                    $url = asset('storage/' . $filePath);
-                    
-                    \Log::info('Image stored locally', [
-                        'file' => $filePath,
-                        'url' => $url,
-                    ]);
-                    
-                    return $url;
-                } catch (\Exception $storageError) {
-                    \Log::warning('Local storage failed, returning original base64', [
-                        'error' => $storageError->getMessage(),
-                    ]);
-                    
-                    // Last resort: Return the original base64 as data URI
-                    return $base64ImageData;
-                }
+            } finally {
+                // Always clean up temporary file
+                @unlink($tempFile);
             }
         } catch (\Exception $e) {
-            \Log::error('Critical error in uploadImageToCloudinary', [
-                'error' => $e->getMessage(),
+            \Log::error('✗ Cloudinary upload FAILED - IMAGE NOT SAVED', [
+                'error_message' => $e->getMessage(),
+                'error_code' => $e->getCode(),
                 'file' => $e->getFile(),
                 'line' => $e->getLine(),
+                'base64_size' => strlen($base64ImageData),
             ]);
             
-            // Return original base64 as fallback
-            return $base64ImageData;
+            // Re-throw the exception - DO NOT FALLBACK
+            throw new \Exception('Cloudinary image upload failed: ' . $e->getMessage());
         }
     }
 }
