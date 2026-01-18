@@ -505,4 +505,163 @@ class PortfolioImageController extends Controller
             ], 500);
         }
     }
+
+    /**
+     * Upload images via barber endpoint (alternative route)
+     * POST /api/barbers/{barberId}/portfolio/upload-images
+     *
+     * @param int $barberId
+     * @param Request $request
+     * @return JsonResponse
+     */
+    public function uploadImagesFromBarber(int $barberId, Request $request): JsonResponse
+    {
+        try {
+            $user = Auth::user();
+
+            if (!$user) {
+                return response()->json([
+                    'success' => false,
+                    'message' => 'Non authentifié',
+                    'error_code' => 'UNAUTHORIZED',
+                ], 401);
+            }
+
+            // Verify user is the barber
+            if ($user->id_barber !== $barberId) {
+                return response()->json([
+                    'success' => false,
+                    'message' => 'Non autorisé',
+                    'error_code' => 'FORBIDDEN',
+                ], 403);
+            }
+
+            // Get portfolio ID from request
+            $validator = Validator::make($request->all(), [
+                'portfolio_id' => 'required|integer|exists:portfolios,id',
+                'images' => 'required|array|min:1|max:10',
+                'images.*' => 'required|image|mimes:jpeg,jpg,png,webp,gif|max:10240',
+            ], [
+                'portfolio_id.required' => 'L\'ID du portfolio est requis',
+                'portfolio_id.exists' => 'Portfolio non trouvé',
+                'images.required' => 'Au moins une image est requise',
+                'images.array' => 'Le format des images est invalide',
+                'images.min' => 'Au moins une image est requise',
+                'images.max' => 'Maximum 10 images par upload',
+                'images.*.image' => 'Le fichier doit être une image',
+                'images.*.mimes' => 'Format accepté: jpeg, jpg, png, webp, gif',
+                'images.*.max' => 'Taille maximum: 10MB par image',
+            ]);
+
+            if ($validator->fails()) {
+                return response()->json([
+                    'success' => false,
+                    'message' => 'Validation échouée',
+                    'error_code' => 'VALIDATION_ERROR',
+                    'errors' => $validator->errors(),
+                ], 422);
+            }
+
+            $portfolioId = $request->input('portfolio_id');
+            $portfolio = Portfolio::find($portfolioId);
+
+            if (!$portfolio) {
+                return response()->json([
+                    'success' => false,
+                    'message' => 'Portfolio non trouvé',
+                    'error_code' => 'PORTFOLIO_NOT_FOUND',
+                ], 404);
+            }
+
+            // Verify portfolio belongs to barber
+            if ($portfolio->barber_id !== $barberId) {
+                return response()->json([
+                    'success' => false,
+                    'message' => 'Ce portfolio ne vous appartient pas',
+                    'error_code' => 'FORBIDDEN',
+                ], 403);
+            }
+
+            $uploadedImages = [];
+            $errors = [];
+
+            // Get current max sort order
+            $maxOrder = PortfolioImage::where('portfolio_id', $portfolioId)->max('sort_order') ?? 0;
+
+            foreach ($request->file('images') as $index => $file) {
+                $result = $this->cloudinaryService->uploadImage($file, 'portfolio', [
+                    'public_id' => "portfolio_{$portfolioId}_" . time() . "_{$index}",
+                ]);
+
+                if ($result['success']) {
+                    // Save to database
+                    $portfolioImage = PortfolioImage::create([
+                        'portfolio_id' => $portfolioId,
+                        'image_url' => $result['url'],
+                        'public_id' => $result['public_id'],
+                        'thumbnail_url' => $result['thumbnail_url'] ?? null,
+                        'medium_url' => $result['medium_url'] ?? null,
+                        'width' => $result['width'] ?? null,
+                        'height' => $result['height'] ?? null,
+                        'size' => $result['size'] ?? null,
+                        'format' => $result['format'] ?? null,
+                        'sort_order' => $maxOrder + $index + 1,
+                    ]);
+
+                    $uploadedImages[] = [
+                        'id' => $portfolioImage->id,
+                        'url' => $result['url'],
+                        'thumbnail_url' => $result['thumbnail_url'],
+                        'medium_url' => $result['medium_url'],
+                        'public_id' => $result['public_id'],
+                        'order' => $portfolioImage->sort_order,
+                    ];
+                } else {
+                    $errors[] = [
+                        'index' => $index,
+                        'error' => $result['error'],
+                    ];
+                }
+            }
+
+            // Log activity
+            ActivityLog::create([
+                'id_user' => $user->id_user,
+                'action_type' => 'portfolio_images_uploaded',
+                'table_name' => 'portfolio_images',
+                'record_id' => $portfolioId,
+                'changes' => json_encode([
+                    'uploaded_count' => count($uploadedImages),
+                    'errors_count' => count($errors),
+                ]),
+                'ip_address' => request()->ip(),
+                'user_agent' => request()->userAgent(),
+            ]);
+
+            return response()->json([
+                'success' => true,
+                'message' => count($uploadedImages) . ' image(s) uploadée(s) avec succès',
+                'data' => [
+                    'images' => $uploadedImages,
+                    'errors' => $errors,
+                ],
+            ], 201);
+
+        } catch (\Exception $e) {
+            SystemLog::create([
+                'id_user' => Auth::user()->id_user ?? null,
+                'action_type' => 'portfolio_images_upload_error',
+                'table_name' => 'portfolio_images',
+                'ip_address' => request()->ip(),
+                'user_agent' => request()->userAgent(),
+            ]);
+
+            return response()->json([
+                'success' => false,
+                'message' => 'Erreur lors de l\'upload des images',
+                'error_code' => 'UPLOAD_ERROR',
+                'error' => $e->getMessage(),
+            ], 500);
+        }
+    }
 }

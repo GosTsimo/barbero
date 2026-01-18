@@ -97,12 +97,13 @@ Route::middleware('auth:sanctum')->group(function () {
             Route::get('/service/{id_service}', [\App\Http\Controllers\BarberController::class, 'getBarbersByService'])->name('by-service');
             Route::get('/{id}/services', [\App\Http\Controllers\BarberController::class, 'getBarberServices'])->name('services');
             Route::get('/{id}/schedule', [\App\Http\Controllers\BarberController::class, 'getSchedule'])->name('schedule');
-            Route::post('/{barberId}/portfolio', [\App\Http\Controllers\BarberController::class, 'storePortfolio'])->name('portfolio.store');
-            Route::put('/{barberId}/portfolio/{portfolioId}', [\App\Http\Controllers\BarberController::class, 'updatePortfolio'])->name('portfolio.update');
-            Route::delete('/{barberId}/portfolio/{portfolioId}', [\App\Http\Controllers\BarberController::class, 'deletePortfolio'])->name('portfolio.destroy');
-            Route::post('/{barberId}/portfolio/{portfolioId}/lookbook', [\App\Http\Controllers\BarberController::class, 'toggleLookbook'])->name('portfolio.toggle-lookbook');
-            Route::get('/{barberId}/portfolio/stats', [\App\Http\Controllers\BarberController::class, 'getPortfolioStats'])->name('portfolio.stats');
-            Route::get('/{barberId}/portfolio', [\App\Http\Controllers\BarberController::class, 'getPortfolio'])->name('portfolio');
+            Route::post('/{barberId}/portfolio', [\App\Http\Controllers\BarberController::class, 'storePortfolio'])->where('barberId', '[0-9]+')->name('portfolio.store');
+            Route::put('/{barberId}/portfolio/{portfolioId}', [\App\Http\Controllers\BarberController::class, 'updatePortfolio'])->where(['barberId' => '[0-9]+', 'portfolioId' => '[0-9]+'])->name('portfolio.update');
+            Route::delete('/{barberId}/portfolio/{portfolioId}', [\App\Http\Controllers\BarberController::class, 'deletePortfolio'])->where(['barberId' => '[0-9]+', 'portfolioId' => '[0-9]+'])->name('portfolio.destroy');
+            Route::post('/{barberId}/portfolio/{portfolioId}/lookbook', [\App\Http\Controllers\BarberController::class, 'toggleLookbook'])->where(['barberId' => '[0-9]+', 'portfolioId' => '[0-9]+'])->name('portfolio.toggle-lookbook');
+            Route::post('/{barberId}/portfolio/upload-images', [\App\Http\Controllers\PortfolioImageController::class, 'uploadImagesFromBarber'])->where('barberId', '[0-9]+')->name('portfolio.upload-images');
+            Route::get('/{barberId}/portfolio/stats', [\App\Http\Controllers\BarberController::class, 'getPortfolioStats'])->where('barberId', '[0-9]+')->name('portfolio.stats');
+            Route::get('/{barberId}/portfolio', [\App\Http\Controllers\BarberController::class, 'getPortfolio'])->where('barberId', '[0-9]+')->name('portfolio');
         });
 
         // Routes pour le dashboard du coiffeur
