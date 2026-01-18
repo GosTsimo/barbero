@@ -125,6 +125,26 @@ Route::middleware('auth:sanctum')->group(function () {
             Route::post('/slots', [\App\Http\Controllers\BarberController::class, 'createSlot'])->name('create-slot');
             Route::post('/flash-promo', [\App\Http\Controllers\BarberController::class, 'createFlashPromo'])->name('create-flash-promo');
             Route::patch('/appointments/{appointmentId}', [\App\Http\Controllers\BarberController::class, 'updateAppointment'])->name('update-appointment');
+            
+            // Routes pour les disponibilités & calendrier (coiffeur connecté)
+            Route::prefix('me')->name('me.')->group(function () {
+                // 1. GET - Horaires de travail
+                Route::get('/working-hours', [\App\Http\Controllers\BarberController::class, 'getWorkingHours'])->name('working-hours');
+                // 2. PUT - Mettre à jour les horaires
+                Route::put('/working-hours', [\App\Http\Controllers\BarberController::class, 'updateWorkingHours'])->name('update-working-hours');
+                // 3. PUT - Pauses automatiques
+                Route::put('/auto-breaks', [\App\Http\Controllers\BarberController::class, 'updateAutoBreaks'])->name('auto-breaks');
+                // 4. GET - Jours de congés
+                Route::get('/holidays', [\App\Http\Controllers\BarberController::class, 'getHolidays'])->name('holidays');
+                // 5. POST - Ajouter congé
+                Route::post('/holidays', [\App\Http\Controllers\BarberController::class, 'createHoliday'])->name('create-holiday');
+                // 6. DELETE - Supprimer congé
+                Route::delete('/holidays/{holidayId}', [\App\Http\Controllers\BarberController::class, 'deleteHoliday'])->name('delete-holiday');
+                // 7. PUT - Synchronisation calendrier
+                Route::put('/calendar-sync', [\App\Http\Controllers\BarberController::class, 'updateCalendarSync'])->name('calendar-sync');
+                // 8. GET - Planning (Schedule)
+                Route::get('/schedule', [\App\Http\Controllers\BarberController::class, 'getMySchedule'])->name('schedule');
+            });
         });
 
         // Routes pour les favoris des utilisateurs

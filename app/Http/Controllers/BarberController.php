@@ -929,7 +929,7 @@ class BarberController extends Controller
         $completionRate = $reservationsCount > 0 ? round(($completedToday / $reservationsCount) * 100) : 0;
 
         // Calculate booking rate (reservations / working hours)
-        $totalHours = $this->getWorkingHours($barberId, $today);
+        $totalHours = $this->calculateWorkingHours($barberId, $today);
         $bookingRate = $totalHours > 0 ? round(($reservationsCount / $totalHours) * 100) : 0;
 
         // No-show rate (last 30 days)
@@ -966,9 +966,9 @@ class BarberController extends Controller
     }
 
     /**
-     * Get working hours for today
+     * Get working hours for a specific date
      */
-    private function getWorkingHours($barberId, $today): float
+    private function calculateWorkingHours($barberId, $today): float
     {
         $barber = Barber::find($barberId);
         
@@ -3928,4 +3928,631 @@ class BarberController extends Controller
             ], 500);
         }
     }
+
+    /**
+     * 1. GET - Horaires de travail du coiffeur connecté
+     * GET /api/barber/me/working-hours
+     */
+    public function getWorkingHours(): JsonResponse
+    {
+        try {
+            $user = Auth::user();
+            $barber = Barber::where('id_user', $user->id)->first();
+
+            if (!$barber) {
+                return response()->json([
+                    'success' => false,
+                    'message' => 'Barber not found',
+                    'error_code' => 'BARBER_NOT_FOUND',
+                ], 404);
+            }
+
+            // Days mapping
+            $daysOfWeek = [
+                0 => 'Sunday',
+                1 => 'Monday',
+                2 => 'Tuesday',
+                3 => 'Wednesday',
+                4 => 'Thursday',
+                5 => 'Friday',
+                6 => 'Saturday',
+            ];
+
+            // Group availabilities by day of week
+            $workingHours = collect($daysOfWeek)->map(function ($dayName, $dayIndex) use ($barber) {
+                $availability = $barber->availabilities->where('day_of_week', $dayIndex)->first();
+
+                if ($availability) {
+                    return [
+                        'day' => $dayName,
+                        'day_of_week' => $dayIndex,
+                        'start_time' => $availability->start_time->format('H:i'),
+                        'end_time' => $availability->end_time->format('H:i'),
+                        'is_active' => true,
+                    ];
+                } else {
+                    return [
+                        'day' => $dayName,
+                        'day_of_week' => $dayIndex,
+                        'start_time' => null,
+                        'end_time' => null,
+                        'is_active' => false,
+                    ];
+                }
+            })->values();
+
+            return response()->json([
+                'success' => true,
+                'message' => 'Working hours retrieved successfully',
+                'data' => [
+                    'barber_id' => $barber->id_barber,
+                    'barber_name' => $user->name,
+                    'working_hours' => $workingHours,
+                ],
+            ]);
+        } catch (\Exception $e) {
+            $user = Auth::user();
+            SystemLog::create([
+                'id_user' => $user?->id,
+                'action_type' => 'barber.getWorkingHours',
+                'status' => 'error',
+                'details' => $e->getMessage(),
+            ]);
+
+            return response()->json([
+                'success' => false,
+                'message' => 'Error retrieving working hours',
+                'error_code' => 'GET_WORKING_HOURS_ERROR',
+                'error' => $e->getMessage(),
+            ], 500);
+        }
+    }
+
+    /**
+     * 2. PUT - Mettre à jour les horaires de travail
+     * PUT /api/barber/me/working-hours
+     */
+    public function updateWorkingHours(Request $request): JsonResponse
+    {
+        try {
+            $user = Auth::user();
+            $barber = Barber::where('id_user', $user->id)->first();
+
+            if (!$barber) {
+                return response()->json([
+                    'success' => false,
+                    'message' => 'Barber not found',
+                    'error_code' => 'BARBER_NOT_FOUND',
+                ], 404);
+            }
+
+            // Validate input
+            $validated = $request->validate([
+                'working_hours' => 'required|array|min:1',
+                'working_hours.*.day_of_week' => 'required|integer|min:0|max:6',
+                'working_hours.*.is_active' => 'required|boolean',
+                'working_hours.*.start_time' => 'required_if:working_hours.*.is_active,true|date_format:H:i|nullable',
+                'working_hours.*.end_time' => 'required_if:working_hours.*.is_active,true|date_format:H:i|nullable',
+            ]);
+
+            DB::beginTransaction();
+
+            foreach ($validated['working_hours'] as $hours) {
+                $dayOfWeek = $hours['day_of_week'];
+                $availability = $barber->availabilities()->where('day_of_week', $dayOfWeek)->first();
+
+                if ($hours['is_active']) {
+                    if ($availability) {
+                        // Update existing
+                        $availability->update([
+                            'start_time' => Carbon::createFromFormat('H:i', $hours['start_time']),
+                            'end_time' => Carbon::createFromFormat('H:i', $hours['end_time']),
+                        ]);
+                    } else {
+                        // Create new
+                        $barber->availabilities()->create([
+                            'day_of_week' => $dayOfWeek,
+                            'start_time' => Carbon::createFromFormat('H:i', $hours['start_time']),
+                            'end_time' => Carbon::createFromFormat('H:i', $hours['end_time']),
+                        ]);
+                    }
+                } else {
+                    // Delete if day is inactive
+                    if ($availability) {
+                        $availability->delete();
+                    }
+                }
+            }
+
+            DB::commit();
+
+            // Log activity
+            ActivityLog::create([
+                'id_user' => $user->id,
+                'action' => 'barber.update_working_hours',
+                'description' => 'Updated working hours',
+                'status' => 'success',
+            ]);
+
+            return response()->json([
+                'success' => true,
+                'message' => 'Working hours updated successfully',
+                'data' => [
+                    'barber_id' => $barber->id_barber,
+                    'updated_at' => now(),
+                ],
+            ]);
+        } catch (\Exception $e) {
+            DB::rollBack();
+            $user = Auth::user();
+            SystemLog::create([
+                'id_user' => $user?->id,
+                'action_type' => 'barber.updateWorkingHours',
+                'status' => 'error',
+                'details' => $e->getMessage(),
+            ]);
+
+            return response()->json([
+                'success' => false,
+                'message' => 'Error updating working hours',
+                'error_code' => 'UPDATE_WORKING_HOURS_ERROR',
+                'error' => $e->getMessage(),
+            ], 500);
+        }
+    }
+
+    /**
+     * 3. PUT - Configurer les pauses automatiques
+     * PUT /api/barber/me/auto-breaks
+     */
+    public function updateAutoBreaks(Request $request): JsonResponse
+    {
+        try {
+            $user = Auth::user();
+            $barber = Barber::where('id_user', $user->id)->first();
+
+            if (!$barber) {
+                return response()->json([
+                    'success' => false,
+                    'message' => 'Barber not found',
+                    'error_code' => 'BARBER_NOT_FOUND',
+                ], 404);
+            }
+
+            // Validate input
+            $validated = $request->validate([
+                'enable_auto_breaks' => 'required|boolean',
+                'break_duration' => 'required_if:enable_auto_breaks,true|integer|min:5|max:120|nullable',
+                'break_interval_hours' => 'required_if:enable_auto_breaks,true|integer|min:1|max:8|nullable',
+            ]);
+
+            // Update barber preferences
+            $preferences = $barber->preferences ?? [];
+            $preferences['enable_auto_breaks'] = $validated['enable_auto_breaks'];
+            if ($validated['enable_auto_breaks']) {
+                $preferences['break_duration'] = $validated['break_duration'] ?? 15;
+                $preferences['break_interval_hours'] = $validated['break_interval_hours'] ?? 4;
+            }
+
+            $barber->update(['preferences' => $preferences]);
+
+            ActivityLog::create([
+                'id_user' => $user->id,
+                'action' => 'barber.update_auto_breaks',
+                'description' => 'Updated auto breaks configuration',
+                'status' => 'success',
+            ]);
+
+            return response()->json([
+                'success' => true,
+                'message' => 'Auto breaks configuration updated successfully',
+                'data' => [
+                    'barber_id' => $barber->id_barber,
+                    'enable_auto_breaks' => $validated['enable_auto_breaks'],
+                    'break_duration' => $preferences['break_duration'] ?? null,
+                    'break_interval_hours' => $preferences['break_interval_hours'] ?? null,
+                ],
+            ]);
+        } catch (\Exception $e) {
+            $user = Auth::user();
+            SystemLog::create([
+                'id_user' => $user?->id,
+                'action_type' => 'barber.updateAutoBreaks',
+                'status' => 'error',
+                'details' => $e->getMessage(),
+            ]);
+
+            return response()->json([
+                'success' => false,
+                'message' => 'Error updating auto breaks',
+                'error_code' => 'UPDATE_AUTO_BREAKS_ERROR',
+                'error' => $e->getMessage(),
+            ], 500);
+        }
+    }
+
+    /**
+     * 4. GET - Jours de congés planifiés
+     * GET /api/barber/me/holidays
+     */
+    public function getHolidays(): JsonResponse
+    {
+        try {
+            $user = Auth::user();
+            $barber = Barber::where('id_user', $user->id)->first();
+
+            if (!$barber) {
+                return response()->json([
+                    'success' => false,
+                    'message' => 'Barber not found',
+                    'error_code' => 'BARBER_NOT_FOUND',
+                ], 404);
+            }
+
+            // Get holidays/closures for barber
+            $holidays = SalonClosure::where('id_salon', $barber->id_salon)
+                ->whereDate('closure_date', '>=', now())
+                ->orderBy('closure_date', 'asc')
+                ->get()
+                ->map(function ($closure) {
+                    return [
+                        'id' => $closure->id_closure,
+                        'start_date' => $closure->closure_date->format('Y-m-d'),
+                        'end_date' => $closure->end_time ? $closure->end_time->format('Y-m-d') : $closure->closure_date->format('Y-m-d'),
+                        'reason' => $closure->reason,
+                        'description' => $closure->description,
+                        'created_at' => $closure->created_at,
+                    ];
+                });
+
+            return response()->json([
+                'success' => true,
+                'message' => 'Holidays retrieved successfully',
+                'data' => [
+                    'barber_id' => $barber->id_barber,
+                    'total_holidays' => $holidays->count(),
+                    'holidays' => $holidays,
+                ],
+            ]);
+        } catch (\Exception $e) {
+            $user = Auth::user();
+            SystemLog::create([
+                'id_user' => $user?->id,
+                'action_type' => 'barber.getHolidays',
+                'status' => 'error',
+                'details' => $e->getMessage(),
+            ]);
+
+            return response()->json([
+                'success' => false,
+                'message' => 'Error retrieving holidays',
+                'error_code' => 'GET_HOLIDAYS_ERROR',
+                'error' => $e->getMessage(),
+            ], 500);
+        }
+    }
+
+    /**
+     * 5. POST - Créer une période de congé
+     * POST /api/barber/me/holidays
+     */
+    public function createHoliday(Request $request): JsonResponse
+    {
+        try {
+            $user = Auth::user();
+            $barber = Barber::where('id_user', $user->id)->first();
+
+            if (!$barber) {
+                return response()->json([
+                    'success' => false,
+                    'message' => 'Barber not found',
+                    'error_code' => 'BARBER_NOT_FOUND',
+                ], 404);
+            }
+
+            // Validate input
+            $validated = $request->validate([
+                'start_date' => 'required|date_format:Y-m-d|after_or_equal:today',
+                'end_date' => 'required|date_format:Y-m-d|after_or_equal:start_date',
+                'reason' => 'required|string|max:100',
+                'description' => 'nullable|string|max:500',
+            ]);
+
+            $holiday = SalonClosure::create([
+                'id_salon' => $barber->id_salon,
+                'closure_date' => Carbon::createFromFormat('Y-m-d', $validated['start_date']),
+                'end_time' => Carbon::createFromFormat('Y-m-d', $validated['end_date']),
+                'reason' => $validated['reason'],
+                'description' => $validated['description'],
+            ]);
+
+            ActivityLog::create([
+                'id_user' => $user->id,
+                'action' => 'barber.create_holiday',
+                'description' => "Created holiday from {$validated['start_date']} to {$validated['end_date']}",
+                'status' => 'success',
+            ]);
+
+            return response()->json([
+                'success' => true,
+                'message' => 'Holiday created successfully',
+                'data' => [
+                    'id' => $holiday->id_closure,
+                    'start_date' => $holiday->closure_date->format('Y-m-d'),
+                    'end_date' => $holiday->end_time->format('Y-m-d'),
+                    'reason' => $holiday->reason,
+                ],
+            ], 201);
+        } catch (\Exception $e) {
+            $user = Auth::user();
+            SystemLog::create([
+                'id_user' => $user?->id,
+                'action_type' => 'barber.createHoliday',
+                'status' => 'error',
+                'details' => $e->getMessage(),
+            ]);
+
+            return response()->json([
+                'success' => false,
+                'message' => 'Error creating holiday',
+                'error_code' => 'CREATE_HOLIDAY_ERROR',
+                'error' => $e->getMessage(),
+            ], 500);
+        }
+    }
+
+    /**
+     * 6. DELETE - Supprimer une période de congé
+     * DELETE /api/barber/me/holidays/{holidayId}
+     */
+    public function deleteHoliday($holidayId): JsonResponse
+    {
+        try {
+            $user = Auth::user();
+            $barber = Barber::where('id_user', $user->id)->first();
+
+            if (!$barber) {
+                return response()->json([
+                    'success' => false,
+                    'message' => 'Barber not found',
+                    'error_code' => 'BARBER_NOT_FOUND',
+                ], 404);
+            }
+
+            $holiday = SalonClosure::where('id_closure', $holidayId)
+                ->where('id_salon', $barber->id_salon)
+                ->first();
+
+            if (!$holiday) {
+                return response()->json([
+                    'success' => false,
+                    'message' => 'Holiday not found',
+                    'error_code' => 'HOLIDAY_NOT_FOUND',
+                ], 404);
+            }
+
+            $holiday->delete();
+
+            ActivityLog::create([
+                'id_user' => $user->id,
+                'action' => 'barber.delete_holiday',
+                'description' => "Deleted holiday ID: {$holidayId}",
+                'status' => 'success',
+            ]);
+
+            return response()->json([
+                'success' => true,
+                'message' => 'Holiday deleted successfully',
+                'data' => [
+                    'deleted_id' => $holidayId,
+                ],
+            ]);
+        } catch (\Exception $e) {
+            $user = Auth::user();
+            SystemLog::create([
+                'id_user' => $user?->id,
+                'action_type' => 'barber.deleteHoliday',
+                'status' => 'error',
+                'details' => $e->getMessage(),
+            ]);
+
+            return response()->json([
+                'success' => false,
+                'message' => 'Error deleting holiday',
+                'error_code' => 'DELETE_HOLIDAY_ERROR',
+                'error' => $e->getMessage(),
+            ], 500);
+        }
+    }
+
+    /**
+     * 7. PUT - Synchronisation calendrier (Google, Outlook, Apple)
+     * PUT /api/barber/me/calendar-sync
+     */
+    public function updateCalendarSync(Request $request): JsonResponse
+    {
+        try {
+            $user = Auth::user();
+            $barber = Barber::where('id_user', $user->id)->first();
+
+            if (!$barber) {
+                return response()->json([
+                    'success' => false,
+                    'message' => 'Barber not found',
+                    'error_code' => 'BARBER_NOT_FOUND',
+                ], 404);
+            }
+
+            // Validate input
+            $validated = $request->validate([
+                'google_calendar_enabled' => 'sometimes|boolean',
+                'outlook_calendar_enabled' => 'sometimes|boolean',
+                'apple_calendar_enabled' => 'sometimes|boolean',
+                'google_calendar_token' => 'nullable|string',
+                'outlook_calendar_token' => 'nullable|string',
+                'apple_calendar_token' => 'nullable|string',
+            ]);
+
+            // Update calendar sync preferences
+            $preferences = $barber->preferences ?? [];
+            $preferences['calendar_sync'] = [
+                'google_enabled' => $validated['google_calendar_enabled'] ?? false,
+                'outlook_enabled' => $validated['outlook_calendar_enabled'] ?? false,
+                'apple_enabled' => $validated['apple_calendar_enabled'] ?? false,
+                'google_token' => $validated['google_calendar_token'] ?? null,
+                'outlook_token' => $validated['outlook_calendar_token'] ?? null,
+                'apple_token' => $validated['apple_calendar_token'] ?? null,
+            ];
+
+            $barber->update(['preferences' => $preferences]);
+
+            ActivityLog::create([
+                'id_user' => $user->id,
+                'action' => 'barber.update_calendar_sync',
+                'description' => 'Updated calendar synchronization settings',
+                'status' => 'success',
+            ]);
+
+            return response()->json([
+                'success' => true,
+                'message' => 'Calendar sync updated successfully',
+                'data' => [
+                    'barber_id' => $barber->id_barber,
+                    'google_enabled' => $preferences['calendar_sync']['google_enabled'],
+                    'outlook_enabled' => $preferences['calendar_sync']['outlook_enabled'],
+                    'apple_enabled' => $preferences['calendar_sync']['apple_enabled'],
+                ],
+            ]);
+        } catch (\Exception $e) {
+            $user = Auth::user();
+            SystemLog::create([
+                'id_user' => $user?->id,
+                'action_type' => 'barber.updateCalendarSync',
+                'status' => 'error',
+                'details' => $e->getMessage(),
+            ]);
+
+            return response()->json([
+                'success' => false,
+                'message' => 'Error updating calendar sync',
+                'error_code' => 'UPDATE_CALENDAR_SYNC_ERROR',
+                'error' => $e->getMessage(),
+            ], 500);
+        }
+    }
+
+    /**
+     * 8. GET - Planning complet du coiffeur
+     * GET /api/barber/me/schedule
+     */
+    public function getMySchedule(): JsonResponse
+    {
+        try {
+            $user = Auth::user();
+            $barber = Barber::where('id_user', $user->id)->first();
+
+            if (!$barber) {
+                return response()->json([
+                    'success' => false,
+                    'message' => 'Barber not found',
+                    'error_code' => 'BARBER_NOT_FOUND',
+                ], 404);
+            }
+
+            // Days mapping
+            $daysOfWeek = [
+                0 => 'Sunday',
+                1 => 'Monday',
+                2 => 'Tuesday',
+                3 => 'Wednesday',
+                4 => 'Thursday',
+                5 => 'Friday',
+                6 => 'Saturday',
+            ];
+
+            // Get working hours
+            $schedule = collect($daysOfWeek)->map(function ($dayName, $dayIndex) use ($barber) {
+                $availability = $barber->availabilities->where('day_of_week', $dayIndex)->first();
+
+                if ($availability) {
+                    return [
+                        'day' => $dayName,
+                        'day_of_week' => $dayIndex,
+                        'start_time' => $availability->start_time->format('H:i'),
+                        'end_time' => $availability->end_time->format('H:i'),
+                        'is_working' => true,
+                    ];
+                } else {
+                    return [
+                        'day' => $dayName,
+                        'day_of_week' => $dayIndex,
+                        'start_time' => null,
+                        'end_time' => null,
+                        'is_working' => false,
+                    ];
+                }
+            })->values();
+
+            // Get upcoming reservations (next 7 days)
+            $upcomingReservations = Reservation::whereHas('barber', function ($query) use ($barber) {
+                $query->where('id_barber', $barber->id_barber);
+            })
+                ->whereBetween('reservation_date', [now(), now()->addDays(7)])
+                ->orderBy('reservation_date', 'asc')
+                ->get()
+                ->map(function ($reservation) {
+                    return [
+                        'id' => $reservation->id_reservation,
+                        'date' => $reservation->reservation_date->format('Y-m-d'),
+                        'time' => $reservation->reservation_date->format('H:i'),
+                        'client_name' => $reservation->client->user->name ?? 'Unknown',
+                        'service' => $reservation->reservationServices->first()?->service->name ?? 'N/A',
+                        'status' => $reservation->status,
+                    ];
+                });
+
+            // Get holidays
+            $holidays = SalonClosure::where('id_salon', $barber->id_salon)
+                ->whereDate('closure_date', '>=', now())
+                ->orderBy('closure_date', 'asc')
+                ->get()
+                ->map(function ($closure) {
+                    return [
+                        'id' => $closure->id_closure,
+                        'start_date' => $closure->closure_date->format('Y-m-d'),
+                        'end_date' => $closure->end_time ? $closure->end_time->format('Y-m-d') : $closure->closure_date->format('Y-m-d'),
+                        'reason' => $closure->reason,
+                    ];
+                });
+
+            return response()->json([
+                'success' => true,
+                'message' => 'Schedule retrieved successfully',
+                'data' => [
+                    'barber_id' => $barber->id_barber,
+                    'barber_name' => $user->name,
+                    'working_hours' => $schedule,
+                    'upcoming_reservations' => $upcomingReservations,
+                    'holidays' => $holidays,
+                    'total_reservations_next_7_days' => $upcomingReservations->count(),
+                ],
+            ]);
+        } catch (\Exception $e) {
+            $user = Auth::user();
+            SystemLog::create([
+                'id_user' => $user?->id,
+                'action_type' => 'barber.getMySchedule',
+                'status' => 'error',
+                'details' => $e->getMessage(),
+            ]);
+
+            return response()->json([
+                'success' => false,
+                'message' => 'Error retrieving schedule',
+                'error_code' => 'GET_SCHEDULE_ERROR',
+                'error' => $e->getMessage(),
+            ], 500);
+        }
+    }
 }
+
