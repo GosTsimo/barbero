@@ -1,0 +1,237 @@
+{
+  "info": {
+    "name": "Barber Availability & Calendar API",
+    "description": "API pour gérer les disponibilités et le calendrier du coiffeur connecté",
+    "version": "1.0.0"
+  },
+  "item": [
+    {
+      "name": "1. GET - Horaires de travail",
+      "request": {
+        "method": "GET",
+        "header": [
+          {
+            "key": "Authorization",
+            "value": "Bearer {{TOKEN}}",
+            "type": "text"
+          },
+          {
+            "key": "Content-Type",
+            "value": "application/json",
+            "type": "text"
+          }
+        ],
+        "url": {
+          "raw": "{{BASE_URL}}/api/barber/me/working-hours",
+          "host": ["{{BASE_URL}}"],
+          "path": ["api", "barber", "me", "working-hours"]
+        },
+        "description": "Récupère les horaires de travail de chaque jour avec statut actif/fermé"
+      },
+      "response": []
+    },
+    {
+      "name": "2. PUT - Mettre à jour les horaires",
+      "request": {
+        "method": "PUT",
+        "header": [
+          {
+            "key": "Authorization",
+            "value": "Bearer {{TOKEN}}",
+            "type": "text"
+          },
+          {
+            "key": "Content-Type",
+            "value": "application/json",
+            "type": "text"
+          }
+        ],
+        "body": {
+          "mode": "raw",
+          "raw": "{\n  \"working_hours\": [\n    {\n      \"day_of_week\": 0,\n      \"is_active\": false,\n      \"start_time\": null,\n      \"end_time\": null\n    },\n    {\n      \"day_of_week\": 1,\n      \"is_active\": true,\n      \"start_time\": \"09:00\",\n      \"end_time\": \"18:00\"\n    },\n    {\n      \"day_of_week\": 2,\n      \"is_active\": true,\n      \"start_time\": \"09:00\",\n      \"end_time\": \"18:00\"\n    },\n    {\n      \"day_of_week\": 3,\n      \"is_active\": true,\n      \"start_time\": \"09:00\",\n      \"end_time\": \"18:00\"\n    },\n    {\n      \"day_of_week\": 4,\n      \"is_active\": true,\n      \"start_time\": \"09:00\",\n      \"end_time\": \"18:00\"\n    },\n    {\n      \"day_of_week\": 5,\n      \"is_active\": true,\n      \"start_time\": \"09:00\",\n      \"end_time\": \"20:00\"\n    },\n    {\n      \"day_of_week\": 6,\n      \"is_active\": true,\n      \"start_time\": \"10:00\",\n      \"end_time\": \"18:00\"\n    }\n  ]\n}\n"
+        },
+        "url": {
+          "raw": "{{BASE_URL}}/api/barber/me/working-hours",
+          "host": ["{{BASE_URL}}"],
+          "path": ["api", "barber", "me", "working-hours"]
+        },
+        "description": "Met à jour les horaires de travail (actif/inactif, heures début/fin)"
+      },
+      "response": []
+    },
+    {
+      "name": "3. PUT - Pauses automatiques",
+      "request": {
+        "method": "PUT",
+        "header": [
+          {
+            "key": "Authorization",
+            "value": "Bearer {{TOKEN}}",
+            "type": "text"
+          },
+          {
+            "key": "Content-Type",
+            "value": "application/json",
+            "type": "text"
+          }
+        ],
+        "body": {
+          "mode": "raw",
+          "raw": "{\n  \"enable_auto_breaks\": true,\n  \"break_duration\": 15,\n  \"break_interval_hours\": 4\n}\n"
+        },
+        "url": {
+          "raw": "{{BASE_URL}}/api/barber/me/auto-breaks",
+          "host": ["{{BASE_URL}}"],
+          "path": ["api", "barber", "me", "auto-breaks"]
+        },
+        "description": "Configure les pauses automatiques (15min toutes les 4h)"
+      },
+      "response": []
+    },
+    {
+      "name": "4. GET - Jours de congés",
+      "request": {
+        "method": "GET",
+        "header": [
+          {
+            "key": "Authorization",
+            "value": "Bearer {{TOKEN}}",
+            "type": "text"
+          },
+          {
+            "key": "Content-Type",
+            "value": "application/json",
+            "type": "text"
+          }
+        ],
+        "url": {
+          "raw": "{{BASE_URL}}/api/barber/me/holidays",
+          "host": ["{{BASE_URL}}"],
+          "path": ["api", "barber", "me", "holidays"]
+        },
+        "description": "Liste tous les congés planifiés avec date début/fin et raison"
+      },
+      "response": []
+    },
+    {
+      "name": "5. POST - Ajouter congé",
+      "request": {
+        "method": "POST",
+        "header": [
+          {
+            "key": "Authorization",
+            "value": "Bearer {{TOKEN}}",
+            "type": "text"
+          },
+          {
+            "key": "Content-Type",
+            "value": "application/json",
+            "type": "text"
+          }
+        ],
+        "body": {
+          "mode": "raw",
+          "raw": "{\n  \"start_date\": \"2026-02-10\",\n  \"end_date\": \"2026-02-15\",\n  \"reason\": \"Vacances\",\n  \"description\": \"Vacances en montagne avec la famille\"\n}\n"
+        },
+        "url": {
+          "raw": "{{BASE_URL}}/api/barber/me/holidays",
+          "host": ["{{BASE_URL}}"],
+          "path": ["api", "barber", "me", "holidays"]
+        },
+        "description": "Crée une nouvelle période de congé/absence"
+      },
+      "response": []
+    },
+    {
+      "name": "6. DELETE - Supprimer congé",
+      "request": {
+        "method": "DELETE",
+        "header": [
+          {
+            "key": "Authorization",
+            "value": "Bearer {{TOKEN}}",
+            "type": "text"
+          },
+          {
+            "key": "Content-Type",
+            "value": "application/json",
+            "type": "text"
+          }
+        ],
+        "url": {
+          "raw": "{{BASE_URL}}/api/barber/me/holidays/1",
+          "host": ["{{BASE_URL}}"],
+          "path": ["api", "barber", "me", "holidays", "1"]
+        },
+        "description": "Supprime une période de congé (remplacer 1 par l'ID réel)"
+      },
+      "response": []
+    },
+    {
+      "name": "7. PUT - Synchronisation calendrier",
+      "request": {
+        "method": "PUT",
+        "header": [
+          {
+            "key": "Authorization",
+            "value": "Bearer {{TOKEN}}",
+            "type": "text"
+          },
+          {
+            "key": "Content-Type",
+            "value": "application/json",
+            "type": "text"
+          }
+        ],
+        "body": {
+          "mode": "raw",
+          "raw": "{\n  \"google_calendar_enabled\": true,\n  \"outlook_calendar_enabled\": false,\n  \"apple_calendar_enabled\": false,\n  \"google_calendar_token\": \"ya29.a0AfH6SMB...\",\n  \"outlook_calendar_token\": null,\n  \"apple_calendar_token\": null\n}\n"
+        },
+        "url": {
+          "raw": "{{BASE_URL}}/api/barber/me/calendar-sync",
+          "host": ["{{BASE_URL}}"],
+          "path": ["api", "barber", "me", "calendar-sync"]
+        },
+        "description": "Active/désactive la synchronisation Google, Outlook, Apple Calendar"
+      },
+      "response": []
+    },
+    {
+      "name": "8. GET - Planning (Schedule)",
+      "request": {
+        "method": "GET",
+        "header": [
+          {
+            "key": "Authorization",
+            "value": "Bearer {{TOKEN}}",
+            "type": "text"
+          },
+          {
+            "key": "Content-Type",
+            "value": "application/json",
+            "type": "text"
+          }
+        ],
+        "url": {
+          "raw": "{{BASE_URL}}/api/barber/me/schedule",
+          "host": ["{{BASE_URL}}"],
+          "path": ["api", "barber", "me", "schedule"]
+        },
+        "description": "Récupère le planning complet avec créneaux et rendez-vous"
+      },
+      "response": []
+    }
+  ],
+  "variable": [
+    {
+      "key": "BASE_URL",
+      "value": "http://localhost:8000",
+      "type": "string"
+    },
+    {
+      "key": "TOKEN",
+      "value": "YOUR_BEARER_TOKEN_HERE",
+      "type": "string"
+    }
+  ]
+}

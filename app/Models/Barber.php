@@ -88,6 +88,11 @@ class Barber extends Model
 		return $this->hasMany(BarberAvailability::class, 'id_barber');
 	}
 
+	public function availabilities()
+	{
+		return $this->barber_availabilities();
+	}
+
 	public function barber_earnings()
 	{
 		return $this->hasMany(BarberEarning::class, 'id_barber');
