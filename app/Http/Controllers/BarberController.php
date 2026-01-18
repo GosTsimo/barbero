@@ -38,6 +38,7 @@ use Illuminate\Support\Facades\Auth;
 use Illuminate\Support\Facades\DB;
 use App\Utils\RoleChecker;
 use Carbon\Carbon;
+use CloudinaryLabs\CloudinaryLaravel\Facades\Cloudinary;
 
 class BarberController extends Controller
 {
@@ -3678,41 +3679,33 @@ class BarberController extends Controller
                 throw new \Exception('Failed to decode base64 image data');
             }
 
-            // Create a temporary resource from string
-            $tempResource = tmpfile();
-            fwrite($tempResource, $imageData);
-            rewind($tempResource);
+            // Create a temporary file with the image data
+            $tempFile = tempnam(sys_get_temp_dir(), 'barbero_');
+            file_put_contents($tempFile, $imageData);
 
-            // Get the file path from the stream
-            $metaData = stream_get_meta_data($tempResource);
-            $tempPath = $metaData['uri'];
-
-            // Upload to Cloudinary using cloudinary() helper
-            $uploadResponse = \Cloudinary\Uploader::upload($tempPath, [
+            // Upload to Cloudinary using Cloudinary Facade
+            $uploadResponse = Cloudinary::upload($tempFile, [
                 'folder' => 'barbero/portfolios',
                 'resource_type' => 'auto',
                 'quality' => 'auto',
                 'fetch_format' => 'auto',
                 'flags' => 'immutable',
-            ]);
+            ])->getSecureUrl();
 
             // Clean up temporary file
-            fclose($tempResource);
+            @unlink($tempFile);
 
             // Log the upload
             \Log::info('Image uploaded to Cloudinary', [
-                'public_id' => $uploadResponse['public_id'],
-                'url' => $uploadResponse['secure_url'],
-                'size' => $uploadResponse['bytes'] ?? 0,
+                'url' => $uploadResponse,
             ]);
 
-            return $uploadResponse['secure_url'];
+            return $uploadResponse;
         } catch (\Exception $e) {
             \Log::error('Cloudinary upload failed', [
                 'error' => $e->getMessage(),
                 'file' => $e->getFile(),
                 'line' => $e->getLine(),
-                'base64_size' => strlen($base64ImageData) ?? 0,
             ]);
             throw $e;
         }
