@@ -2687,6 +2687,21 @@ class BarberController extends Controller
                 }
             }
 
+            // Upload base64 images to Cloudinary if needed
+            if ($mainImage && strpos($mainImage, 'data:') === 0) {
+                try {
+                    $uploadedUrl = $this->uploadImageToCloudinary($mainImage);
+                    $mainImage = $uploadedUrl;
+                } catch (\Exception $e) {
+                    \Log::warning('Failed to upload base64 image to Cloudinary', [
+                        'error' => $e->getMessage(),
+                        'size' => strlen($mainImage),
+                    ]);
+                    // Si upload échoue, utiliser une chaîne vide
+                    $mainImage = '';
+                }
+            }
+
             // Create portfolio with main_image
             $portfolio = Portfolio::create([
                 'id_barber' => $barberId,
@@ -2702,14 +2717,30 @@ class BarberController extends Controller
                 'is_public' => $validated['is_public'] ?? true,
                 'in_lookbook' => $validated['submit_to_lookbook'] ?? false,
                 'published_at' => now(),
-                'main_image' => $mainImage ?? '',  // ✅ Ajouter ici
+                'main_image' => $mainImage ?? '',
             ]);
 
             // Create portfolio images
             foreach ($validated['images'] as $imageData) {
+                $imageUrl = $imageData['url'];
+                
+                // Upload base64 images to Cloudinary if needed
+                if (strpos($imageUrl, 'data:') === 0) {
+                    try {
+                        $imageUrl = $this->uploadImageToCloudinary($imageUrl);
+                    } catch (\Exception $e) {
+                        \Log::warning('Failed to upload base64 image to Cloudinary', [
+                            'error' => $e->getMessage(),
+                            'size' => strlen($imageUrl),
+                        ]);
+                        // Skip this image if upload fails
+                        continue;
+                    }
+                }
+                
                 PortfolioImage::create([
                     'portfolio_id' => $portfolio->id,
-                    'image_url' => $imageData['url'],
+                    'image_url' => $imageUrl,
                     'sort_order' => $imageData['order'] ?? 0,
                 ]);
             }
@@ -3617,6 +3648,73 @@ class BarberController extends Controller
                 'error_code' => 'GET_STYLE_CATEGORIES_ERROR',
                 'error' => $e->getMessage(),
             ], 500);
+        }
+    }
+
+    /**
+     * Upload a base64 image to Cloudinary
+     * 
+     * @param string $base64ImageData The base64 image data string (e.g., 'data:image/jpeg;base64,/9j/4AAQSkZJRg...')
+     * @return string The public URL of the uploaded image
+     * @throws \Exception
+     */
+    private function uploadImageToCloudinary(string $base64ImageData): string
+    {
+        try {
+            // Extract base64 data from data URI if needed
+            if (strpos($base64ImageData, 'data:') === 0) {
+                // Extract the base64 part after the comma
+                if (strpos($base64ImageData, ',') !== false) {
+                    $parts = explode(',', $base64ImageData, 2);
+                    $base64ImageData = $parts[1];
+                } else {
+                    throw new \Exception('Invalid base64 data URI format');
+                }
+            }
+
+            // Decode base64 to get the actual image data
+            $imageData = base64_decode($base64ImageData, true);
+            if ($imageData === false) {
+                throw new \Exception('Failed to decode base64 image data');
+            }
+
+            // Create a temporary resource from string
+            $tempResource = tmpfile();
+            fwrite($tempResource, $imageData);
+            rewind($tempResource);
+
+            // Get the file path from the stream
+            $metaData = stream_get_meta_data($tempResource);
+            $tempPath = $metaData['uri'];
+
+            // Upload to Cloudinary using cloudinary() helper
+            $uploadResponse = \Cloudinary\Uploader::upload($tempPath, [
+                'folder' => 'barbero/portfolios',
+                'resource_type' => 'auto',
+                'quality' => 'auto',
+                'fetch_format' => 'auto',
+                'flags' => 'immutable',
+            ]);
+
+            // Clean up temporary file
+            fclose($tempResource);
+
+            // Log the upload
+            \Log::info('Image uploaded to Cloudinary', [
+                'public_id' => $uploadResponse['public_id'],
+                'url' => $uploadResponse['secure_url'],
+                'size' => $uploadResponse['bytes'] ?? 0,
+            ]);
+
+            return $uploadResponse['secure_url'];
+        } catch (\Exception $e) {
+            \Log::error('Cloudinary upload failed', [
+                'error' => $e->getMessage(),
+                'file' => $e->getFile(),
+                'line' => $e->getLine(),
+                'base64_size' => strlen($base64ImageData) ?? 0,
+            ]);
+            throw $e;
         }
     }
 }
