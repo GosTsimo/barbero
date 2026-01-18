@@ -2651,10 +2651,22 @@ class BarberController extends Controller
 
             // Verify authorization: barberId must match authenticated barber's id
             if ($barber->id_barber != $barberId) {
+                \Log::warning('Portfolio creation denied', [
+                    'user_id' => $user->id_user,
+                    'barber_id_from_db' => $barber->id_barber,
+                    'barber_id_from_route' => $barberId,
+                    'request_path' => request()->getPathInfo(),
+                    'request_url' => request()->url(),
+                ]);
+                
                 return response()->json([
                     'success' => false,
                     'message' => 'Vous ne pouvez créer que dans votre propre portfolio',
                     'error' => 'FORBIDDEN_ACCESS',
+                    'debug' => [
+                        'your_barber_id' => $barber->id_barber,
+                        'requested_barber_id' => $barberId,
+                    ]
                 ], 403);
             }
 
