@@ -3840,9 +3840,7 @@ class BarberController extends Controller
                 ], 401);
             }
 
-            $barber = Barber::where('id_user', $user->id)
-                ->with('user', 'salon', 'services', 'portfolio')
-                ->first();
+            $barber = $user->barber()->with('salon', 'services', 'portfolio')->first();
 
             if (!$barber) {
                 return response()->json([
