@@ -3840,7 +3840,7 @@ class BarberController extends Controller
                 ], 401);
             }
 
-            $barber = $user->barber()->with('salon', 'services', 'portfolio')->first();
+            $barber = $user->barber()->with('salon', 'services')->first();
 
             if (!$barber) {
                 return response()->json([
