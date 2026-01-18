@@ -250,6 +250,12 @@ Route::middleware('auth:sanctum')->group(function () {
             Route::delete('/{portfolioId}/like', [\App\Http\Controllers\BarberController::class, 'removeLike'])->name('unlike');
             Route::post('/{portfolioId}/save', [\App\Http\Controllers\BarberController::class, 'addSave'])->name('save');
             Route::delete('/{portfolioId}/save', [\App\Http\Controllers\BarberController::class, 'removeSave'])->name('unsave');
+
+            // Routes pour les images (Cloudinary)
+            Route::post('/{portfolioId}/images', [\App\Http\Controllers\PortfolioImageController::class, 'uploadImages'])->name('images.upload');
+            Route::post('/{portfolioId}/images/base64', [\App\Http\Controllers\PortfolioImageController::class, 'uploadBase64'])->name('images.upload-base64');
+            Route::delete('/{portfolioId}/images/{imageId}', [\App\Http\Controllers\PortfolioImageController::class, 'deleteImage'])->name('images.delete');
+            Route::put('/{portfolioId}/images/reorder', [\App\Http\Controllers\PortfolioImageController::class, 'reorderImages'])->name('images.reorder');
         });
     });
 });

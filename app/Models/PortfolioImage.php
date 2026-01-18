@@ -12,11 +12,21 @@ class PortfolioImage extends Model
     protected $fillable = [
         'portfolio_id',
         'image_url',
+        'public_id',
+        'thumbnail_url',
+        'medium_url',
+        'width',
+        'height',
+        'size',
+        'format',
         'sort_order',
     ];
 
     protected $casts = [
         'sort_order' => 'integer',
+        'width' => 'integer',
+        'height' => 'integer',
+        'size' => 'integer',
     ];
 
     /**
