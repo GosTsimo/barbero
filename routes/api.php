@@ -89,6 +89,8 @@ Route::middleware('auth:sanctum')->group(function () {
 
         // Routes pour les coiffeurs (barbers)
         Route::prefix('barbers')->name('barbers.')->group(function () {
+            Route::get('/me', [\App\Http\Controllers\BarberController::class, 'me'])->name('me');
+            Route::put('/me', [\App\Http\Controllers\BarberController::class, 'updateMe'])->name('update-me');
             Route::get('/', [\App\Http\Controllers\BarberController::class, 'index'])->name('index');
             Route::post('/', [\App\Http\Controllers\BarberController::class, 'store'])->name('store');
             Route::get('/{id}', [\App\Http\Controllers\BarberController::class, 'show'])->name('show');

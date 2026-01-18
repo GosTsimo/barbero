@@ -3823,5 +3823,114 @@ class BarberController extends Controller
             throw new \Exception('Cloudinary image upload failed: ' . $e->getMessage());
         }
     }
-}
 
+    /**
+     * Get the authenticated barber's information
+     * GET /api/barbers/me
+     */
+    public function me(Request $request): JsonResponse
+    {
+        try {
+            $user = Auth::user();
+
+            if (!$user) {
+                return response()->json([
+                    'success' => false,
+                    'message' => 'Non authentifié',
+                ], 401);
+            }
+
+            $barber = Barber::where('id_user', $user->id)
+                ->with('user', 'salon', 'services', 'portfolio')
+                ->first();
+
+            if (!$barber) {
+                return response()->json([
+                    'success' => false,
+                    'message' => 'Cet utilisateur n\'est pas un coiffeur',
+                ], 404);
+            }
+
+            return response()->json([
+                'success' => true,
+                'message' => 'Profil du coiffeur récupéré avec succès',
+                'data' => $barber,
+            ]);
+        } catch (\Exception $e) {
+            $user = Auth::user();
+            SystemLog::create([
+                'id_user' => $user?->id,
+                'action' => 'barber.me',
+                'status' => 'error',
+                'details' => $e->getMessage(),
+            ]);
+
+            return response()->json([
+                'success' => false,
+                'message' => 'Erreur lors de la récupération du profil',
+                'error' => $e->getMessage(),
+            ], 500);
+        }
+    }
+
+    /**
+     * Update the authenticated barber's information
+     * PUT /api/barbers/me
+     */
+    public function updateMe(Request $request): JsonResponse
+    {
+        try {
+            $user = Auth::user();
+
+            if (!$user) {
+                return response()->json([
+                    'success' => false,
+                    'message' => 'Non authentifié',
+                ], 401);
+            }
+
+            $barber = Barber::where('id_user', $user->id)->first();
+
+            if (!$barber) {
+                return response()->json([
+                    'success' => false,
+                    'message' => 'Cet utilisateur n\'est pas un coiffeur',
+                ], 404);
+            }
+
+            // Validate input
+            $validated = $request->validate([
+                'biography' => 'nullable|string|max:1000',
+                'years_experience' => 'nullable|integer|min:0',
+                'specialties' => 'nullable|array',
+                'languages' => 'nullable|array',
+                'certifications' => 'nullable|string',
+                'status' => 'nullable|in:ACTIVE,INACTIVE,ON_LEAVE',
+                'professional_title' => 'nullable|string|max:255',
+            ]);
+
+            // Update barber
+            $barber->update($validated);
+
+            return response()->json([
+                'success' => true,
+                'message' => 'Profil du coiffeur mis à jour avec succès',
+                'data' => $barber->load('user', 'salon', 'services'),
+            ]);
+        } catch (\Exception $e) {
+            $user = Auth::user();
+            SystemLog::create([
+                'id_user' => $user?->id,
+                'action' => 'barber.updateMe',
+                'status' => 'error',
+                'details' => $e->getMessage(),
+            ]);
+
+            return response()->json([
+                'success' => false,
+                'message' => 'Erreur lors de la mise à jour du profil',
+                'error' => $e->getMessage(),
+            ], 500);
+        }
+    }
+}
