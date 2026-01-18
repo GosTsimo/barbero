@@ -3858,7 +3858,7 @@ class BarberController extends Controller
             $user = Auth::user();
             SystemLog::create([
                 'id_user' => $user?->id,
-                'action' => 'barber.me',
+                'action_type' => 'barber.me',
                 'status' => 'error',
                 'details' => $e->getMessage(),
             ]);
@@ -3887,7 +3887,7 @@ class BarberController extends Controller
                 ], 401);
             }
 
-            $barber = Barber::where('id_user', $user->id)->first();
+            $barber = $user->barber()->first();
 
             if (!$barber) {
                 return response()->json([
@@ -3899,12 +3899,9 @@ class BarberController extends Controller
             // Validate input
             $validated = $request->validate([
                 'biography' => 'nullable|string|max:1000',
-                'years_experience' => 'nullable|integer|min:0',
-                'specialties' => 'nullable|array',
-                'languages' => 'nullable|array',
-                'certifications' => 'nullable|string',
+                'years_of_experience' => 'nullable|integer|min:0',
+                'specialization' => 'nullable|string|max:255',
                 'status' => 'nullable|in:ACTIVE,INACTIVE,ON_LEAVE',
-                'professional_title' => 'nullable|string|max:255',
             ]);
 
             // Update barber
@@ -3919,7 +3916,7 @@ class BarberController extends Controller
             $user = Auth::user();
             SystemLog::create([
                 'id_user' => $user?->id,
-                'action' => 'barber.updateMe',
+                'action_type' => 'barber.updateMe',
                 'status' => 'error',
                 'details' => $e->getMessage(),
             ]);
