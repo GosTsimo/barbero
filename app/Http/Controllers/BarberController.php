@@ -3746,9 +3746,9 @@ class BarberController extends Controller
 
             try {
                 // Validate Cloudinary configuration
-                $cloudName = config('cloudinary.cloud_name');
-                $apiKey = config('cloudinary.api_key');
-                $apiSecret = config('cloudinary.api_secret');
+                $cloudName = config('filesystems.disks.cloudinary.cloud');
+                $apiKey = config('filesystems.disks.cloudinary.key');
+                $apiSecret = config('filesystems.disks.cloudinary.secret');
 
                 \Log::info('📸 [uploadImageToCloudinary] Checking Cloudinary config', [
                     'has_cloud_name' => !empty($cloudName),
@@ -3760,26 +3760,51 @@ class BarberController extends Controller
                     throw new \Exception('Cloudinary configuration incomplete: cloud_name=' . ($cloudName ? 'set' : 'MISSING') . ', api_key=' . ($apiKey ? 'set' : 'MISSING') . ', api_secret=' . ($apiSecret ? 'set' : 'MISSING'));
                 }
 
-                // Upload to Cloudinary - THIS IS REQUIRED
+                // Configure Cloudinary SDK
+                \Log::info('📸 [uploadImageToCloudinary] Configuring Cloudinary SDK');
+                \Cloudinary\Configuration\Configuration::instance([
+                    'cloud' => [
+                        'cloud_name' => $cloudName,
+                        'api_key' => $apiKey,
+                        'api_secret' => $apiSecret,
+                    ]
+                ]);
+
+                // Upload to Cloudinary using UploadApi
                 \Log::info('📸 [uploadImageToCloudinary] Starting Cloudinary upload');
                 
-                $uploadResponse = Cloudinary::upload($tempFile, [
+                $cloudinary = new \Cloudinary\Cloudinary([
+                    'cloud' => [
+                        'cloud_name' => $cloudName,
+                        'api_key' => $apiKey,
+                        'api_secret' => $apiSecret,
+                    ]
+                ]);
+                
+                $uploadResponse = $cloudinary->uploadApi()->upload($tempFile, [
                     'folder' => 'barbero/portfolios',
                     'resource_type' => 'auto',
                     'quality' => 'auto',
                     'fetch_format' => 'auto',
-                ])->getSecureUrl();
+                ]);
 
                 if (empty($uploadResponse)) {
-                    throw new \Exception('Cloudinary returned empty URL');
+                    throw new \Exception('Cloudinary upload returned empty response');
+                }
+
+                // Extract secure URL from response
+                $secureUrl = $uploadResponse['secure_url'] ?? null;
+                if (empty($secureUrl)) {
+                    throw new \Exception('Cloudinary response missing secure_url field');
                 }
 
                 \Log::info('✓ Image uploaded to Cloudinary', [
-                    'url' => $uploadResponse,
+                    'url' => $secureUrl,
                     'size_bytes' => strlen($imageData),
+                    'public_id' => $uploadResponse['public_id'] ?? 'unknown',
                 ]);
 
-                return $uploadResponse;
+                return $secureUrl;
             } finally {
                 // Always clean up temporary file
                 @unlink($tempFile);
