@@ -4186,7 +4186,7 @@ class BarberController extends Controller
         } catch (\Exception $e) {
             $user = Auth::user();
             SystemLog::create([
-                'id_user' => $user?->id,
+                'id_user' => $user?->id_user,
                 'action_type' => 'barber.updateAutoBreaks',
                 'status' => 'error',
                 'details' => $e->getMessage(),
@@ -4209,13 +4209,26 @@ class BarberController extends Controller
     {
         try {
             $user = Auth::user();
-            $barber = Barber::with('user')->where('id_user', $user->id)->first();
+            
+            if (!$user || !isset($user->id_user)) {
+                return response()->json([
+                    'success' => false,
+                    'message' => 'User not found or invalid authentication',
+                    'error_code' => 'INVALID_USER',
+                ], 401);
+            }
+
+            $barber = Barber::with('user')->where('id_user', $user->id_user)->first();
 
             if (!$barber) {
                 return response()->json([
                     'success' => false,
                     'message' => 'Barber not found',
                     'error_code' => 'BARBER_NOT_FOUND',
+                    'debug' => [
+                        'user_id' => $user->id_user,
+                        'expected_relationship' => 'Barber.id_user should equal User.id_user'
+                    ]
                 ], 404);
             }
 
@@ -4247,7 +4260,7 @@ class BarberController extends Controller
         } catch (\Exception $e) {
             $user = Auth::user();
             SystemLog::create([
-                'id_user' => $user?->id,
+                'id_user' => $user?->id_user,
                 'action_type' => 'barber.getHolidays',
                 'status' => 'error',
                 'details' => $e->getMessage(),
@@ -4270,13 +4283,26 @@ class BarberController extends Controller
     {
         try {
             $user = Auth::user();
-            $barber = Barber::with('user')->where('id_user', $user->id)->first();
+            
+            if (!$user || !isset($user->id_user)) {
+                return response()->json([
+                    'success' => false,
+                    'message' => 'User not found or invalid authentication',
+                    'error_code' => 'INVALID_USER',
+                ], 401);
+            }
+
+            $barber = Barber::with('user')->where('id_user', $user->id_user)->first();
 
             if (!$barber) {
                 return response()->json([
                     'success' => false,
                     'message' => 'Barber not found',
                     'error_code' => 'BARBER_NOT_FOUND',
+                    'debug' => [
+                        'user_id' => $user->id_user,
+                        'expected_relationship' => 'Barber.id_user should equal User.id_user'
+                    ]
                 ], 404);
             }
 
@@ -4297,7 +4323,7 @@ class BarberController extends Controller
             ]);
 
             ActivityLog::create([
-                'id_user' => $user->id,
+                'id_user' => $user->id_user,
                 'action' => 'barber.create_holiday',
                 'description' => "Created holiday from {$validated['start_date']} to {$validated['end_date']}",
                 'status' => 'success',
@@ -4316,7 +4342,7 @@ class BarberController extends Controller
         } catch (\Exception $e) {
             $user = Auth::user();
             SystemLog::create([
-                'id_user' => $user?->id,
+                'id_user' => $user?->id_user,
                 'action_type' => 'barber.createHoliday',
                 'status' => 'error',
                 'details' => $e->getMessage(),
@@ -4339,13 +4365,26 @@ class BarberController extends Controller
     {
         try {
             $user = Auth::user();
-            $barber = Barber::with('user')->where('id_user', $user->id)->first();
+            
+            if (!$user || !isset($user->id_user)) {
+                return response()->json([
+                    'success' => false,
+                    'message' => 'User not found or invalid authentication',
+                    'error_code' => 'INVALID_USER',
+                ], 401);
+            }
+
+            $barber = Barber::with('user')->where('id_user', $user->id_user)->first();
 
             if (!$barber) {
                 return response()->json([
                     'success' => false,
                     'message' => 'Barber not found',
                     'error_code' => 'BARBER_NOT_FOUND',
+                    'debug' => [
+                        'user_id' => $user->id_user,
+                        'expected_relationship' => 'Barber.id_user should equal User.id_user'
+                    ]
                 ], 404);
             }
 
@@ -4364,7 +4403,7 @@ class BarberController extends Controller
             $holiday->delete();
 
             ActivityLog::create([
-                'id_user' => $user->id,
+                'id_user' => $user->id_user,
                 'action' => 'barber.delete_holiday',
                 'description' => "Deleted holiday ID: {$holidayId}",
                 'status' => 'success',
@@ -4380,7 +4419,7 @@ class BarberController extends Controller
         } catch (\Exception $e) {
             $user = Auth::user();
             SystemLog::create([
-                'id_user' => $user?->id,
+                'id_user' => $user?->id_user,
                 'action_type' => 'barber.deleteHoliday',
                 'status' => 'error',
                 'details' => $e->getMessage(),
