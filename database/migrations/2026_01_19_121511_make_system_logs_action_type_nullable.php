@@ -11,9 +11,9 @@ return new class extends Migration
      */
     public function up(): void
     {
-        // Augmenter la taille de la colonne status
-        Schema::table('activity_logs', function (Blueprint $table) {
-            $table->string('status', 50)->change();
+        // Rendre action_type nullable
+        Schema::table('system_logs', function (Blueprint $table) {
+            $table->string('action_type')->nullable()->change();
         });
     }
 
@@ -22,8 +22,8 @@ return new class extends Migration
      */
     public function down(): void
     {
-        Schema::table('activity_logs', function (Blueprint $table) {
-            $table->string('status', 10)->change();
+        Schema::table('system_logs', function (Blueprint $table) {
+            $table->string('action_type')->change();
         });
     }
 };

@@ -5430,7 +5430,7 @@ class BarberController extends Controller
                 ->get();
 
             // Formater les sessions pour la réponse
-            $formattedSessions = $sessions->map(function ($session) use ($user) {
+            $formattedSessions = $sessions->map(function ($session) use ($user, $request) {
                 $currentToken = $request->bearerToken();
                 $isCurrentSession = $currentToken && hash_equals(
                     hash('sha256', $currentToken),
