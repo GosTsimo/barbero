@@ -42,8 +42,23 @@ class ValidateActiveSession
             ->where('token_hash', $tokenHash)
             ->first();
 
-        // Si la session n'existe pas ou n'est pas active
-        if (!$session || !$session->is_active) {
+        // Si la session n'existe pas, la créer (pour les vieux tokens)
+        if (!$session) {
+            $session = UserSession::create([
+                'id_user' => $user->id_user,
+                'token_hash' => $tokenHash,
+                'device_name' => 'Unknown Device',
+                'browser' => 'Unknown Browser',
+                'os' => 'Unknown OS',
+                'ip_address' => $request->ip(),
+                'last_activity' => now(),
+                'is_active' => true,
+            ]);
+            return $next($request);
+        }
+
+        // Si la session n'est pas active
+        if (!$session->is_active) {
             return response()->json([
                 'success' => false,
                 'message' => 'Session invalide ou expirée',

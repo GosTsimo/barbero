@@ -7,6 +7,7 @@ use App\Models\Client;
 use App\Models\ActivityLog;
 use App\Models\SystemLog;
 use App\Models\UserDevice;
+use App\Models\UserSession;
 use App\Models\LoyaltyPoint;
 use App\Http\Requests\LoginRequest;
 use App\Http\Requests\RegisterRequest;
@@ -280,6 +281,18 @@ class AuthController extends Controller
             }
 
             $token = $user->createToken('auth_token')->plainTextToken;
+
+            // Créer une entrée de session dans user_sessions
+            UserSession::create([
+                'id_user' => $user->id_user,
+                'token_hash' => hash('sha256', $token),
+                'device_name' => $request->input('device_name', 'Unknown Device'),
+                'browser' => $request->input('browser', 'Unknown Browser'),
+                'os' => $request->input('os', 'Unknown OS'),
+                'ip_address' => $request->ip(),
+                'last_activity' => now(),
+                'is_active' => true,
+            ]);
 
             // Mettre à jour la dernière connexion
             $user->update(['last_login' => now()]);
