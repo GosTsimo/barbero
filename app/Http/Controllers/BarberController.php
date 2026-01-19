@@ -4116,7 +4116,7 @@ class BarberController extends Controller
             DB::rollBack();
             $user = Auth::user();
             SystemLog::create([
-                'id_user' => $user?->id,
+                'id_user' => $user?->id_user,
                 'action_type' => 'barber.updateWorkingHours',
                 'status' => 'error',
                 'details' => $e->getMessage(),
