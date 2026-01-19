@@ -1,0 +1,17 @@
+$user = new \App\Models\User();
+echo 'User primary key: ' . $user->getKeyName() . "\n";
+
+$barber = new \App\Models\Barber();
+echo 'Barber primary key: ' . $barber->getKeyName() . "\n";
+
+echo 'User count: ' . \App\Models\User::count() . "\n";
+echo 'Barber count: ' . \App\Models\Barber::count() . "\n";
+
+$firstBarber = \App\Models\Barber::first();
+if ($firstBarber) {
+    echo "\nFirst barber:\n";
+    echo '- Barber ID: ' . $firstBarber->id_barber . "\n";
+    echo '- User ID: ' . $firstBarber->id_user . "\n";
+} else {
+    echo "\nNo barber found\n";
+}
