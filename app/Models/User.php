@@ -150,4 +150,14 @@ class User extends Model
 		)->withPivot('category', 'notes', 'rating_personal', 'visit_count', 'last_visited', 'is_notified')
 		->withTimestamps();
 	}
+
+	public function notification_preference()
+	{
+		return $this->hasOne(NotificationPreference::class, 'id_user');
+	}
+
+	public function user_preference()
+	{
+		return $this->hasOne(UserPreference::class, 'id_user');
+	}
 }
