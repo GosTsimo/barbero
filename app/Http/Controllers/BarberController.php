@@ -5,6 +5,7 @@ namespace App\Http\Controllers;
 use App\Models\Barber;
 use App\Models\BarberHoliday;
 use App\Models\NotificationPreference;
+use App\Models\SecuritySetting;
 use App\Models\Salon;
 use App\Models\Service;
 use App\Models\User;
@@ -5058,6 +5059,214 @@ class BarberController extends Controller
             ], 500);
         }
     }
+
+    /**
+     * GET /api/barber/me/security-settings
+     * Récupérer les paramètres de sécurité du coiffeur
+     *
+     * @param Request $request
+     * @return JsonResponse
+     */
+    public function getSecuritySettings(Request $request): JsonResponse
+    {
+        try {
+            // Récupérer l'utilisateur authentifié
+            $user = Auth::user();
+            if (!$user) {
+                return response()->json([
+                    'success' => false,
+                    'message' => 'Unauthorized',
+                    'error_code' => 'UNAUTHORIZED',
+                ], 401);
+            }
+
+            // Récupérer ou créer les paramètres de sécurité
+            $securitySettings = SecuritySetting::firstOrCreate(
+                ['id_user' => $user->id_user],
+                [
+                    'id_user' => $user->id_user,
+                    'two_factor_enabled' => false,
+                    'two_factor_method' => 'email',
+                    'login_notifications' => true,
+                    'profile_public' => false,
+                    'show_phone' => false,
+                    'show_email' => false,
+                ]
+            );
+
+            // Log l'action
+            ActivityLog::create([
+                'id_user' => $user->id_user,
+                'action' => 'GET_SECURITY_SETTINGS',
+                'description' => 'Retrieved security settings',
+                'status' => 'success',
+                'ip_address' => $request->ip(),
+            ]);
+
+            return response()->json([
+                'success' => true,
+                'data' => [
+                    'twoFactorEnabled' => (bool) $securitySettings->two_factor_enabled,
+                    'twoFactorMethod' => $securitySettings->two_factor_method,
+                    'loginNotifications' => (bool) $securitySettings->login_notifications,
+                    'profilePublic' => (bool) $securitySettings->profile_public,
+                    'showPhone' => (bool) $securitySettings->show_phone,
+                    'showEmail' => (bool) $securitySettings->show_email,
+                ],
+            ], 200);
+        } catch (\Exception $e) {
+            $user = Auth::user();
+            if ($user) {
+                SystemLog::create([
+                    'id_user' => $user->id_user,
+                    'action' => 'GET_SECURITY_SETTINGS_ERROR',
+                    'description' => 'Error retrieving security settings: ' . $e->getMessage(),
+                    'error_code' => 'GET_SECURITY_SETTINGS_ERROR',
+                    'stack_trace' => $e->getTraceAsString(),
+                ]);
+            }
+
+            return response()->json([
+                'success' => false,
+                'message' => 'Error retrieving security settings',
+                'error_code' => 'GET_SECURITY_SETTINGS_ERROR',
+                'error' => $e->getMessage(),
+            ], 500);
+        }
+    }
+
+    /**
+     * PUT /api/barber/me/security-settings
+     * Mettre à jour les paramètres de sécurité du coiffeur
+     *
+     * @param Request $request
+     * @return JsonResponse
+     */
+    public function updateSecuritySettings(Request $request): JsonResponse
+    {
+        try {
+            // Récupérer l'utilisateur authentifié
+            $user = Auth::user();
+            if (!$user) {
+                return response()->json([
+                    'success' => false,
+                    'message' => 'Unauthorized',
+                    'error_code' => 'UNAUTHORIZED',
+                ], 401);
+            }
+
+            // Valider les données reçues
+            $validated = $request->validate([
+                'twoFactorEnabled' => 'sometimes|boolean',
+                'twoFactorMethod' => 'sometimes|in:sms,email,app',
+                'loginNotifications' => 'sometimes|boolean',
+                'profilePublic' => 'sometimes|boolean',
+                'showPhone' => 'sometimes|boolean',
+                'showEmail' => 'sometimes|boolean',
+            ]);
+
+            // Récupérer ou créer les paramètres de sécurité
+            $securitySettings = SecuritySetting::firstOrCreate(
+                ['id_user' => $user->id_user],
+                [
+                    'id_user' => $user->id_user,
+                    'two_factor_enabled' => false,
+                    'two_factor_method' => 'email',
+                    'login_notifications' => true,
+                    'profile_public' => false,
+                    'show_phone' => false,
+                    'show_email' => false,
+                ]
+            );
+
+            // Mettre à jour les paramètres
+            if (isset($validated['twoFactorEnabled'])) {
+                $securitySettings->two_factor_enabled = $validated['twoFactorEnabled'];
+            }
+
+            if (isset($validated['twoFactorMethod'])) {
+                $securitySettings->two_factor_method = $validated['twoFactorMethod'];
+            }
+
+            if (isset($validated['loginNotifications'])) {
+                $securitySettings->login_notifications = $validated['loginNotifications'];
+            }
+
+            if (isset($validated['profilePublic'])) {
+                $securitySettings->profile_public = $validated['profilePublic'];
+            }
+
+            if (isset($validated['showPhone'])) {
+                $securitySettings->show_phone = $validated['showPhone'];
+            }
+
+            if (isset($validated['showEmail'])) {
+                $securitySettings->show_email = $validated['showEmail'];
+            }
+
+            $securitySettings->save();
+
+            // Log l'action
+            ActivityLog::create([
+                'id_user' => $user->id_user,
+                'action' => 'UPDATE_SECURITY_SETTINGS',
+                'description' => 'Updated security settings',
+                'status' => 'success',
+                'ip_address' => $request->ip(),
+            ]);
+
+            return response()->json([
+                'success' => true,
+                'message' => 'Paramètres de sécurité mis à jour avec succès',
+                'data' => [
+                    'twoFactorEnabled' => (bool) $securitySettings->two_factor_enabled,
+                    'twoFactorMethod' => $securitySettings->two_factor_method,
+                    'loginNotifications' => (bool) $securitySettings->login_notifications,
+                    'profilePublic' => (bool) $securitySettings->profile_public,
+                    'showPhone' => (bool) $securitySettings->show_phone,
+                    'showEmail' => (bool) $securitySettings->show_email,
+                ],
+                'updated_at' => now()->toIso8601String(),
+            ], 200);
+        } catch (\Illuminate\Validation\ValidationException $e) {
+            $user = Auth::user();
+            if ($user) {
+                ActivityLog::create([
+                    'id_user' => $user->id_user,
+                    'action' => 'UPDATE_SECURITY_SETTINGS',
+                    'description' => 'Validation error',
+                    'status' => 'error',
+                    'ip_address' => $request->ip(),
+                ]);
+            }
+
+            return response()->json([
+                'success' => false,
+                'message' => 'Validation error',
+                'error_code' => 'VALIDATION_ERROR',
+                'errors' => $e->errors(),
+            ], 422);
+        } catch (\Exception $e) {
+            $user = Auth::user();
+            if ($user) {
+                SystemLog::create([
+                    'id_user' => $user->id_user,
+                    'action' => 'UPDATE_SECURITY_SETTINGS_ERROR',
+                    'description' => 'Error updating security settings: ' . $e->getMessage(),
+                    'error_code' => 'UPDATE_SECURITY_SETTINGS_ERROR',
+                    'stack_trace' => $e->getTraceAsString(),
+                ]);
+            }
+
+            return response()->json([
+                'success' => false,
+                'message' => 'Error updating security settings',
+                'error_code' => 'UPDATE_SECURITY_SETTINGS_ERROR',
+                'error' => $e->getMessage(),
+            ], 500);
+        }
+    }
 }
+
 
 
