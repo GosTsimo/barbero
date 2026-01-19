@@ -6,6 +6,7 @@ use App\Models\Barber;
 use App\Models\BarberHoliday;
 use App\Models\NotificationPreference;
 use App\Models\SecuritySetting;
+use App\Models\UserSession;
 use App\Models\Salon;
 use App\Models\Service;
 use App\Models\User;
@@ -39,6 +40,7 @@ use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Auth;
 use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\Hash;
 use Illuminate\Support\Facades\Storage;
 use App\Utils\RoleChecker;
 use Carbon\Carbon;
@@ -5266,7 +5268,315 @@ class BarberController extends Controller
             ], 500);
         }
     }
+
+    /**
+     * POST /api/barber/me/change-password
+     * Changer le mot de passe du coiffeur
+     *
+     * @param Request $request
+     * @return JsonResponse
+     */
+    public function changePassword(Request $request): JsonResponse
+    {
+        try {
+            // Récupérer l'utilisateur authentifié
+            $user = Auth::user();
+            if (!$user) {
+                return response()->json([
+                    'success' => false,
+                    'message' => 'Unauthorized',
+                    'error_code' => 'UNAUTHORIZED',
+                ], 401);
+            }
+
+            // Valider les données reçues
+            $validated = $request->validate([
+                'current_password' => 'required|string|min:8',
+                'new_password' => 'required|string|min:8|regex:/^(?=.*[a-z])(?=.*[A-Z])(?=.*\d)(?=.*[@$!%*?&])[A-Za-z\d@$!%*?&]+$/',
+            ], [
+                'current_password.required' => 'Le mot de passe actuel est requis',
+                'current_password.string' => 'Le mot de passe actuel doit être une chaîne',
+                'current_password.min' => 'Le mot de passe actuel doit contenir au moins 8 caractères',
+                'new_password.required' => 'Le nouveau mot de passe est requis',
+                'new_password.string' => 'Le nouveau mot de passe doit être une chaîne',
+                'new_password.min' => 'Le nouveau mot de passe doit contenir au moins 8 caractères',
+                'new_password.regex' => 'Le nouveau mot de passe doit contenir au moins une majuscule, une minuscule, un chiffre et un caractère spécial (@$!%*?&)',
+            ]);
+
+            // Vérifier que le mot de passe actuel est correct
+            if (!Hash::check($validated['current_password'], $user->password_hash)) {
+                ActivityLog::create([
+                    'id_user' => $user->id_user,
+                    'action' => 'CHANGE_PASSWORD',
+                    'description' => 'Invalid current password',
+                    'status' => 'error',
+                    'ip_address' => $request->ip(),
+                ]);
+
+                return response()->json([
+                    'success' => false,
+                    'message' => 'Le mot de passe actuel est incorrect',
+                    'error_code' => 'INVALID_CURRENT_PASSWORD',
+                ], 401);
+            }
+
+            // Vérifier que le nouveau mot de passe est différent du mot de passe actuel
+            if (Hash::check($validated['new_password'], $user->password_hash)) {
+                ActivityLog::create([
+                    'id_user' => $user->id_user,
+                    'action' => 'CHANGE_PASSWORD',
+                    'description' => 'New password same as current',
+                    'status' => 'error',
+                    'ip_address' => $request->ip(),
+                ]);
+
+                return response()->json([
+                    'success' => false,
+                    'message' => 'Le nouveau mot de passe doit être différent du mot de passe actuel',
+                    'error_code' => 'SAME_PASSWORD',
+                ], 422);
+            }
+
+            // Mettre à jour le mot de passe
+            $user->password_hash = Hash::make($validated['new_password']);
+            $user->save();
+
+            // Log l'action
+            ActivityLog::create([
+                'id_user' => $user->id_user,
+                'action' => 'CHANGE_PASSWORD',
+                'description' => 'Password changed successfully',
+                'status' => 'success',
+                'ip_address' => $request->ip(),
+            ]);
+
+            return response()->json([
+                'success' => true,
+                'message' => 'Mot de passe changé avec succès',
+            ], 200);
+        } catch (\Illuminate\Validation\ValidationException $e) {
+            $user = Auth::user();
+            if ($user) {
+                ActivityLog::create([
+                    'id_user' => $user->id_user,
+                    'action' => 'CHANGE_PASSWORD',
+                    'description' => 'Validation error',
+                    'status' => 'error',
+                    'ip_address' => $request->ip(),
+                ]);
+            }
+
+            return response()->json([
+                'success' => false,
+                'message' => 'Erreur de validation',
+                'error_code' => 'VALIDATION_ERROR',
+                'errors' => $e->errors(),
+            ], 422);
+        } catch (\Exception $e) {
+            $user = Auth::user();
+            if ($user) {
+                SystemLog::create([
+                    'id_user' => $user->id_user,
+                    'action' => 'CHANGE_PASSWORD_ERROR',
+                    'description' => 'Error changing password: ' . $e->getMessage(),
+                    'error_code' => 'CHANGE_PASSWORD_ERROR',
+                    'stack_trace' => $e->getTraceAsString(),
+                ]);
+            }
+
+            return response()->json([
+                'success' => false,
+                'message' => 'Erreur lors du changement de mot de passe',
+                'error_code' => 'CHANGE_PASSWORD_ERROR',
+                'error' => $e->getMessage(),
+            ], 500);
+        }
+    }
+
+    /**
+     * GET /api/barber/me/sessions
+     * Récupérer toutes les sessions actives du coiffeur
+     *
+     * @param Request $request
+     * @return JsonResponse
+     */
+    public function getSessions(Request $request): JsonResponse
+    {
+        try {
+            // Récupérer l'utilisateur authentifié
+            $user = Auth::user();
+            if (!$user) {
+                return response()->json([
+                    'success' => false,
+                    'message' => 'Unauthorized',
+                    'error_code' => 'UNAUTHORIZED',
+                ], 401);
+            }
+
+            // Récupérer toutes les sessions actives de l'utilisateur
+            $sessions = UserSession::where('id_user', $user->id_user)
+                ->active()
+                ->orderBy('last_activity', 'desc')
+                ->get();
+
+            // Formater les sessions pour la réponse
+            $formattedSessions = $sessions->map(function ($session) use ($user) {
+                $currentToken = $request->bearerToken();
+                $isCurrentSession = $currentToken && hash_equals(
+                    hash('sha256', $currentToken),
+                    $session->token_hash
+                );
+
+                return [
+                    'id' => (string) $session->id_session,
+                    'device_name' => $session->device_name ?? 'Unknown Device',
+                    'browser' => $session->browser ?? 'Unknown Browser',
+                    'os' => $session->os ?? 'Unknown OS',
+                    'ip_address' => $session->ip_address ?? 'Unknown',
+                    'last_activity' => $session->last_activity?->toIso8601String() ?? now()->toIso8601String(),
+                    'is_current' => $isCurrentSession,
+                ];
+            });
+
+            // Log l'action
+            ActivityLog::create([
+                'id_user' => $user->id_user,
+                'action' => 'GET_SESSIONS',
+                'description' => 'Retrieved all sessions',
+                'status' => 'success',
+                'ip_address' => $request->ip(),
+            ]);
+
+            return response()->json([
+                'success' => true,
+                'data' => $formattedSessions,
+            ], 200);
+        } catch (\Exception $e) {
+            $user = Auth::user();
+            if ($user) {
+                SystemLog::create([
+                    'id_user' => $user->id_user,
+                    'action' => 'GET_SESSIONS_ERROR',
+                    'description' => 'Error retrieving sessions: ' . $e->getMessage(),
+                    'error_code' => 'GET_SESSIONS_ERROR',
+                    'stack_trace' => $e->getTraceAsString(),
+                ]);
+            }
+
+            return response()->json([
+                'success' => false,
+                'message' => 'Error retrieving sessions',
+                'error_code' => 'GET_SESSIONS_ERROR',
+                'error' => $e->getMessage(),
+            ], 500);
+        }
+    }
+
+    /**
+     * DELETE /api/barber/me/sessions/{sessionId}
+     * Terminer une session
+     *
+     * @param Request $request
+     * @param int $sessionId
+     * @return JsonResponse
+     */
+    public function deleteSession(Request $request, int $sessionId): JsonResponse
+    {
+        try {
+            // Récupérer l'utilisateur authentifié
+            $user = Auth::user();
+            if (!$user) {
+                return response()->json([
+                    'success' => false,
+                    'message' => 'Unauthorized',
+                    'error_code' => 'UNAUTHORIZED',
+                ], 401);
+            }
+
+            // Récupérer la session
+            $session = UserSession::where('id_session', $sessionId)
+                ->where('id_user', $user->id_user)
+                ->first();
+
+            if (!$session) {
+                ActivityLog::create([
+                    'id_user' => $user->id_user,
+                    'action' => 'DELETE_SESSION',
+                    'description' => 'Session not found',
+                    'status' => 'error',
+                    'ip_address' => $request->ip(),
+                ]);
+
+                return response()->json([
+                    'success' => false,
+                    'message' => 'Session not found',
+                    'error_code' => 'SESSION_NOT_FOUND',
+                ], 404);
+            }
+
+            // Vérifier que l'utilisateur ne supprime pas sa session actuelle
+            $currentToken = $request->bearerToken();
+            $isCurrentSession = $currentToken && hash_equals(
+                hash('sha256', $currentToken),
+                $session->token_hash
+            );
+
+            if ($isCurrentSession) {
+                ActivityLog::create([
+                    'id_user' => $user->id_user,
+                    'action' => 'DELETE_SESSION',
+                    'description' => 'Cannot delete current session',
+                    'status' => 'error',
+                    'ip_address' => $request->ip(),
+                ]);
+
+                return response()->json([
+                    'success' => false,
+                    'message' => 'Cannot delete the current session',
+                    'error_code' => 'CANNOT_DELETE_CURRENT_SESSION',
+                ], 422);
+            }
+
+            // Désactiver la session
+            $session->is_active = false;
+            $session->save();
+
+            // Log l'action
+            ActivityLog::create([
+                'id_user' => $user->id_user,
+                'action' => 'DELETE_SESSION',
+                'description' => 'Session terminated successfully',
+                'status' => 'success',
+                'ip_address' => $request->ip(),
+            ]);
+
+            return response()->json([
+                'success' => true,
+                'message' => 'Session terminée avec succès',
+            ], 200);
+        } catch (\Exception $e) {
+            $user = Auth::user();
+            if ($user) {
+                SystemLog::create([
+                    'id_user' => $user->id_user,
+                    'action' => 'DELETE_SESSION_ERROR',
+                    'description' => 'Error deleting session: ' . $e->getMessage(),
+                    'error_code' => 'DELETE_SESSION_ERROR',
+                    'stack_trace' => $e->getTraceAsString(),
+                ]);
+            }
+
+            return response()->json([
+                'success' => false,
+                'message' => 'Error deleting session',
+                'error_code' => 'DELETE_SESSION_ERROR',
+                'error' => $e->getMessage(),
+            ], 500);
+        }
+    }
 }
+
+
 
 
 

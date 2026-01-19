@@ -156,6 +156,12 @@ Route::middleware('auth:sanctum')->group(function () {
                 Route::get('/security-settings', [\App\Http\Controllers\BarberController::class, 'getSecuritySettings'])->name('security-settings');
                 // 14. PUT - Update Security Settings
                 Route::put('/security-settings', [\App\Http\Controllers\BarberController::class, 'updateSecuritySettings'])->name('update-security-settings');
+                // 15. POST - Change Password
+                Route::post('/change-password', [\App\Http\Controllers\BarberController::class, 'changePassword'])->name('change-password');
+                // 16. GET - Sessions
+                Route::get('/sessions', [\App\Http\Controllers\BarberController::class, 'getSessions'])->name('sessions');
+                // 17. DELETE - Delete Session
+                Route::delete('/sessions/{sessionId}', [\App\Http\Controllers\BarberController::class, 'deleteSession'])->name('delete-session');
             });
         });
 
