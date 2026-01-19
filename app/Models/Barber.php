@@ -93,6 +93,16 @@ class Barber extends Model
 		return $this->barber_availabilities();
 	}
 
+	public function barber_holidays()
+	{
+		return $this->hasMany(BarberHoliday::class, 'id_barber');
+	}
+
+	public function holidays()
+	{
+		return $this->barber_holidays();
+	}
+
 	public function barber_earnings()
 	{
 		return $this->hasMany(BarberEarning::class, 'id_barber');

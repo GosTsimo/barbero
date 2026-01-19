@@ -3,6 +3,7 @@
 namespace App\Http\Controllers;
 
 use App\Models\Barber;
+use App\Models\BarberHoliday;
 use App\Models\Salon;
 use App\Models\Service;
 use App\Models\User;
@@ -4232,19 +4233,20 @@ class BarberController extends Controller
                 ], 404);
             }
 
-            // Get holidays/closures for barber
-            $holidays = SalonClosure::where('id_salon', $barber->id_salon)
-                ->whereDate('closure_date', '>=', now())
-                ->orderBy('closure_date', 'asc')
+            // Get holidays for barber (from barber_holidays table, not salon_closures)
+            $holidays = BarberHoliday::where('id_barber', $barber->id_barber)
+                ->whereDate('start_date', '>=', now())
+                ->orderBy('start_date', 'asc')
                 ->get()
-                ->map(function ($closure) {
+                ->map(function ($holiday) {
                     return [
-                        'id' => $closure->id_closure,
-                        'start_date' => $closure->closure_date->format('Y-m-d'),
-                        'end_date' => $closure->end_time ? $closure->end_time->format('Y-m-d') : $closure->closure_date->format('Y-m-d'),
-                        'reason' => $closure->reason,
-                        'description' => $closure->description,
-                        'created_at' => $closure->created_at,
+                        'id' => $holiday->id_barber_holiday,
+                        'start_date' => $holiday->start_date->format('Y-m-d'),
+                        'end_date' => $holiday->end_date->format('Y-m-d'),
+                        'reason' => $holiday->reason,
+                        'description' => $holiday->description,
+                        'status' => $holiday->status,
+                        'created_at' => $holiday->created_at,
                     ];
                 });
 
@@ -4314,12 +4316,13 @@ class BarberController extends Controller
                 'description' => 'nullable|string|max:500',
             ]);
 
-            $holiday = SalonClosure::create([
-                'id_salon' => $barber->id_salon,
-                'closure_date' => Carbon::createFromFormat('Y-m-d', $validated['start_date']),
-                'end_time' => Carbon::createFromFormat('Y-m-d', $validated['end_date']),
+            $holiday = BarberHoliday::create([
+                'id_barber' => $barber->id_barber,
+                'start_date' => Carbon::createFromFormat('Y-m-d', $validated['start_date']),
+                'end_date' => Carbon::createFromFormat('Y-m-d', $validated['end_date']),
                 'reason' => $validated['reason'],
                 'description' => $validated['description'],
+                'status' => 'pending',
             ]);
 
             ActivityLog::create([
@@ -4333,9 +4336,9 @@ class BarberController extends Controller
                 'success' => true,
                 'message' => 'Holiday created successfully',
                 'data' => [
-                    'id' => $holiday->id_closure,
-                    'start_date' => $holiday->closure_date->format('Y-m-d'),
-                    'end_date' => $holiday->end_time->format('Y-m-d'),
+                    'id' => $holiday->id_barber_holiday,
+                    'start_date' => $holiday->start_date->format('Y-m-d'),
+                    'end_date' => $holiday->end_date->format('Y-m-d'),
                     'reason' => $holiday->reason,
                 ],
             ], 201);
@@ -4388,8 +4391,8 @@ class BarberController extends Controller
                 ], 404);
             }
 
-            $holiday = SalonClosure::where('id_closure', $holidayId)
-                ->where('id_salon', $barber->id_salon)
+            $holiday = BarberHoliday::where('id_barber_holiday', $holidayId)
+                ->where('id_barber', $barber->id_barber)
                 ->first();
 
             if (!$holiday) {
