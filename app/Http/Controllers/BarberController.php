@@ -3937,13 +3937,28 @@ class BarberController extends Controller
     {
         try {
             $user = Auth::user();
-            $barber = Barber::with('availabilities', 'user')->where('id_user', $user->id)->first();
+            
+            if (!$user || !isset($user->id_user)) {
+                return response()->json([
+                    'success' => false,
+                    'message' => 'User not found or invalid authentication',
+                    'error_code' => 'INVALID_USER',
+                ], 401);
+            }
+
+            $barber = Barber::with('availabilities', 'user')
+                ->where('id_user', $user->id_user)
+                ->first();
 
             if (!$barber) {
                 return response()->json([
                     'success' => false,
                     'message' => 'Barber not found',
                     'error_code' => 'BARBER_NOT_FOUND',
+                    'debug' => [
+                        'user_id' => $user->id_user,
+                        'expected_relationship' => 'Barber.id_user should equal User.id_user'
+                    ]
                 ], 404);
             }
 
@@ -3993,7 +4008,7 @@ class BarberController extends Controller
         } catch (\Exception $e) {
             $user = Auth::user();
             SystemLog::create([
-                'id_user' => $user?->id,
+                'id_user' => $user?->id_user,
                 'action_type' => 'barber.getWorkingHours',
                 'status' => 'error',
                 'details' => $e->getMessage(),
