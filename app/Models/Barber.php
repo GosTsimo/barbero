@@ -26,6 +26,8 @@ use Illuminate\Database\Eloquent\Model;
  * @property string|null $qr_code_url
  * @property float $commission_rate
  * @property int $max_daily_appointments
+ * @property int $min_booking_delay_hours
+ * @property bool $walk_in_enabled
  * @property Carbon $created_at
  * @property Carbon $updated_at
  * 
@@ -55,7 +57,9 @@ class Barber extends Model
 		'number_of_reviews' => 'int',
 		'is_owner' => 'bool',
 		'commission_rate' => 'float',
-		'max_daily_appointments' => 'int'
+		'max_daily_appointments' => 'int',
+		'min_booking_delay_hours' => 'int',
+		'walk_in_enabled' => 'bool'
 	];
 
 	protected $fillable = [
@@ -70,7 +74,9 @@ class Barber extends Model
 		'is_owner',
 		'qr_code_url',
 		'commission_rate',
-		'max_daily_appointments'
+		'max_daily_appointments',
+		'min_booking_delay_hours',
+		'walk_in_enabled'
 	];
 
 	public function salon()

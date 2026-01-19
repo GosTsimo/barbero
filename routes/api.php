@@ -148,6 +148,10 @@ Route::middleware('auth:sanctum')->group(function () {
                 Route::get('/notification-settings', [\App\Http\Controllers\BarberController::class, 'getNotificationSettings'])->name('notification-settings');
                 // 10. PUT - Update Notification Settings
                 Route::put('/notification-settings', [\App\Http\Controllers\BarberController::class, 'updateNotificationSettings'])->name('update-notification-settings');
+                // 11. GET - Booking Settings
+                Route::get('/booking-settings', [\App\Http\Controllers\BarberController::class, 'getBookingSettings'])->name('booking-settings');
+                // 12. PUT - Update Booking Settings
+                Route::put('/booking-settings', [\App\Http\Controllers\BarberController::class, 'updateBookingSettings'])->name('update-booking-settings');
             });
         });
 

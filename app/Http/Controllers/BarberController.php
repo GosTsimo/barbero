@@ -4805,5 +4805,259 @@ class BarberController extends Controller
             ], 500);
         }
     }
+
+    /**
+     * GET /api/barber/me/booking-settings
+     * Récupérer les paramètres de réservation du coiffeur
+     *
+     * @param Request $request
+     * @return JsonResponse
+     */
+    public function getBookingSettings(Request $request): JsonResponse
+    {
+        try {
+            // Récupérer l'utilisateur authentifié
+            $user = Auth::user();
+            if (!$user) {
+                return response()->json([
+                    'success' => false,
+                    'message' => 'Unauthorized',
+                    'error_code' => 'UNAUTHORIZED',
+                ], 401);
+            }
+
+            // Récupérer le coiffeur
+            $barber = Barber::where('id_user', $user->id_user)->first();
+            if (!$barber) {
+                ActivityLog::create([
+                    'id_user' => $user->id_user,
+                    'action' => 'GET_BOOKING_SETTINGS',
+                    'description' => 'Barber not found',
+                    'status' => 'error',
+                    'ip_address' => $request->ip(),
+                ]);
+
+                return response()->json([
+                    'success' => false,
+                    'message' => 'Barber not found',
+                    'error_code' => 'BARBER_NOT_FOUND',
+                ], 404);
+            }
+
+            // Récupérer les paramètres de notification
+            $notificationPrefs = NotificationPreference::where('id_user', $user->id_user)->first();
+
+            // Formater la réponse
+            $bookingSettings = [
+                'minBookingDelay' => $barber->min_booking_delay_hours . 'h',
+                'maxBookingsPerDay' => $barber->max_daily_appointments,
+                'cancellationDelay' => '48h', // À implémenter si nécessaire
+                'walkInEnabled' => (bool) $barber->walk_in_enabled,
+                'reminderSettings' => [
+                    'sms' => $notificationPrefs?->sms_reminder_before ?? true,
+                    'email' => $notificationPrefs?->email_reminder_before ?? true,
+                    'push' => $notificationPrefs?->push_reminder_before ?? true,
+                    'timeBeforeAppointment' => $notificationPrefs?->reminder_time_hours ?? 24,
+                ],
+            ];
+
+            // Log l'action
+            ActivityLog::create([
+                'id_user' => $user->id_user,
+                'action' => 'GET_BOOKING_SETTINGS',
+                'description' => 'Retrieved booking settings',
+                'status' => 'success',
+                'ip_address' => $request->ip(),
+            ]);
+
+            return response()->json([
+                'success' => true,
+                'data' => $bookingSettings,
+            ], 200);
+        } catch (\Exception $e) {
+            $user = Auth::user();
+            if ($user) {
+                SystemLog::create([
+                    'id_user' => $user->id_user,
+                    'action' => 'GET_BOOKING_SETTINGS_ERROR',
+                    'description' => 'Error retrieving booking settings: ' . $e->getMessage(),
+                    'error_code' => 'GET_BOOKING_SETTINGS_ERROR',
+                    'stack_trace' => $e->getTraceAsString(),
+                ]);
+            }
+
+            return response()->json([
+                'success' => false,
+                'message' => 'Error retrieving booking settings',
+                'error_code' => 'GET_BOOKING_SETTINGS_ERROR',
+                'error' => $e->getMessage(),
+            ], 500);
+        }
+    }
+
+    /**
+     * PUT /api/barber/me/booking-settings
+     * Mettre à jour les paramètres de réservation du coiffeur
+     *
+     * @param Request $request
+     * @return JsonResponse
+     */
+    public function updateBookingSettings(Request $request): JsonResponse
+    {
+        try {
+            // Récupérer l'utilisateur authentifié
+            $user = Auth::user();
+            if (!$user) {
+                return response()->json([
+                    'success' => false,
+                    'message' => 'Unauthorized',
+                    'error_code' => 'UNAUTHORIZED',
+                ], 401);
+            }
+
+            // Récupérer le coiffeur
+            $barber = Barber::where('id_user', $user->id_user)->first();
+            if (!$barber) {
+                ActivityLog::create([
+                    'id_user' => $user->id_user,
+                    'action' => 'UPDATE_BOOKING_SETTINGS',
+                    'description' => 'Barber not found',
+                    'status' => 'error',
+                    'ip_address' => $request->ip(),
+                ]);
+
+                return response()->json([
+                    'success' => false,
+                    'message' => 'Barber not found',
+                    'error_code' => 'BARBER_NOT_FOUND',
+                ], 404);
+            }
+
+            // Valider les données reçues
+            $validated = $request->validate([
+                'minBookingDelay' => 'sometimes|regex:/^\d+h$/', // Format: "24h"
+                'maxBookingsPerDay' => 'sometimes|integer|min:1|max:100',
+                'cancellationDelay' => 'sometimes|regex:/^\d+h$/', // Format: "48h"
+                'walkInEnabled' => 'sometimes|boolean',
+                'reminderSettings' => 'sometimes|array',
+                'reminderSettings.sms' => 'sometimes|boolean',
+                'reminderSettings.email' => 'sometimes|boolean',
+                'reminderSettings.push' => 'sometimes|boolean',
+                'reminderSettings.timeBeforeAppointment' => 'sometimes|integer|min:1|max:168', // Max 7 days
+            ]);
+
+            // Mettre à jour les paramètres du coiffeur
+            if (isset($validated['minBookingDelay'])) {
+                $hours = (int) str_replace('h', '', $validated['minBookingDelay']);
+                $barber->min_booking_delay_hours = $hours;
+            }
+
+            if (isset($validated['maxBookingsPerDay'])) {
+                $barber->max_daily_appointments = $validated['maxBookingsPerDay'];
+            }
+
+            if (isset($validated['walkInEnabled'])) {
+                $barber->walk_in_enabled = $validated['walkInEnabled'];
+            }
+
+            $barber->save();
+
+            // Mettre à jour les paramètres de notification si fournis
+            if (isset($validated['reminderSettings'])) {
+                $notificationPrefs = NotificationPreference::firstOrCreate(
+                    ['id_user' => $user->id_user],
+                    ['id_user' => $user->id_user]
+                );
+
+                if (isset($validated['reminderSettings']['sms'])) {
+                    $notificationPrefs->sms_reminder_before = $validated['reminderSettings']['sms'];
+                }
+
+                if (isset($validated['reminderSettings']['email'])) {
+                    $notificationPrefs->email_reminder_before = $validated['reminderSettings']['email'];
+                }
+
+                if (isset($validated['reminderSettings']['push'])) {
+                    $notificationPrefs->push_reminder_before = $validated['reminderSettings']['push'];
+                }
+
+                if (isset($validated['reminderSettings']['timeBeforeAppointment'])) {
+                    $notificationPrefs->reminder_time_hours = $validated['reminderSettings']['timeBeforeAppointment'];
+                }
+
+                $notificationPrefs->save();
+            }
+
+            // Récupérer les paramètres mis à jour
+            $notificationPrefs = NotificationPreference::where('id_user', $user->id_user)->first();
+
+            // Formater la réponse
+            $bookingSettings = [
+                'minBookingDelay' => $barber->min_booking_delay_hours . 'h',
+                'maxBookingsPerDay' => $barber->max_daily_appointments,
+                'cancellationDelay' => '48h',
+                'walkInEnabled' => (bool) $barber->walk_in_enabled,
+                'reminderSettings' => [
+                    'sms' => $notificationPrefs?->sms_reminder_before ?? true,
+                    'email' => $notificationPrefs?->email_reminder_before ?? true,
+                    'push' => $notificationPrefs?->push_reminder_before ?? true,
+                    'timeBeforeAppointment' => $notificationPrefs?->reminder_time_hours ?? 24,
+                ],
+                'updated_at' => now()->toIso8601String(),
+            ];
+
+            // Log l'action
+            ActivityLog::create([
+                'id_user' => $user->id_user,
+                'action' => 'UPDATE_BOOKING_SETTINGS',
+                'description' => 'Updated booking settings',
+                'status' => 'success',
+                'ip_address' => $request->ip(),
+            ]);
+
+            return response()->json([
+                'success' => true,
+                'message' => 'Paramètres de réservation mis à jour avec succès',
+                'data' => $bookingSettings,
+            ], 200);
+        } catch (\Illuminate\Validation\ValidationException $e) {
+            $user = Auth::user();
+            if ($user) {
+                ActivityLog::create([
+                    'id_user' => $user->id_user,
+                    'action' => 'UPDATE_BOOKING_SETTINGS',
+                    'description' => 'Validation error',
+                    'status' => 'error',
+                    'ip_address' => $request->ip(),
+                ]);
+            }
+
+            return response()->json([
+                'success' => false,
+                'message' => 'Validation error',
+                'error_code' => 'VALIDATION_ERROR',
+                'errors' => $e->errors(),
+            ], 422);
+        } catch (\Exception $e) {
+            $user = Auth::user();
+            if ($user) {
+                SystemLog::create([
+                    'id_user' => $user->id_user,
+                    'action' => 'UPDATE_BOOKING_SETTINGS_ERROR',
+                    'description' => 'Error updating booking settings: ' . $e->getMessage(),
+                    'error_code' => 'UPDATE_BOOKING_SETTINGS_ERROR',
+                    'stack_trace' => $e->getTraceAsString(),
+                ]);
+            }
+
+            return response()->json([
+                'success' => false,
+                'message' => 'Error updating booking settings',
+                'error_code' => 'UPDATE_BOOKING_SETTINGS_ERROR',
+                'error' => $e->getMessage(),
+            ], 500);
+        }
+    }
 }
+
 

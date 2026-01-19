@@ -77,6 +77,7 @@ class NotificationPreference extends Model
         'in_app_sound_enabled' => 'bool',
         'in_app_vibration_enabled' => 'bool',
         'quiet_hours_enabled' => 'bool',
+        'reminder_time_hours' => 'int',
     ];
 
     protected $fillable = [
@@ -108,6 +109,7 @@ class NotificationPreference extends Model
         'quiet_hours_enabled',
         'quiet_hours_start_time',
         'quiet_hours_end_time',
+        'reminder_time_hours',
     ];
 
     /**
