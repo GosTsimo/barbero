@@ -144,6 +144,10 @@ Route::middleware('auth:sanctum')->group(function () {
                 Route::put('/calendar-sync', [\App\Http\Controllers\BarberController::class, 'updateCalendarSync'])->name('calendar-sync');
                 // 8. GET - Planning (Schedule)
                 Route::get('/schedule', [\App\Http\Controllers\BarberController::class, 'getMySchedule'])->name('schedule');
+                // 9. GET - Notification Settings
+                Route::get('/notification-settings', [\App\Http\Controllers\BarberController::class, 'getNotificationSettings'])->name('notification-settings');
+                // 10. PUT - Update Notification Settings
+                Route::put('/notification-settings', [\App\Http\Controllers\BarberController::class, 'updateNotificationSettings'])->name('update-notification-settings');
             });
         });
 

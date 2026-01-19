@@ -4,6 +4,7 @@ namespace App\Http\Controllers;
 
 use App\Models\Barber;
 use App\Models\BarberHoliday;
+use App\Models\NotificationPreference;
 use App\Models\Salon;
 use App\Models\Service;
 use App\Models\User;
@@ -4622,6 +4623,184 @@ class BarberController extends Controller
                 'success' => false,
                 'message' => 'Error retrieving schedule',
                 'error_code' => 'GET_SCHEDULE_ERROR',
+                'error' => $e->getMessage(),
+            ], 500);
+        }
+    }
+
+    /**
+     * 9. GET - Paramètres de notifications du coiffeur
+     * GET /api/barber/me/notification-settings
+     */
+    public function getNotificationSettings(): JsonResponse
+    {
+        try {
+            $user = Auth::user();
+            
+            if (!$user || !isset($user->id_user)) {
+                return response()->json([
+                    'success' => false,
+                    'message' => 'User not found or invalid authentication',
+                    'error_code' => 'INVALID_USER',
+                ], 401);
+            }
+
+            // Get or create notification preferences
+            $preferences = NotificationPreference::where('id_user', $user->id_user)->first();
+            
+            if (!$preferences) {
+                // Créer les préférences par défaut si elles n'existent pas
+                $preferences = NotificationPreference::create([
+                    'id_user' => $user->id_user,
+                ]);
+            }
+
+            return response()->json([
+                'success' => true,
+                'data' => $preferences->toArray(),
+            ]);
+        } catch (\Exception $e) {
+            $user = Auth::user();
+            SystemLog::create([
+                'id_user' => $user?->id_user,
+                'action_type' => 'barber.getNotificationSettings',
+                'status' => 'error',
+                'details' => $e->getMessage(),
+            ]);
+
+            return response()->json([
+                'success' => false,
+                'message' => 'Error retrieving notification settings',
+                'error_code' => 'GET_NOTIFICATION_SETTINGS_ERROR',
+                'error' => $e->getMessage(),
+            ], 500);
+        }
+    }
+
+    /**
+     * 10. PUT - Mettre à jour les paramètres de notifications
+     * PUT /api/barber/me/notification-settings
+     */
+    public function updateNotificationSettings(Request $request): JsonResponse
+    {
+        try {
+            $user = Auth::user();
+            
+            if (!$user || !isset($user->id_user)) {
+                return response()->json([
+                    'success' => false,
+                    'message' => 'User not found or invalid authentication',
+                    'error_code' => 'INVALID_USER',
+                ], 401);
+            }
+
+            // Validation
+            $validated = $request->validate([
+                'emailNotifications.enabled' => 'boolean',
+                'emailNotifications.categories.newBooking' => 'boolean',
+                'emailNotifications.categories.bookingCancelled' => 'boolean',
+                'emailNotifications.categories.bookingRescheduled' => 'boolean',
+                'emailNotifications.categories.reminderBefore' => 'boolean',
+                'emailNotifications.categories.clientMessage' => 'boolean',
+                'emailNotifications.categories.promotions' => 'boolean',
+                
+                'smsNotifications.enabled' => 'boolean',
+                'smsNotifications.categories.newBooking' => 'boolean',
+                'smsNotifications.categories.bookingCancelled' => 'boolean',
+                'smsNotifications.categories.bookingRescheduled' => 'boolean',
+                'smsNotifications.categories.reminderBefore' => 'boolean',
+                'smsNotifications.categories.clientMessage' => 'boolean',
+                'smsNotifications.categories.promotions' => 'boolean',
+                
+                'pushNotifications.enabled' => 'boolean',
+                'pushNotifications.categories.newBooking' => 'boolean',
+                'pushNotifications.categories.bookingCancelled' => 'boolean',
+                'pushNotifications.categories.bookingRescheduled' => 'boolean',
+                'pushNotifications.categories.reminderBefore' => 'boolean',
+                'pushNotifications.categories.clientMessage' => 'boolean',
+                'pushNotifications.categories.promotions' => 'boolean',
+                
+                'inAppNotifications.enabled' => 'boolean',
+                'inAppNotifications.soundEnabled' => 'boolean',
+                'inAppNotifications.vibrationEnabled' => 'boolean',
+                
+                'quietHours.enabled' => 'boolean',
+                'quietHours.startTime' => 'nullable|date_format:H:i',
+                'quietHours.endTime' => 'nullable|date_format:H:i',
+            ]);
+
+            // Get or create preferences
+            $preferences = NotificationPreference::where('id_user', $user->id_user)->first();
+            
+            if (!$preferences) {
+                $preferences = new NotificationPreference([
+                    'id_user' => $user->id_user,
+                ]);
+            }
+
+            // Map JSON request to DB fields
+            $data = [
+                'email_enabled' => $validated['emailNotifications']['enabled'] ?? true,
+                'email_new_booking' => $validated['emailNotifications']['categories']['newBooking'] ?? true,
+                'email_booking_cancelled' => $validated['emailNotifications']['categories']['bookingCancelled'] ?? true,
+                'email_booking_rescheduled' => $validated['emailNotifications']['categories']['bookingRescheduled'] ?? true,
+                'email_reminder_before' => $validated['emailNotifications']['categories']['reminderBefore'] ?? true,
+                'email_client_message' => $validated['emailNotifications']['categories']['clientMessage'] ?? true,
+                'email_promotions' => $validated['emailNotifications']['categories']['promotions'] ?? false,
+                
+                'sms_enabled' => $validated['smsNotifications']['enabled'] ?? true,
+                'sms_new_booking' => $validated['smsNotifications']['categories']['newBooking'] ?? true,
+                'sms_booking_cancelled' => $validated['smsNotifications']['categories']['bookingCancelled'] ?? true,
+                'sms_booking_rescheduled' => $validated['smsNotifications']['categories']['bookingRescheduled'] ?? true,
+                'sms_reminder_before' => $validated['smsNotifications']['categories']['reminderBefore'] ?? true,
+                'sms_client_message' => $validated['smsNotifications']['categories']['clientMessage'] ?? false,
+                'sms_promotions' => $validated['smsNotifications']['categories']['promotions'] ?? false,
+                
+                'push_enabled' => $validated['pushNotifications']['enabled'] ?? true,
+                'push_new_booking' => $validated['pushNotifications']['categories']['newBooking'] ?? true,
+                'push_booking_cancelled' => $validated['pushNotifications']['categories']['bookingCancelled'] ?? true,
+                'push_booking_rescheduled' => $validated['pushNotifications']['categories']['bookingRescheduled'] ?? true,
+                'push_reminder_before' => $validated['pushNotifications']['categories']['reminderBefore'] ?? true,
+                'push_client_message' => $validated['pushNotifications']['categories']['clientMessage'] ?? true,
+                'push_promotions' => $validated['pushNotifications']['categories']['promotions'] ?? true,
+                
+                'in_app_enabled' => $validated['inAppNotifications']['enabled'] ?? true,
+                'in_app_sound_enabled' => $validated['inAppNotifications']['soundEnabled'] ?? true,
+                'in_app_vibration_enabled' => $validated['inAppNotifications']['vibrationEnabled'] ?? true,
+                
+                'quiet_hours_enabled' => $validated['quietHours']['enabled'] ?? false,
+                'quiet_hours_start_time' => $validated['quietHours']['startTime'] ?? null,
+                'quiet_hours_end_time' => $validated['quietHours']['endTime'] ?? null,
+            ];
+
+            $preferences->fill($data)->save();
+
+            // Log activity
+            ActivityLog::create([
+                'id_user' => $user->id_user,
+                'action' => 'barber.update_notification_settings',
+                'description' => 'Updated notification preferences',
+                'status' => 'success',
+            ]);
+
+            return response()->json([
+                'success' => true,
+                'message' => 'Notification settings updated successfully',
+                'data' => $preferences->toArray(),
+            ]);
+        } catch (\Exception $e) {
+            $user = Auth::user();
+            SystemLog::create([
+                'id_user' => $user?->id_user,
+                'action_type' => 'barber.updateNotificationSettings',
+                'status' => 'error',
+                'details' => $e->getMessage(),
+            ]);
+
+            return response()->json([
+                'success' => false,
+                'message' => 'Error updating notification settings',
+                'error_code' => 'UPDATE_NOTIFICATION_SETTINGS_ERROR',
                 'error' => $e->getMessage(),
             ], 500);
         }
