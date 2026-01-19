@@ -127,7 +127,7 @@ Route::middleware('auth:sanctum')->group(function () {
             Route::patch('/appointments/{appointmentId}', [\App\Http\Controllers\BarberController::class, 'updateAppointment'])->name('update-appointment');
             
             // Routes pour les disponibilités & calendrier (coiffeur connecté)
-            Route::prefix('me')->name('me.')->group(function () {
+            Route::prefix('me')->name('me.')->middleware('validate.session')->group(function () {
                 // 1. GET - Horaires de travail
                 Route::get('/working-hours', [\App\Http\Controllers\BarberController::class, 'getWorkingHours'])->name('working-hours');
                 // 2. PUT - Mettre à jour les horaires
@@ -160,7 +160,11 @@ Route::middleware('auth:sanctum')->group(function () {
                 Route::post('/change-password', [\App\Http\Controllers\BarberController::class, 'changePassword'])->name('change-password');
                 // 16. GET - Sessions
                 Route::get('/sessions', [\App\Http\Controllers\BarberController::class, 'getSessions'])->name('sessions');
-                // 17. DELETE - Delete Session
+                // 17. DELETE - Delete Current Session
+                Route::delete('/sessions/current', [\App\Http\Controllers\BarberController::class, 'deleteCurrentSession'])->name('delete-current-session');
+                // 18. DELETE - Delete All Sessions
+                Route::delete('/sessions/all', [\App\Http\Controllers\BarberController::class, 'deleteAllSessions'])->name('delete-all-sessions');
+                // 19. DELETE - Delete Session by ID
                 Route::delete('/sessions/{sessionId}', [\App\Http\Controllers\BarberController::class, 'deleteSession'])->name('delete-session');
             });
         });

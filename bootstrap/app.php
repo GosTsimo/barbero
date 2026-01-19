@@ -14,6 +14,7 @@ return Application::configure(basePath: dirname(__DIR__))
     ->withMiddleware(function (Middleware $middleware): void {
         $middleware->alias([
             'rate.limit' => \App\Http\Middleware\RateLimitMiddleware::class,
+            'validate.session' => \App\Http\Middleware\ValidateActiveSession::class,
         ]);
     })
     ->withExceptions(function (Exceptions $exceptions): void {

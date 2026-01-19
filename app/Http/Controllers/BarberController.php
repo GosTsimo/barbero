@@ -5292,7 +5292,7 @@ class BarberController extends Controller
             // Valider les données reçues
             $validated = $request->validate([
                 'current_password' => 'required|string|min:8',
-                'new_password' => 'required|string|min:8|regex:/^(?=.*[a-z])(?=.*[A-Z])(?=.*\d)(?=.*[@$!%*?&])[A-Za-z\d@$!%*?&]+$/',
+                'new_password' => 'required|string|min:8|regex:/^(?=.*[a-z])(?=.*[A-Z])(?=.*\d)(?=.*[!@#$%^&*()_+\-=\[\]{};\':"\\|,.<>\/?])/u',
             ], [
                 'current_password.required' => 'Le mot de passe actuel est requis',
                 'current_password.string' => 'Le mot de passe actuel doit être une chaîne',
@@ -5300,7 +5300,7 @@ class BarberController extends Controller
                 'new_password.required' => 'Le nouveau mot de passe est requis',
                 'new_password.string' => 'Le nouveau mot de passe doit être une chaîne',
                 'new_password.min' => 'Le nouveau mot de passe doit contenir au moins 8 caractères',
-                'new_password.regex' => 'Le nouveau mot de passe doit contenir au moins une majuscule, une minuscule, un chiffre et un caractère spécial (@$!%*?&)',
+                'new_password.regex' => 'Le nouveau mot de passe doit contenir au moins: une majuscule (A-Z), une minuscule (a-z), un chiffre (0-9) et un caractère spécial (!@#$%^&* etc)',
             ]);
 
             // Vérifier que le mot de passe actuel est correct
@@ -5366,11 +5366,21 @@ class BarberController extends Controller
                 ]);
             }
 
+            // Formater les erreurs pour le frontend
+            $formattedErrors = [];
+            foreach ($e->errors() as $field => $messages) {
+                $formattedErrors[$field] = [
+                    'message' => $messages[0] ?? 'Erreur de validation',
+                    'field' => $field,
+                ];
+            }
+
             return response()->json([
                 'success' => false,
                 'message' => 'Erreur de validation',
                 'error_code' => 'VALIDATION_ERROR',
-                'errors' => $e->errors(),
+                'errors' => $formattedErrors,
+                'validation_details' => $e->errors(),
             ], 422);
         } catch (\Exception $e) {
             $user = Auth::user();
@@ -5574,7 +5584,183 @@ class BarberController extends Controller
             ], 500);
         }
     }
+
+    /**
+     * DELETE /api/barber/me/sessions/current
+     * Déconnecter la session actuelle (cet appareil)
+     *
+     * @param Request $request
+     * @return JsonResponse
+     */
+    public function deleteCurrentSession(Request $request): JsonResponse
+    {
+        try {
+            // Récupérer l'utilisateur authentifié
+            $user = Auth::user();
+            if (!$user) {
+                return response()->json([
+                    'success' => false,
+                    'message' => 'Unauthorized',
+                    'error_code' => 'UNAUTHORIZED',
+                ], 401);
+            }
+
+            // Récupérer le token du header Authorization
+            $currentToken = $request->bearerToken();
+            if (!$currentToken) {
+                return response()->json([
+                    'success' => false,
+                    'message' => 'No token provided',
+                    'error_code' => 'NO_TOKEN',
+                ], 401);
+            }
+
+            // Hasher le token pour le comparer avec celui stocké
+            $tokenHash = hash('sha256', $currentToken);
+
+            // Trouver la session correspondante
+            $session = UserSession::where('id_user', $user->id_user)
+                ->where('token_hash', $tokenHash)
+                ->where('is_active', true)
+                ->first();
+
+            if (!$session) {
+                ActivityLog::create([
+                    'id_user' => $user->id_user,
+                    'action' => 'DELETE_CURRENT_SESSION',
+                    'description' => 'Current session not found',
+                    'status' => 'error',
+                    'ip_address' => $request->ip(),
+                ]);
+
+                return response()->json([
+                    'success' => false,
+                    'message' => 'Current session not found',
+                    'error_code' => 'CURRENT_SESSION_NOT_FOUND',
+                ], 404);
+            }
+
+            // Désactiver la session actuelle
+            $session->is_active = false;
+            $session->save();
+
+            // Log l'action
+            ActivityLog::create([
+                'id_user' => $user->id_user,
+                'action' => 'DELETE_CURRENT_SESSION',
+                'description' => 'Current session terminated (logout)',
+                'status' => 'success',
+                'ip_address' => $request->ip(),
+            ]);
+
+            return response()->json([
+                'success' => true,
+                'message' => 'Déconnecté avec succès',
+            ], 200);
+        } catch (\Exception $e) {
+            $user = Auth::user();
+            if ($user) {
+                SystemLog::create([
+                    'id_user' => $user->id_user,
+                    'action' => 'DELETE_CURRENT_SESSION_ERROR',
+                    'description' => 'Error deleting current session: ' . $e->getMessage(),
+                    'error_code' => 'DELETE_CURRENT_SESSION_ERROR',
+                    'stack_trace' => $e->getTraceAsString(),
+                ]);
+            }
+
+            return response()->json([
+                'success' => false,
+                'message' => 'Error deleting current session',
+                'error_code' => 'DELETE_CURRENT_SESSION_ERROR',
+                'error' => $e->getMessage(),
+            ], 500);
+        }
+    }
+
+    /**
+     * DELETE /api/barber/me/sessions/all
+     * Déconnecter TOUTES les sessions de l'utilisateur
+     *
+     * @param Request $request
+     * @return JsonResponse
+     */
+    public function deleteAllSessions(Request $request): JsonResponse
+    {
+        try {
+            // Récupérer l'utilisateur authentifié
+            $user = Auth::user();
+            if (!$user) {
+                return response()->json([
+                    'success' => false,
+                    'message' => 'Unauthorized',
+                    'error_code' => 'UNAUTHORIZED',
+                ], 401);
+            }
+
+            // Compter les sessions actives avant suppression
+            $activeSessions = UserSession::where('id_user', $user->id_user)
+                ->where('is_active', true)
+                ->count();
+
+            if ($activeSessions === 0) {
+                ActivityLog::create([
+                    'id_user' => $user->id_user,
+                    'action' => 'DELETE_ALL_SESSIONS',
+                    'description' => 'No active sessions to delete',
+                    'status' => 'warning',
+                    'ip_address' => $request->ip(),
+                ]);
+
+                return response()->json([
+                    'success' => true,
+                    'message' => 'Aucune session active à supprimer',
+                    'deleted_count' => 0,
+                ], 200);
+            }
+
+            // Désactiver TOUTES les sessions de l'utilisateur
+            $deletedCount = UserSession::where('id_user', $user->id_user)
+                ->where('is_active', true)
+                ->update(['is_active' => false]);
+
+            // Log l'action
+            ActivityLog::create([
+                'id_user' => $user->id_user,
+                'action' => 'DELETE_ALL_SESSIONS',
+                'description' => 'All sessions terminated (' . $deletedCount . ' sessions)',
+                'status' => 'success',
+                'ip_address' => $request->ip(),
+            ]);
+
+            return response()->json([
+                'success' => true,
+                'message' => 'Toutes les sessions ont été déconnectées avec succès',
+                'deleted_count' => $deletedCount,
+            ], 200);
+        } catch (\Exception $e) {
+            $user = Auth::user();
+            if ($user) {
+                SystemLog::create([
+                    'id_user' => $user->id_user,
+                    'action' => 'DELETE_ALL_SESSIONS_ERROR',
+                    'description' => 'Error deleting all sessions: ' . $e->getMessage(),
+                    'error_code' => 'DELETE_ALL_SESSIONS_ERROR',
+                    'stack_trace' => $e->getTraceAsString(),
+                ]);
+            }
+
+            return response()->json([
+                'success' => false,
+                'message' => 'Error deleting all sessions',
+                'error_code' => 'DELETE_ALL_SESSIONS_ERROR',
+                'error' => $e->getMessage(),
+            ], 500);
+        }
+    }
 }
+
+
 
 
 
