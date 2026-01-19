@@ -11,8 +11,8 @@ return new class extends Migration
      */
     public function up(): void
     {
-        Schema::table('portfolios', function (Blueprint $table) {
-            $table->softDeletes();
+        Schema::table('barber_holidays', function (Blueprint $table) {
+            $table->softDeletes(); // Ajoute la colonne deleted_at
         });
     }
 
@@ -21,7 +21,7 @@ return new class extends Migration
      */
     public function down(): void
     {
-        Schema::table('portfolios', function (Blueprint $table) {
+        Schema::table('barber_holidays', function (Blueprint $table) {
             $table->dropSoftDeletes();
         });
     }

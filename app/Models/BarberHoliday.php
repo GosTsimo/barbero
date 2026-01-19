@@ -3,9 +3,12 @@
 namespace App\Models;
 
 use Illuminate\Database\Eloquent\Model;
+use Illuminate\Database\Eloquent\SoftDeletes;
 
 class BarberHoliday extends Model
 {
+    use SoftDeletes;
+
     protected $table = 'barber_holidays';
     protected $primaryKey = 'id_barber_holiday';
     public $incrementing = true;
