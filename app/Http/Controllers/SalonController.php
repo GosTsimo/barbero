@@ -962,6 +962,91 @@ class SalonController extends Controller
     }
 
     /**
+     * Uploader une nouvelle image et la définir comme logo du salon
+     * POST /api/salons/{id}/images/upload-logo
+     */
+    public function uploadLogoImage($id, Request $request): JsonResponse
+    {
+        try {
+            $salon = Salon::findOrFail($id);
+            $user = Auth::user();
+
+            // Vérifier que l'utilisateur est propriétaire du salon
+            if ($salon->id_owner !== $user->salon_owner?->id_owner) {
+                return response()->json([
+                    'success' => false,
+                    'message' => 'Accès refusé',
+                ], 403);
+            }
+
+            $request->validate([
+                'image' => 'required|string',
+                'alt_text' => 'nullable|string|max:255',
+                'description' => 'nullable|string|max:1000',
+            ]);
+
+            // Vérifier le nombre d'images existantes
+            $existingImagesCount = SalonImage::where('id_salon', $id)->count();
+            if ($existingImagesCount >= 6) {
+                return response()->json([
+                    'success' => false,
+                    'message' => 'Limite de 6 photos par salon atteinte',
+                    'data' => [
+                        'existing_images' => $existingImagesCount,
+                        'max_allowed' => 6,
+                        'remaining_slots' => 0,
+                    ],
+                ], 422);
+            }
+
+            $base64ImageData = $request->input('image');
+
+            // Upload to Cloudinary
+            $uploadResponse = $this->uploadImageToCloudinary($base64ImageData, "barbero/salons/{$id}");
+
+            // Enlever le flag logo des autres images
+            SalonImage::where('id_salon', $id)->update(['is_logo' => false]);
+
+            // Créer l'entrée dans la base de données avec is_logo = true
+            $maxOrder = SalonImage::where('id_salon', $id)->max('display_order') ?? -1;
+
+            $image = SalonImage::create([
+                'id_salon' => $id,
+                'image_url' => $uploadResponse['url'],
+                'public_id' => $uploadResponse['public_id'],
+                'alt_text' => $request->input('alt_text'),
+                'description' => $request->input('description'),
+                'display_order' => $maxOrder + 1,
+                'is_logo' => true, // Définir comme logo directement
+                'is_cover' => false,
+            ]);
+
+            // Mettre à jour le logo_url du salon
+            $salon->update(['logo_url' => $image->image_url]);
+
+            ActivityLog::create([
+                'id_user' => $user->id_user,
+                'action' => 'SALON_LOGO_UPLOADED',
+                'description' => 'Uploaded and set as logo image for salon ' . $salon->name,
+                'status' => 'success',
+                'ip_address' => $request->ip(),
+            ]);
+
+            return response()->json([
+                'success' => true,
+                'message' => 'Logo du salon ajouté avec succès',
+                'data' => $image,
+            ]);
+        } catch (\Exception $e) {
+            return response()->json([
+                'success' => false,
+                'message' => 'Erreur lors de l\'ajout du logo',
+                'error' => $e->getMessage(),
+            ], 500);
+        }
+    }
+
+    /**
      * Mettre à jour les informations d'une image
      * PUT /api/salons/{id}/images/{imageId}
      */
