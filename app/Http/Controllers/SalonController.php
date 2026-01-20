@@ -814,6 +814,23 @@ class SalonController extends Controller
                 'is_cover' => 'nullable|boolean',
             ]);
 
+            // Vérifier le nombre d'images existantes
+            $existingImagesCount = SalonImage::where('id_salon', $id)->count();
+            $newImagesCount = count($request->file('images'));
+            $totalImages = $existingImagesCount + $newImagesCount;
+
+            if ($totalImages > 6) {
+                return response()->json([
+                    'success' => false,
+                    'message' => 'Limite de 6 photos par salon atteinte',
+                    'data' => [
+                        'existing_images' => $existingImagesCount,
+                        'max_allowed' => 6,
+                        'remaining_slots' => 6 - $existingImagesCount,
+                    ],
+                ], 422);
+            }
+
             $uploadedImages = [];
 
             foreach ($request->file('images') as $file) {
@@ -895,6 +912,20 @@ class SalonController extends Controller
                 'is_logo' => 'nullable|boolean',
                 'is_cover' => 'nullable|boolean',
             ]);
+
+            // Vérifier le nombre d'images existantes
+            $existingImagesCount = SalonImage::where('id_salon', $id)->count();
+            if ($existingImagesCount >= 6) {
+                return response()->json([
+                    'success' => false,
+                    'message' => 'Limite de 6 photos par salon atteinte',
+                    'data' => [
+                        'existing_images' => $existingImagesCount,
+                        'max_allowed' => 6,
+                        'remaining_slots' => 0,
+                    ],
+                ], 422);
+            }
 
             $base64ImageData = $request->input('image');
 
