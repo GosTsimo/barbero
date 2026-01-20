@@ -5160,7 +5160,7 @@ class BarberController extends Controller
             // Valider les données reçues
             $validated = $request->validate([
                 'twoFactorEnabled' => 'sometimes|boolean',
-                'twoFactorMethod' => 'sometimes|in:sms,email,app',
+                'twoFactorMethod' => 'sometimes|nullable|in:sms,email,app',
                 'loginNotifications' => 'sometimes|boolean',
                 'profilePublic' => 'sometimes|boolean',
                 'showPhone' => 'sometimes|boolean',
