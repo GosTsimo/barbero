@@ -44,16 +44,20 @@ class ValidateActiveSession
 
         // Si la session n'existe pas, la créer (pour les vieux tokens)
         if (!$session) {
-            $session = UserSession::create([
-                'id_user' => $user->id_user,
-                'token_hash' => $tokenHash,
-                'device_name' => 'Unknown Device',
-                'browser' => 'Unknown Browser',
-                'os' => 'Unknown OS',
-                'ip_address' => $request->ip(),
-                'last_activity' => now(),
-                'is_active' => true,
-            ]);
+            $session = UserSession::updateOrCreate(
+                [
+                    'id_user' => $user->id_user,
+                    'token_hash' => $tokenHash,
+                ],
+                [
+                    'device_name' => 'Unknown Device',
+                    'browser' => 'Unknown Browser',
+                    'os' => 'Unknown OS',
+                    'ip_address' => $request->ip(),
+                    'last_activity' => now(),
+                    'is_active' => true,
+                ]
+            );
             return $next($request);
         }
 
