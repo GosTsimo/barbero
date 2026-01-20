@@ -834,27 +834,20 @@ class SalonController extends Controller
             $uploadedImages = [];
 
             foreach ($request->file('images') as $file) {
-                // Uploader sur Cloudinary
-                $uploadResponse = Cloudinary::upload($file->getRealPath(), [
-                    'folder' => "barbero/salons/{$id}",
-                    'resource_type' => 'auto',
-                    'quality' => 'auto',
-                    'transformation' => [
-                        ['quality' => 'auto', 'fetch_format' => 'auto'],
-                    ],
-                ])->getSecurePath();
+                // Lire le fichier et le convertir en base64
+                $fileContent = file_get_contents($file->getRealPath());
+                $base64Image = base64_encode($fileContent);
 
-                $publicId = Cloudinary::upload($file->getRealPath(), [
-                    'folder' => "barbero/salons/{$id}",
-                ])->getPublicId();
+                // Uploader sur Cloudinary
+                $uploadResponse = $this->uploadImageToCloudinary($base64Image, "barbero/salons/{$id}");
 
                 // Créer l'entrée dans la base de données
                 $maxOrder = SalonImage::where('id_salon', $id)->max('display_order') ?? -1;
 
                 $image = SalonImage::create([
                     'id_salon' => $id,
-                    'image_url' => $uploadResponse,
-                    'public_id' => $publicId,
+                    'image_url' => $uploadResponse['url'],
+                    'public_id' => $uploadResponse['public_id'],
                     'alt_text' => $request->input('alt_text'),
                     'description' => $request->input('description'),
                     'display_order' => $maxOrder + 1,
@@ -930,19 +923,15 @@ class SalonController extends Controller
             $base64ImageData = $request->input('image');
 
             // Upload to Cloudinary
-            $uploadResponse = Cloudinary::upload($base64ImageData, [
-                'folder' => "barbero/salons/{$id}",
-                'resource_type' => 'auto',
-                'quality' => 'auto',
-            ]);
+            $uploadResponse = $this->uploadImageToCloudinary($base64ImageData, "barbero/salons/{$id}");
 
             // Créer l'entrée dans la base de données
             $maxOrder = SalonImage::where('id_salon', $id)->max('display_order') ?? -1;
 
             $image = SalonImage::create([
                 'id_salon' => $id,
-                'image_url' => $uploadResponse->getSecurePath(),
-                'public_id' => $uploadResponse->getPublicId(),
+                'image_url' => $uploadResponse['url'],
+                'public_id' => $uploadResponse['public_id'],
                 'alt_text' => $request->input('alt_text'),
                 'description' => $request->input('description'),
                 'display_order' => $maxOrder + 1,
@@ -1032,7 +1021,7 @@ class SalonController extends Controller
             }
 
             // Supprimer de Cloudinary
-            Cloudinary::destroy($image->public_id);
+            $this->deleteImageFromCloudinary($image->public_id);
 
             // Supprimer de la base de données
             $image->delete();
@@ -1195,6 +1184,120 @@ class SalonController extends Controller
                 'message' => 'Erreur lors de la mise à jour de la couverture',
                 'error' => $e->getMessage(),
             ], 500);
+        }
+    }
+
+    /**
+     * Upload an image to Cloudinary
+     * @param string $base64ImageData Base64 encoded image data
+     * @param string $folder Cloudinary folder path
+     * @return array Array with 'url' and 'public_id' keys
+     */
+    private function uploadImageToCloudinary(string $base64ImageData, string $folder = 'barbero/salons'): array
+    {
+        try {
+            // Validate Cloudinary configuration
+            $cloudName = config('filesystems.disks.cloudinary.cloud');
+            $apiKey = config('filesystems.disks.cloudinary.key');
+            $apiSecret = config('filesystems.disks.cloudinary.secret');
+
+            if (empty($cloudName) || empty($apiKey) || empty($apiSecret)) {
+                throw new \Exception('Cloudinary configuration incomplete');
+            }
+
+            // Configure Cloudinary SDK
+            \Cloudinary\Configuration\Configuration::instance([
+                'cloud' => [
+                    'cloud_name' => $cloudName,
+                    'api_key' => $apiKey,
+                    'api_secret' => $apiSecret,
+                ]
+            ]);
+
+            // Create Cloudinary instance
+            $cloudinary = new \Cloudinary\Cloudinary([
+                'cloud' => [
+                    'cloud_name' => $cloudName,
+                    'api_key' => $apiKey,
+                    'api_secret' => $apiSecret,
+                ]
+            ]);
+
+            // Upload to Cloudinary using UploadApi
+            $uploadResponse = $cloudinary->uploadApi()->upload($base64ImageData, [
+                'folder' => $folder,
+                'resource_type' => 'auto',
+                'quality' => 'auto',
+                'fetch_format' => 'auto',
+            ]);
+
+            if (empty($uploadResponse)) {
+                throw new \Exception('Cloudinary upload returned empty response');
+            }
+
+            // Extract secure URL from response
+            $secureUrl = $uploadResponse['secure_url'] ?? null;
+            $publicId = $uploadResponse['public_id'] ?? null;
+
+            if (empty($secureUrl) || empty($publicId)) {
+                throw new \Exception('Cloudinary response missing secure_url or public_id field');
+            }
+
+            return [
+                'url' => $secureUrl,
+                'public_id' => $publicId,
+            ];
+        } catch (\Exception $e) {
+            \Log::error('Cloudinary upload failed', [
+                'error' => $e->getMessage(),
+                'folder' => $folder,
+            ]);
+            throw new \Exception('Erreur lors de l\'upload vers Cloudinary: ' . $e->getMessage());
+        }
+    }
+
+    /**
+     * Delete an image from Cloudinary
+     * @param string $publicId Cloudinary public ID
+     */
+    private function deleteImageFromCloudinary(string $publicId): void
+    {
+        try {
+            // Validate Cloudinary configuration
+            $cloudName = config('filesystems.disks.cloudinary.cloud');
+            $apiKey = config('filesystems.disks.cloudinary.key');
+            $apiSecret = config('filesystems.disks.cloudinary.secret');
+
+            if (empty($cloudName) || empty($apiKey) || empty($apiSecret)) {
+                throw new \Exception('Cloudinary configuration incomplete');
+            }
+
+            // Configure Cloudinary SDK
+            \Cloudinary\Configuration\Configuration::instance([
+                'cloud' => [
+                    'cloud_name' => $cloudName,
+                    'api_key' => $apiKey,
+                    'api_secret' => $apiSecret,
+                ]
+            ]);
+
+            // Create Cloudinary instance
+            $cloudinary = new \Cloudinary\Cloudinary([
+                'cloud' => [
+                    'cloud_name' => $cloudName,
+                    'api_key' => $apiKey,
+                    'api_secret' => $apiSecret,
+                ]
+            ]);
+
+            // Delete from Cloudinary
+            $cloudinary->uploadApi()->destroy($publicId);
+        } catch (\Exception $e) {
+            \Log::error('Cloudinary delete failed', [
+                'error' => $e->getMessage(),
+                'public_id' => $publicId,
+            ]);
+            // Don't throw - silently fail for deletes
         }
     }
 }
