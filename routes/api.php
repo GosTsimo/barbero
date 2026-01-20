@@ -198,6 +198,7 @@ Route::middleware('auth:sanctum')->group(function () {
                 Route::post('/', [\App\Http\Controllers\SalonController::class, 'uploadImages'])->name('upload');
                 Route::post('/base64', [\App\Http\Controllers\SalonController::class, 'uploadBase64'])->name('upload-base64');
                 Route::post('/upload-logo', [\App\Http\Controllers\SalonController::class, 'uploadLogoImage'])->name('upload-logo');
+                Route::post('/upload-cover', [\App\Http\Controllers\SalonController::class, 'uploadCoverImage'])->name('upload-cover');
                 Route::put('/reorder', [\App\Http\Controllers\SalonController::class, 'reorderImages'])->name('reorder');
                 
                 // Routes avec paramètres (après les statiques)
