@@ -968,8 +968,16 @@ class SalonController extends Controller
     public function updateImage($id, $imageId, Request $request): JsonResponse
     {
         try {
+            // Valider imageId
+            if (!is_numeric($imageId) || (int)$imageId <= 0) {
+                return response()->json([
+                    'success' => false,
+                    'message' => 'ID image invalide',
+                ], 400);
+            }
+
             $salon = Salon::findOrFail($id);
-            $image = SalonImage::where('id_salon', $id)->findOrFail($imageId);
+            $image = SalonImage::where('id_salon', $id)->where('id_salon_image', $imageId)->firstOrFail();
 
             // Vérifier que l'utilisateur est propriétaire du salon
             $user = Auth::user();
@@ -1008,6 +1016,14 @@ class SalonController extends Controller
     public function deleteImage($id, $imageId, Request $request): JsonResponse
     {
         try {
+            // Valider imageId
+            if (!is_numeric($imageId) || (int)$imageId <= 0) {
+                return response()->json([
+                    'success' => false,
+                    'message' => 'ID image invalide',
+                ], 400);
+            }
+
             $salon = Salon::findOrFail($id);
             $image = SalonImage::where('id_salon', $id)->where('id_salon_image', $imageId)->firstOrFail();
 
@@ -1147,6 +1163,14 @@ class SalonController extends Controller
     public function setCoverImage($id, $imageId, Request $request): JsonResponse
     {
         try {
+            // Valider imageId
+            if (!is_numeric($imageId) || (int)$imageId <= 0) {
+                return response()->json([
+                    'success' => false,
+                    'message' => 'ID image invalide',
+                ], 400);
+            }
+
             $salon = Salon::findOrFail($id);
             $image = SalonImage::where('id_salon', $id)->where('id_salon_image', $imageId)->firstOrFail();
 
