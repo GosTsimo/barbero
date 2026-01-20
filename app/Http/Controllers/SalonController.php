@@ -1189,64 +1189,101 @@ class SalonController extends Controller
 
     /**
      * Upload an image to Cloudinary
-     * @param string $base64ImageData Base64 encoded image data
+     * @param string $base64ImageData Base64 encoded image data (with or without data: prefix)
      * @param string $folder Cloudinary folder path
      * @return array Array with 'url' and 'public_id' keys
      */
     private function uploadImageToCloudinary(string $base64ImageData, string $folder = 'barbero/salons'): array
     {
         try {
-            // Validate Cloudinary configuration
-            $cloudName = config('filesystems.disks.cloudinary.cloud');
-            $apiKey = config('filesystems.disks.cloudinary.key');
-            $apiSecret = config('filesystems.disks.cloudinary.secret');
-
-            if (empty($cloudName) || empty($apiKey) || empty($apiSecret)) {
-                throw new \Exception('Cloudinary configuration incomplete');
+            // Extract base64 data from data URI if it has the prefix
+            $base64Only = $base64ImageData;
+            if (strpos($base64ImageData, 'data:') === 0) {
+                if (strpos($base64ImageData, ',') === false) {
+                    throw new \Exception('Invalid base64 data URI format - missing comma separator');
+                }
+                $parts = explode(',', $base64ImageData, 2);
+                if (!isset($parts[1]) || empty($parts[1])) {
+                    throw new \Exception('Invalid base64 data URI - no data after comma');
+                }
+                $base64Only = $parts[1];
             }
 
-            // Configure Cloudinary SDK
-            \Cloudinary\Configuration\Configuration::instance([
-                'cloud' => [
-                    'cloud_name' => $cloudName,
-                    'api_key' => $apiKey,
-                    'api_secret' => $apiSecret,
-                ]
-            ]);
-
-            // Create Cloudinary instance
-            $cloudinary = new \Cloudinary\Cloudinary([
-                'cloud' => [
-                    'cloud_name' => $cloudName,
-                    'api_key' => $apiKey,
-                    'api_secret' => $apiSecret,
-                ]
-            ]);
-
-            // Upload to Cloudinary using UploadApi
-            $uploadResponse = $cloudinary->uploadApi()->upload($base64ImageData, [
-                'folder' => $folder,
-                'resource_type' => 'auto',
-                'quality' => 'auto',
-                'fetch_format' => 'auto',
-            ]);
-
-            if (empty($uploadResponse)) {
-                throw new \Exception('Cloudinary upload returned empty response');
+            // Decode base64 to binary
+            $imageData = base64_decode($base64Only, true);
+            if ($imageData === false || empty($imageData)) {
+                throw new \Exception('Failed to decode base64 image data');
             }
 
-            // Extract secure URL from response
-            $secureUrl = $uploadResponse['secure_url'] ?? null;
-            $publicId = $uploadResponse['public_id'] ?? null;
-
-            if (empty($secureUrl) || empty($publicId)) {
-                throw new \Exception('Cloudinary response missing secure_url or public_id field');
+            // Create temporary file
+            $tempFile = tempnam(sys_get_temp_dir(), 'barbero_salon_');
+            if ($tempFile === false) {
+                throw new \Exception('Failed to create temporary file');
             }
 
-            return [
-                'url' => $secureUrl,
-                'public_id' => $publicId,
-            ];
+            // Write image data to temporary file
+            $bytesWritten = file_put_contents($tempFile, $imageData);
+            if ($bytesWritten === false || $bytesWritten === 0) {
+                @unlink($tempFile);
+                throw new \Exception('Failed to write image data to temporary file');
+            }
+
+            try {
+                // Validate Cloudinary configuration
+                $cloudName = config('filesystems.disks.cloudinary.cloud');
+                $apiKey = config('filesystems.disks.cloudinary.key');
+                $apiSecret = config('filesystems.disks.cloudinary.secret');
+
+                if (empty($cloudName) || empty($apiKey) || empty($apiSecret)) {
+                    throw new \Exception('Cloudinary configuration incomplete');
+                }
+
+                // Configure Cloudinary SDK
+                \Cloudinary\Configuration\Configuration::instance([
+                    'cloud' => [
+                        'cloud_name' => $cloudName,
+                        'api_key' => $apiKey,
+                        'api_secret' => $apiSecret,
+                    ]
+                ]);
+
+                // Create Cloudinary instance
+                $cloudinary = new \Cloudinary\Cloudinary([
+                    'cloud' => [
+                        'cloud_name' => $cloudName,
+                        'api_key' => $apiKey,
+                        'api_secret' => $apiSecret,
+                    ]
+                ]);
+
+                // Upload to Cloudinary using UploadApi
+                $uploadResponse = $cloudinary->uploadApi()->upload($tempFile, [
+                    'folder' => $folder,
+                    'resource_type' => 'auto',
+                    'quality' => 'auto',
+                    'fetch_format' => 'auto',
+                ]);
+
+                if (empty($uploadResponse)) {
+                    throw new \Exception('Cloudinary upload returned empty response');
+                }
+
+                // Extract secure URL from response
+                $secureUrl = $uploadResponse['secure_url'] ?? null;
+                $publicId = $uploadResponse['public_id'] ?? null;
+
+                if (empty($secureUrl) || empty($publicId)) {
+                    throw new \Exception('Cloudinary response missing secure_url or public_id field');
+                }
+
+                return [
+                    'url' => $secureUrl,
+                    'public_id' => $publicId,
+                ];
+            } finally {
+                // Always clean up temporary file
+                @unlink($tempFile);
+            }
         } catch (\Exception $e) {
             \Log::error('Cloudinary upload failed', [
                 'error' => $e->getMessage(),
