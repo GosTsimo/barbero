@@ -191,6 +191,17 @@ Route::middleware('auth:sanctum')->group(function () {
             Route::get('/{id}/stats', [\App\Http\Controllers\SalonController::class, 'getStats'])->name('stats');
             Route::post('/{id}/activate', [\App\Http\Controllers\SalonController::class, 'activate'])->name('activate');
 
+            // Routes pour les images du salon
+            Route::prefix('{id}/images')->name('images.')->group(function () {
+                Route::get('/', [\App\Http\Controllers\SalonController::class, 'getImages'])->name('index');
+                Route::post('/', [\App\Http\Controllers\SalonController::class, 'uploadImages'])->name('upload');
+                Route::post('/base64', [\App\Http\Controllers\SalonController::class, 'uploadBase64'])->name('upload-base64');
+                Route::put('/{imageId}', [\App\Http\Controllers\SalonController::class, 'updateImage'])->name('update');
+                Route::delete('/{imageId}', [\App\Http\Controllers\SalonController::class, 'deleteImage'])->name('delete');
+                Route::put('/reorder', [\App\Http\Controllers\SalonController::class, 'reorderImages'])->name('reorder');
+                Route::post('/{imageId}/set-logo', [\App\Http\Controllers\SalonController::class, 'setLogoImage'])->name('set-logo');
+                Route::post('/{imageId}/set-cover', [\App\Http\Controllers\SalonController::class, 'setCoverImage'])->name('set-cover');
+            });
             // Routes pour les services du salon
             Route::prefix('{id_salon}/services')->name('services.')->group(function () {
                 Route::get('/', [\App\Http\Controllers\ServicesController::class, 'index'])->name('index');

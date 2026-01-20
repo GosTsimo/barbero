@@ -5,6 +5,7 @@ namespace App\Http\Controllers;
 use App\Models\Salon;
 use App\Utils\RoleChecker;
 use App\Models\SalonOwner;
+use App\Models\SalonImage;
 use App\Models\ActivityLog;
 use App\Models\SystemLog;
 use App\Http\Requests\CreateSalonRequest;
@@ -12,6 +13,7 @@ use App\Http\Requests\UpdateSalonRequest;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Auth;
+use CloudinaryLabs\CloudinaryLaravel\Facades\Cloudinary;
 
 class SalonController extends Controller
 {
@@ -747,5 +749,421 @@ class SalonController extends Controller
             'created_at' => $salon->created_at,
             'updated_at' => $salon->updated_at,
         ];
+    }
+
+    /**
+     * Récupérer toutes les images du salon
+     * GET /api/salons/{id}/images
+     */
+    public function getImages($id): JsonResponse
+    {
+        try {
+            $salon = Salon::findOrFail($id);
+            
+            // Vérifier que l'utilisateur est propriétaire du salon
+            $user = Auth::user();
+            if ($salon->id_owner !== $user->salon_owner?->id_owner) {
+                return response()->json([
+                    'success' => false,
+                    'message' => 'Accès refusé',
+                ], 403);
+            }
+
+            $images = SalonImage::where('id_salon', $id)
+                ->orderBy('display_order')
+                ->get();
+
+            return response()->json([
+                'success' => true,
+                'message' => 'Images du salon récupérées',
+                'data' => $images,
+            ]);
+        } catch (\Exception $e) {
+            return response()->json([
+                'success' => false,
+                'message' => 'Erreur lors de la récupération des images',
+                'error' => $e->getMessage(),
+            ], 500);
+        }
+    }
+
+    /**
+     * Uploader une image du salon (fichier)
+     * POST /api/salons/{id}/images
+     */
+    public function uploadImages($id, Request $request): JsonResponse
+    {
+        try {
+            $salon = Salon::findOrFail($id);
+            
+            // Vérifier que l'utilisateur est propriétaire du salon
+            $user = Auth::user();
+            if ($salon->id_owner !== $user->salon_owner?->id_owner) {
+                return response()->json([
+                    'success' => false,
+                    'message' => 'Accès refusé',
+                ], 403);
+            }
+
+            $request->validate([
+                'images' => 'required|array',
+                'images.*' => 'required|file|image|max:5120', // 5MB max
+                'alt_text' => 'nullable|string|max:255',
+                'description' => 'nullable|string|max:1000',
+                'is_logo' => 'nullable|boolean',
+                'is_cover' => 'nullable|boolean',
+            ]);
+
+            $uploadedImages = [];
+
+            foreach ($request->file('images') as $file) {
+                // Uploader sur Cloudinary
+                $uploadResponse = Cloudinary::upload($file->getRealPath(), [
+                    'folder' => "barbero/salons/{$id}",
+                    'resource_type' => 'auto',
+                    'quality' => 'auto',
+                    'transformation' => [
+                        ['quality' => 'auto', 'fetch_format' => 'auto'],
+                    ],
+                ])->getSecurePath();
+
+                $publicId = Cloudinary::upload($file->getRealPath(), [
+                    'folder' => "barbero/salons/{$id}",
+                ])->getPublicId();
+
+                // Créer l'entrée dans la base de données
+                $maxOrder = SalonImage::where('id_salon', $id)->max('display_order') ?? -1;
+
+                $image = SalonImage::create([
+                    'id_salon' => $id,
+                    'image_url' => $uploadResponse,
+                    'public_id' => $publicId,
+                    'alt_text' => $request->input('alt_text'),
+                    'description' => $request->input('description'),
+                    'display_order' => $maxOrder + 1,
+                    'is_logo' => $request->boolean('is_logo'),
+                    'is_cover' => $request->boolean('is_cover'),
+                ]);
+
+                $uploadedImages[] = $image;
+            }
+
+            ActivityLog::create([
+                'id_user' => $user->id_user,
+                'action' => 'SALON_IMAGES_UPLOADED',
+                'description' => 'Uploaded ' . count($uploadedImages) . ' image(s) for salon ' . $salon->name,
+                'status' => 'success',
+                'ip_address' => $request->ip(),
+            ]);
+
+            return response()->json([
+                'success' => true,
+                'message' => count($uploadedImages) . ' image(s) uploadée(s) avec succès',
+                'data' => $uploadedImages,
+            ], 201);
+        } catch (\Exception $e) {
+            return response()->json([
+                'success' => false,
+                'message' => 'Erreur lors de l\'upload des images',
+                'error' => $e->getMessage(),
+            ], 500);
+        }
+    }
+
+    /**
+     * Uploader une image du salon (base64)
+     * POST /api/salons/{id}/images/base64
+     */
+    public function uploadBase64($id, Request $request): JsonResponse
+    {
+        try {
+            $salon = Salon::findOrFail($id);
+            
+            // Vérifier que l'utilisateur est propriétaire du salon
+            $user = Auth::user();
+            if ($salon->id_owner !== $user->salon_owner?->id_owner) {
+                return response()->json([
+                    'success' => false,
+                    'message' => 'Accès refusé',
+                ], 403);
+            }
+
+            $request->validate([
+                'image' => 'required|string',
+                'alt_text' => 'nullable|string|max:255',
+                'description' => 'nullable|string|max:1000',
+                'is_logo' => 'nullable|boolean',
+                'is_cover' => 'nullable|boolean',
+            ]);
+
+            $base64ImageData = $request->input('image');
+
+            // Upload to Cloudinary
+            $uploadResponse = Cloudinary::upload($base64ImageData, [
+                'folder' => "barbero/salons/{$id}",
+                'resource_type' => 'auto',
+                'quality' => 'auto',
+            ]);
+
+            // Créer l'entrée dans la base de données
+            $maxOrder = SalonImage::where('id_salon', $id)->max('display_order') ?? -1;
+
+            $image = SalonImage::create([
+                'id_salon' => $id,
+                'image_url' => $uploadResponse->getSecurePath(),
+                'public_id' => $uploadResponse->getPublicId(),
+                'alt_text' => $request->input('alt_text'),
+                'description' => $request->input('description'),
+                'display_order' => $maxOrder + 1,
+                'is_logo' => $request->boolean('is_logo'),
+                'is_cover' => $request->boolean('is_cover'),
+            ]);
+
+            ActivityLog::create([
+                'id_user' => $user->id_user,
+                'action' => 'SALON_IMAGE_UPLOADED_BASE64',
+                'description' => 'Uploaded image (base64) for salon ' . $salon->name,
+                'status' => 'success',
+                'ip_address' => $request->ip(),
+            ]);
+
+            return response()->json([
+                'success' => true,
+                'message' => 'Image uploadée avec succès',
+                'data' => $image,
+            ], 201);
+        } catch (\Exception $e) {
+            return response()->json([
+                'success' => false,
+                'message' => 'Erreur lors de l\'upload de l\'image',
+                'error' => $e->getMessage(),
+            ], 500);
+        }
+    }
+
+    /**
+     * Mettre à jour les informations d'une image
+     * PUT /api/salons/{id}/images/{imageId}
+     */
+    public function updateImage($id, $imageId, Request $request): JsonResponse
+    {
+        try {
+            $salon = Salon::findOrFail($id);
+            $image = SalonImage::where('id_salon', $id)->findOrFail($imageId);
+
+            // Vérifier que l'utilisateur est propriétaire du salon
+            $user = Auth::user();
+            if ($salon->id_owner !== $user->salon_owner?->id_owner) {
+                return response()->json([
+                    'success' => false,
+                    'message' => 'Accès refusé',
+                ], 403);
+            }
+
+            $request->validate([
+                'alt_text' => 'nullable|string|max:255',
+                'description' => 'nullable|string|max:1000',
+            ]);
+
+            $image->update($request->only(['alt_text', 'description']));
+
+            return response()->json([
+                'success' => true,
+                'message' => 'Image mise à jour avec succès',
+                'data' => $image,
+            ]);
+        } catch (\Exception $e) {
+            return response()->json([
+                'success' => false,
+                'message' => 'Erreur lors de la mise à jour de l\'image',
+                'error' => $e->getMessage(),
+            ], 500);
+        }
+    }
+
+    /**
+     * Supprimer une image du salon
+     * DELETE /api/salons/{id}/images/{imageId}
+     */
+    public function deleteImage($id, $imageId, Request $request): JsonResponse
+    {
+        try {
+            $salon = Salon::findOrFail($id);
+            $image = SalonImage::where('id_salon', $id)->findOrFail($imageId);
+
+            // Vérifier que l'utilisateur est propriétaire du salon
+            $user = Auth::user();
+            if ($salon->id_owner !== $user->salon_owner?->id_owner) {
+                return response()->json([
+                    'success' => false,
+                    'message' => 'Accès refusé',
+                ], 403);
+            }
+
+            // Supprimer de Cloudinary
+            Cloudinary::destroy($image->public_id);
+
+            // Supprimer de la base de données
+            $image->delete();
+
+            ActivityLog::create([
+                'id_user' => $user->id_user,
+                'action' => 'SALON_IMAGE_DELETED',
+                'description' => 'Deleted image for salon ' . $salon->name,
+                'status' => 'success',
+                'ip_address' => $request->ip(),
+            ]);
+
+            return response()->json([
+                'success' => true,
+                'message' => 'Image supprimée avec succès',
+            ]);
+        } catch (\Exception $e) {
+            return response()->json([
+                'success' => false,
+                'message' => 'Erreur lors de la suppression de l\'image',
+                'error' => $e->getMessage(),
+            ], 500);
+        }
+    }
+
+    /**
+     * Réordonner les images du salon
+     * PUT /api/salons/{id}/images/reorder
+     */
+    public function reorderImages($id, Request $request): JsonResponse
+    {
+        try {
+            $salon = Salon::findOrFail($id);
+
+            // Vérifier que l'utilisateur est propriétaire du salon
+            $user = Auth::user();
+            if ($salon->id_owner !== $user->salon_owner?->id_owner) {
+                return response()->json([
+                    'success' => false,
+                    'message' => 'Accès refusé',
+                ], 403);
+            }
+
+            $request->validate([
+                'images' => 'required|array',
+                'images.*.id' => 'required|integer',
+                'images.*.order' => 'required|integer',
+            ]);
+
+            foreach ($request->input('images') as $imageData) {
+                SalonImage::where('id_salon', $id)
+                    ->where('id_salon_image', $imageData['id'])
+                    ->update(['display_order' => $imageData['order']]);
+            }
+
+            return response()->json([
+                'success' => true,
+                'message' => 'Ordre des images mis à jour',
+            ]);
+        } catch (\Exception $e) {
+            return response()->json([
+                'success' => false,
+                'message' => 'Erreur lors de la réorganisation des images',
+                'error' => $e->getMessage(),
+            ], 500);
+        }
+    }
+
+    /**
+     * Définir une image comme logo du salon
+     * POST /api/salons/{id}/images/{imageId}/set-logo
+     */
+    public function setLogoImage($id, $imageId, Request $request): JsonResponse
+    {
+        try {
+            $salon = Salon::findOrFail($id);
+            $image = SalonImage::where('id_salon', $id)->findOrFail($imageId);
+
+            // Vérifier que l'utilisateur est propriétaire du salon
+            $user = Auth::user();
+            if ($salon->id_owner !== $user->salon_owner?->id_owner) {
+                return response()->json([
+                    'success' => false,
+                    'message' => 'Accès refusé',
+                ], 403);
+            }
+
+            // Enlever le flag logo des autres images
+            SalonImage::where('id_salon', $id)->update(['is_logo' => false]);
+
+            // Ajouter le flag logo à cette image
+            $image->update(['is_logo' => true]);
+
+            // Mettre à jour le logo_url du salon
+            $salon->update(['logo_url' => $image->image_url]);
+
+            ActivityLog::create([
+                'id_user' => $user->id_user,
+                'action' => 'SALON_LOGO_UPDATED',
+                'description' => 'Updated salon logo for ' . $salon->name,
+                'status' => 'success',
+                'ip_address' => $request->ip(),
+            ]);
+
+            return response()->json([
+                'success' => true,
+                'message' => 'Logo du salon mis à jour',
+                'data' => $image,
+            ]);
+        } catch (\Exception $e) {
+            return response()->json([
+                'success' => false,
+                'message' => 'Erreur lors de la mise à jour du logo',
+                'error' => $e->getMessage(),
+            ], 500);
+        }
+    }
+
+    /**
+     * Définir une image comme couverture du salon
+     * POST /api/salons/{id}/images/{imageId}/set-cover
+     */
+    public function setCoverImage($id, $imageId, Request $request): JsonResponse
+    {
+        try {
+            $salon = Salon::findOrFail($id);
+            $image = SalonImage::where('id_salon', $id)->findOrFail($imageId);
+
+            // Vérifier que l'utilisateur est propriétaire du salon
+            $user = Auth::user();
+            if ($salon->id_owner !== $user->salon_owner?->id_owner) {
+                return response()->json([
+                    'success' => false,
+                    'message' => 'Accès refusé',
+                ], 403);
+            }
+
+            // Enlever le flag cover des autres images
+            SalonImage::where('id_salon', $id)->update(['is_cover' => false]);
+
+            // Ajouter le flag cover à cette image
+            $image->update(['is_cover' => true]);
+
+            ActivityLog::create([
+                'id_user' => $user->id_user,
+                'action' => 'SALON_COVER_UPDATED',
+                'description' => 'Updated salon cover for ' . $salon->name,
+                'status' => 'success',
+                'ip_address' => $request->ip(),
+            ]);
+
+            return response()->json([
+                'success' => true,
+                'message' => 'Couverture du salon mise à jour',
+                'data' => $image,
+            ]);
+        } catch (\Exception $e) {
+            return response()->json([
+                'success' => false,
+                'message' => 'Erreur lors de la mise à jour de la couverture',
+                'error' => $e->getMessage(),
+            ], 500);
+        }
     }
 }
