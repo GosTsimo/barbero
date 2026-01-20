@@ -1092,7 +1092,7 @@ class ReservationController extends Controller
             // Get barbers who offer this service in this salon
             $barbers = Barber::where('id_salon', $id_salon)
                 ->whereHas('services', function ($query) use ($id_service) {
-                    $query->where('id_service', $id_service);
+                    $query->where('services.id_service', $id_service);
                 })
                 ->with('user')
                 ->get()
