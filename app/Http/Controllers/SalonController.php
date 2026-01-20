@@ -1009,7 +1009,7 @@ class SalonController extends Controller
     {
         try {
             $salon = Salon::findOrFail($id);
-            $image = SalonImage::where('id_salon', $id)->findOrFail($imageId);
+            $image = SalonImage::where('id_salon', $id)->where('id_salon_image', $imageId)->firstOrFail();
 
             // Vérifier que l'utilisateur est propriétaire du salon
             $user = Auth::user();
@@ -1148,7 +1148,7 @@ class SalonController extends Controller
     {
         try {
             $salon = Salon::findOrFail($id);
-            $image = SalonImage::where('id_salon', $id)->findOrFail($imageId);
+            $image = SalonImage::where('id_salon', $id)->where('id_salon_image', $imageId)->firstOrFail();
 
             // Vérifier que l'utilisateur est propriétaire du salon
             $user = Auth::user();
