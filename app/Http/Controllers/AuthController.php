@@ -427,12 +427,70 @@ class AuthController extends Controller
      */
     public function logout()
     {
-        auth('sanctum')->user()->tokens()->delete();
+        $user = auth('sanctum')->user();
 
-        return response()->json([
-            'success' => true,
-            'message' => 'Déconnexion réussie'
-        ], 200);
+        if (!$user) {
+            return response()->json([
+                'success' => false,
+                'message' => 'Non authentifié'
+            ], 401);
+        }
+
+        try {
+            // Supprimer tous les tokens Sanctum
+            $user->tokens()->delete();
+
+            // Invalider la session actuelle dans user_sessions
+            $token = request()->bearerToken();
+            if ($token) {
+                $tokenHash = hash('sha256', $token);
+                UserSession::where('id_user', $user->id_user)
+                    ->where('token_hash', $tokenHash)
+                    ->update(['is_active' => false]);
+            }
+
+            // Enregistrer la déconnexion
+            ActivityLog::create([
+                'log_name' => 'auth',
+                'action' => 'logout',
+                'description' => 'Déconnexion réussie',
+                'causer_type' => 'App\Models\User',
+                'causer_id' => $user->id_user,
+                'subject_type' => 'App\Models\User',
+                'subject_id' => $user->id_user,
+                'ip_address' => request()->ip(),
+                'status' => 'success',
+            ]);
+
+            SystemLog::create([
+                'id_user' => $user->id_user,
+                'action_type' => 'user_logout',
+                'table_name' => 'users',
+                'record_id' => $user->id_user,
+                'ip_address' => request()->ip(),
+                'user_agent' => request()->userAgent(),
+            ]);
+
+            return response()->json([
+                'success' => true,
+                'message' => 'Déconnexion réussie'
+            ], 200);
+        } catch (\Exception $e) {
+            SystemLog::create([
+                'id_user' => $user->id_user,
+                'action_type' => 'logout_error',
+                'table_name' => 'users',
+                'record_id' => $user->id_user,
+                'ip_address' => request()->ip(),
+                'user_agent' => request()->userAgent(),
+            ]);
+
+            return response()->json([
+                'success' => false,
+                'message' => 'Erreur lors de la déconnexion',
+                'error' => $e->getMessage()
+            ], 500);
+        }
     }
 
     /**
