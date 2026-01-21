@@ -96,6 +96,7 @@ Route::middleware('auth:sanctum')->group(function () {
             Route::get('/{id}', [\App\Http\Controllers\BarberController::class, 'show'])->name('show');
             Route::put('/{id}', [\App\Http\Controllers\BarberController::class, 'update'])->name('update');
             Route::delete('/{id}', [\App\Http\Controllers\BarberController::class, 'destroy'])->name('destroy');
+            Route::post('/{id}/services', [\App\Http\Controllers\BarberController::class, 'attachServicesToBarber'])->name('services.attach');
             Route::get('/service/{id_service}', [\App\Http\Controllers\BarberController::class, 'getBarbersByService'])->name('by-service');
             Route::get('/{id}/services', [\App\Http\Controllers\BarberController::class, 'getBarberServices'])->name('services');
             Route::get('/{id}/schedule', [\App\Http\Controllers\BarberController::class, 'getSchedule'])->name('schedule');

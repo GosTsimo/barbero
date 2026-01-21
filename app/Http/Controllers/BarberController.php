@@ -584,6 +584,126 @@ class BarberController extends Controller
     }
 
     /**
+     * Attach services to barber (by the barber themselves)
+     * POST /api/barbers/{id}/services
+     */
+    public function attachServicesToBarber($id, Request $request): JsonResponse
+    {
+        try {
+            $user = Auth::user();
+            $barber = Barber::find($id);
+
+            if (!$barber) {
+                return response()->json([
+                    'success' => false,
+                    'message' => 'Coiffeur non trouvé',
+                    'error_code' => 'BARBER_NOT_FOUND',
+                ], 404);
+            }
+
+            // Authorization: Barber can only add services to their own profile
+            // OR admin/salon_owner can add services to any barber in their salon
+            if (RoleChecker::hasRole($user, 'barber')) {
+                // Barber can only manage their own services
+                $userBarber = Barber::where('id_user', $user->id_user)->first();
+                if (!$userBarber || $userBarber->id_barber !== $barber->id_barber) {
+                    return response()->json([
+                        'success' => false,
+                        'message' => 'Vous pouvez seulement gérer vos propres services',
+                        'error_code' => 'UNAUTHORIZED',
+                    ], 403);
+                }
+            } elseif (RoleChecker::hasAnyRole($user, ['admin', 'salon_owner'])) {
+                // Admin can do anything, salon owner can only manage barbers in their salon
+                if (RoleChecker::hasRole($user, 'salon_owner') && !RoleChecker::hasRole($user, 'admin')) {
+                    $salonOwner = \App\Models\SalonOwner::where('id_user', $user->id_user)->first();
+                    if (!$salonOwner || !in_array($barber->id_salon, $salonOwner->salons()->pluck('id_salon')->toArray())) {
+                        return response()->json([
+                            'success' => false,
+                            'message' => 'Vous pouvez seulement gérer les services des coiffeurs dans votre salon',
+                            'error_code' => 'UNAUTHORIZED',
+                        ], 403);
+                    }
+                }
+            } else {
+                return response()->json([
+                    'success' => false,
+                    'message' => 'Vous n\'êtes pas autorisé à effectuer cette action',
+                    'error_code' => 'UNAUTHORIZED',
+                ], 403);
+            }
+
+            // Validate services array
+            $services = $request->input('services', []);
+            if (empty($services)) {
+                return response()->json([
+                    'success' => false,
+                    'message' => 'Au moins un service est requis',
+                    'error_code' => 'VALIDATION_ERROR',
+                ], 422);
+            }
+
+            // Verify all services exist and belong to the same salon
+            $validServices = Service::whereIn('id_service', $services)
+                ->where('id_salon', $barber->id_salon)
+                ->pluck('id_service')
+                ->toArray();
+
+            if (count($validServices) !== count($services)) {
+                return response()->json([
+                    'success' => false,
+                    'message' => 'Un ou plusieurs services n\'existent pas ou n\'appartiennent pas à ce salon',
+                    'error_code' => 'INVALID_SERVICES',
+                ], 422);
+            }
+
+            // Attach services (add without removing existing)
+            $barber->services()->attach($services);
+
+            ActivityLog::create([
+                'log_name' => 'barber',
+                'action' => 'attach_services',
+                'description' => 'Services ajoutés au coiffeur: ' . $barber->user->name,
+                'causer_type' => 'App\Models\User',
+                'causer_id' => $user->id_user,
+                'subject_type' => 'App\Models\Barber',
+                'subject_id' => $barber->id_barber,
+                'ip_address' => request()->ip(),
+                'user_agent' => request()->userAgent(),
+                'status' => 'success',
+            ]);
+
+            return response()->json([
+                'success' => true,
+                'message' => 'Services ajoutés avec succès',
+                'data' => [
+                    'barber_id' => $barber->id_barber,
+                    'services' => $barber->services()->pluck('id_service')->toArray(),
+                    'count' => $barber->services()->count(),
+                ],
+            ], 201);
+        } catch (\Exception $e) {
+            $user = Auth::user();
+
+            SystemLog::create([
+                'id_user' => $user->id_user ?? null,
+                'action_type' => 'attach_services_error',
+                'table_name' => 'barbers',
+                'record_id' => $id,
+                'ip_address' => request()->ip(),
+                'user_agent' => request()->userAgent(),
+            ]);
+
+            return response()->json([
+                'success' => false,
+                'message' => 'Erreur lors de l\'ajout des services',
+                'error_code' => 'ATTACH_SERVICES_ERROR',
+                'error' => $e->getMessage(),
+            ], 500);
+        }
+    }
+
+    /**
      * Get services offered by the authenticated barber
      * GET /api/barber/services
      */
