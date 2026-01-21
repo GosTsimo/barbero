@@ -678,7 +678,7 @@ class BarberController extends Controller
                 'message' => 'Services ajoutés avec succès',
                 'data' => [
                     'barber_id' => $barber->id_barber,
-                    'services' => $barber->services()->pluck('id_service')->toArray(),
+                    'services' => $barber->services()->pluck('services.id_service')->toArray(),
                     'count' => $barber->services()->count(),
                 ],
             ], 201);
