@@ -634,7 +634,7 @@ class BarberController extends Controller
             }
 
             // Check if service is attached to barber
-            $isAttached = $barber->services()->where('id_service', $service_id)->exists();
+            $isAttached = $barber->services()->where('services.id_service', $service_id)->exists();
             if (!$isAttached) {
                 return response()->json([
                     'success' => false,
