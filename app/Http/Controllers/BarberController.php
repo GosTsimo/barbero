@@ -657,8 +657,8 @@ class BarberController extends Controller
                 ], 422);
             }
 
-            // Attach services (add without removing existing)
-            $barber->services()->attach($services);
+            // Attach services (add without removing existing, ignore duplicates)
+            $barber->services()->syncWithoutDetaching($services);
 
             ActivityLog::create([
                 'log_name' => 'barber',
