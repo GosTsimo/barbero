@@ -306,6 +306,7 @@ Route::middleware('auth:sanctum')->group(function () {
         Route::prefix('salons')->name('salons.')->group(function () {
             Route::get('/{id_salon}/availability-slots', [\App\Http\Controllers\ReservationController::class, 'getAvailableSlots'])->name('availability-slots');
             Route::get('/{id_salon}/services/{id_service}/available-barbers', [\App\Http\Controllers\ReservationController::class, 'getAvailableBarbers'])->name('available-barbers');
+            Route::get('/{id_salon}/services/{id_service}/barbers/{id_barber}/available-slots', [\App\Http\Controllers\ReservationController::class, 'getBarberServiceAvailableSlots'])->name('barber-service-slots');
         });
 
         // Routes pour les likes du portfolio

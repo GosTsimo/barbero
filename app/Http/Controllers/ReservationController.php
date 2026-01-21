@@ -997,6 +997,237 @@ class ReservationController extends Controller
     }
 
     /**
+     * Get available slots for a specific barber for a specific service
+     * GET /api/salons/{id_salon}/services/{id_service}/barbers/{id_barber}/available-slots
+     */
+    public function getBarberServiceAvailableSlots($id_salon, $id_service, $id_barber): JsonResponse
+    {
+        try {
+            $date = request('date');
+            $duration = request('duration', 30); // Default 30 minutes
+
+            if (!$date) {
+                return response()->json([
+                    'success' => false,
+                    'message' => 'La date est requise',
+                    'error_code' => 'DATE_REQUIRED',
+                ], 422);
+            }
+
+            // Verify salon exists
+            $salon = Salon::find($id_salon);
+            if (!$salon) {
+                return response()->json([
+                    'success' => false,
+                    'message' => 'Salon non trouvé',
+                    'error_code' => 'SALON_NOT_FOUND',
+                ], 404);
+            }
+
+            // Verify service exists and belongs to salon
+            $service = Service::where('id_service', $id_service)
+                ->where('id_salon', $id_salon)
+                ->first();
+
+            if (!$service) {
+                return response()->json([
+                    'success' => false,
+                    'message' => 'Service non trouvé dans ce salon',
+                    'error_code' => 'SERVICE_NOT_FOUND',
+                ], 404);
+            }
+
+            // Verify barber exists and belongs to salon
+            $barber = Barber::where('id_barber', $id_barber)
+                ->where('id_salon', $id_salon)
+                ->first();
+
+            if (!$barber) {
+                return response()->json([
+                    'success' => false,
+                    'message' => 'Coiffeur non trouvé dans ce salon',
+                    'error_code' => 'BARBER_NOT_FOUND',
+                ], 404);
+            }
+
+            // Verify barber offers this service
+            $offers = $barber->services()->where('services.id_service', $id_service)->exists();
+            if (!$offers) {
+                return response()->json([
+                    'success' => false,
+                    'message' => 'Ce coiffeur n\'offre pas ce service',
+                    'error_code' => 'SERVICE_NOT_OFFERED',
+                ], 404);
+            }
+
+            // Get salon availability for the day
+            $dayOfWeek = Carbon::parse($date)->dayOfWeek;
+            $availability = SalonAvailability::where('id_salon', $id_salon)
+                ->where('day_of_week', $dayOfWeek)
+                ->first();
+
+            if (!$availability || $availability->is_closed) {
+                return response()->json([
+                    'success' => true,
+                    'message' => 'Aucun créneau disponible',
+                    'data' => [
+                        'date' => $date,
+                        'barber' => [
+                            'id_barber' => $barber->id_barber,
+                            'name' => $barber->user->name,
+                        ],
+                        'service' => [
+                            'id_service' => $service->id_service,
+                            'name' => $service->name,
+                            'duration' => $service->duration,
+                        ],
+                        'salon_hours' => null,
+                        'available_slots' => [],
+                        'total_available' => 0,
+                    ],
+                ]);
+            }
+
+            // Check for salon closures
+            $closure = SalonClosure::where('id_salon', $id_salon)
+                ->where('closure_date', $date)
+                ->first();
+
+            if ($closure) {
+                return response()->json([
+                    'success' => true,
+                    'message' => 'Aucun créneau disponible',
+                    'data' => [
+                        'date' => $date,
+                        'barber' => [
+                            'id_barber' => $barber->id_barber,
+                            'name' => $barber->user->name,
+                        ],
+                        'service' => [
+                            'id_service' => $service->id_service,
+                            'name' => $service->name,
+                            'duration' => $service->duration,
+                        ],
+                        'salon_hours' => null,
+                        'available_slots' => [],
+                        'total_available' => 0,
+                    ],
+                ]);
+            }
+
+            // Use service duration if not specified
+            $slotDuration = $service->duration ?? $duration;
+
+            // Get barber's blocked times for this date
+            $blockedTimes = \App\Models\BlockedTime::where('id_barber', $id_barber)
+                ->where('block_date', $date)
+                ->get();
+
+            // Generate available slots
+            $slots = [];
+            $current = Carbon::createFromFormat('H:i:s', $availability->opening_time->format('H:i:s'));
+            $end = Carbon::createFromFormat('H:i:s', $availability->closing_time->format('H:i:s'));
+
+            while ($current->addMinutes($slotDuration)->lte($end)) {
+                $slotStart = $current->copy()->subMinutes($slotDuration)->format('H:i:s');
+                $slotEnd = $current->copy()->format('H:i:s');
+
+                // Check for barber's blocked times
+                $isBlocked = $blockedTimes->some(function ($block) use ($slotStart, $slotEnd) {
+                    $blockStart = $block->start_time->format('H:i:s');
+                    $blockEnd = $block->end_time->format('H:i:s');
+                    
+                    // Check if slot overlaps with blocked time
+                    return !($slotEnd <= $blockStart || $slotStart >= $blockEnd);
+                });
+
+                if ($isBlocked) {
+                    continue; // Skip this slot if barber is blocked
+                }
+
+                // Check for conflicts with this specific barber's reservations
+                $conflict = Reservation::where('id_salon', $id_salon)
+                    ->where('reservation_date', $date)
+                    ->whereNotIn('status', ['CANCELLED', 'REJECTED'])
+                    ->whereHas('services', function ($query) use ($id_barber) {
+                        $query->where('id_barber', $id_barber);
+                    })
+                    ->where(function ($query) use ($slotStart, $slotEnd) {
+                        $query->whereBetween('start_time', [$slotStart, $slotEnd])
+                            ->orWhereBetween('end_time', [$slotStart, $slotEnd])
+                            ->orWhere(function ($q) use ($slotStart, $slotEnd) {
+                                $q->where('start_time', '<=', $slotStart)
+                                    ->where('end_time', '>=', $slotEnd);
+                            });
+                    })
+                    ->exists();
+
+                if (!$conflict) {
+                    $slots[] = [
+                        'start_time' => $slotStart,
+                        'end_time' => $slotEnd,
+                        'duration_minutes' => $slotDuration,
+                    ];
+                }
+            }
+
+            return response()->json([
+                'success' => true,
+                'message' => 'Créneaux disponibles récupérés avec succès',
+                'data' => [
+                    'date' => $date,
+                    'barber' => [
+                        'id_barber' => $barber->id_barber,
+                        'name' => $barber->user->name,
+                        'years_of_experience' => $barber->years_of_experience,
+                    ],
+                    'service' => [
+                        'id_service' => $service->id_service,
+                        'name' => $service->name,
+                        'duration' => $service->duration,
+                        'price' => $service->price,
+                    ],
+                    'salon' => [
+                        'id_salon' => $salon->id_salon,
+                        'name' => $salon->name,
+                    ],
+                    'salon_hours' => [
+                        'opening_time' => $availability->opening_time->format('H:i:s'),
+                        'closing_time' => $availability->closing_time->format('H:i:s'),
+                    ],
+                    'barber_blocked_times' => $blockedTimes->map(function ($block) {
+                        return [
+                            'start_time' => $block->start_time->format('H:i:s'),
+                            'end_time' => $block->end_time->format('H:i:s'),
+                            'reason' => $block->reason,
+                            'description' => $block->description,
+                        ];
+                    })->values()->toArray(),
+                    'available_slots' => $slots,
+                    'total_available' => count($slots),
+                ],
+            ]);
+        } catch (\Exception $e) {
+            $user = Auth::user();
+
+            SystemLog::create([
+                'id_user' => $user->id_user ?? null,
+                'action_type' => 'get_barber_service_slots_error',
+                'table_name' => 'reservations',
+                'ip_address' => request()->ip(),
+                'user_agent' => request()->userAgent(),
+            ]);
+
+            return response()->json([
+                'success' => false,
+                'message' => 'Erreur lors de la récupération des créneaux',
+                'error_code' => 'GET_BARBER_SLOTS_ERROR',
+                'error' => $e->getMessage(),
+            ], 500);
+        }
+    }
+
+    /**
      * Format reservation data for response
      */
     private function formatReservationData($reservation): array
