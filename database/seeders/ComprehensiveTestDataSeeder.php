@@ -89,6 +89,32 @@ class ComprehensiveTestDataSeeder extends Seeder
             ]
         );
 
+        // Create salon availabilities (Monday-Saturday 09:00-19:00)
+        foreach ([1, 2, 3, 4, 5, 6] as $dayOfWeek) {
+            \App\Models\SalonAvailability::firstOrCreate(
+                ['id_salon' => $salon1->id_salon, 'day_of_week' => $dayOfWeek],
+                [
+                    'id_salon' => $salon1->id_salon,
+                    'day_of_week' => $dayOfWeek,
+                    'opening_time' => '09:00:00',
+                    'closing_time' => '19:00:00',
+                    'is_closed' => false,
+                ]
+            );
+        }
+
+        // Sunday closed
+        \App\Models\SalonAvailability::firstOrCreate(
+            ['id_salon' => $salon1->id_salon, 'day_of_week' => 0],
+            [
+                'id_salon' => $salon1->id_salon,
+                'day_of_week' => 0,
+                'opening_time' => '00:00:00',
+                'closing_time' => '00:00:00',
+                'is_closed' => true,
+            ]
+        );
+
         // Create barber 1 - Mohammed
         $barber1User = User::firstOrCreate(
             ['email' => 'mohammed.barber@barbero.com'],
