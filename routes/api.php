@@ -99,6 +99,8 @@ Route::middleware('auth:sanctum')->group(function () {
             Route::post('/{id}/services', [\App\Http\Controllers\BarberController::class, 'attachServicesToBarber'])->name('services.attach');
             Route::get('/service/{id_service}', [\App\Http\Controllers\BarberController::class, 'getBarbersByService'])->name('by-service');
             Route::get('/{id}/services', [\App\Http\Controllers\BarberController::class, 'getBarberServices'])->name('services');
+            Route::delete('/{id}/services/{service_id}', [\App\Http\Controllers\BarberController::class, 'detachServiceFromBarber'])->name('services.detach-one');
+            Route::delete('/{id}/services', [\App\Http\Controllers\BarberController::class, 'detachAllServicesFromBarber'])->name('services.detach-all');
             Route::get('/{id}/schedule', [\App\Http\Controllers\BarberController::class, 'getSchedule'])->name('schedule');
             Route::post('/{barberId}/portfolio', [\App\Http\Controllers\BarberController::class, 'storePortfolio'])->where('barberId', '[0-9]+')->name('portfolio.store');
             Route::put('/{barberId}/portfolio/{portfolioId}', [\App\Http\Controllers\BarberController::class, 'updatePortfolio'])->where(['barberId' => '[0-9]+', 'portfolioId' => '[0-9]+'])->name('portfolio.update');

@@ -584,6 +584,212 @@ class BarberController extends Controller
     }
 
     /**
+     * Detach service from barber
+     * DELETE /api/barbers/{id}/services/{service_id}
+     */
+    public function detachServiceFromBarber($id, $service_id, Request $request): JsonResponse
+    {
+        try {
+            $user = Auth::user();
+            $barber = Barber::find($id);
+
+            if (!$barber) {
+                return response()->json([
+                    'success' => false,
+                    'message' => 'Coiffeur non trouvé',
+                    'error_code' => 'BARBER_NOT_FOUND',
+                ], 404);
+            }
+
+            // Authorization: Barber can only remove services from their own profile
+            // OR admin/salon_owner can remove services from any barber in their salon
+            if (RoleChecker::hasRole($user, 'barber')) {
+                // Barber can only manage their own services
+                $userBarber = Barber::where('id_user', $user->id_user)->first();
+                if (!$userBarber || $userBarber->id_barber !== $barber->id_barber) {
+                    return response()->json([
+                        'success' => false,
+                        'message' => 'Vous pouvez seulement gérer vos propres services',
+                        'error_code' => 'UNAUTHORIZED',
+                    ], 403);
+                }
+            } elseif (RoleChecker::hasAnyRole($user, ['admin', 'salon_owner'])) {
+                // Admin can do anything, salon owner can only manage barbers in their salon
+                if (RoleChecker::hasRole($user, 'salon_owner') && !RoleChecker::hasRole($user, 'admin')) {
+                    $salonOwner = \App\Models\SalonOwner::where('id_user', $user->id_user)->first();
+                    if (!$salonOwner || !in_array($barber->id_salon, $salonOwner->salons()->pluck('id_salon')->toArray())) {
+                        return response()->json([
+                            'success' => false,
+                            'message' => 'Vous pouvez seulement gérer les services des coiffeurs dans votre salon',
+                            'error_code' => 'UNAUTHORIZED',
+                        ], 403);
+                    }
+                }
+            } else {
+                return response()->json([
+                    'success' => false,
+                    'message' => 'Vous n\'êtes pas autorisé à effectuer cette action',
+                    'error_code' => 'UNAUTHORIZED',
+                ], 403);
+            }
+
+            // Check if service is attached to barber
+            $isAttached = $barber->services()->where('id_service', $service_id)->exists();
+            if (!$isAttached) {
+                return response()->json([
+                    'success' => false,
+                    'message' => 'Ce service n\'est pas associé à ce coiffeur',
+                    'error_code' => 'SERVICE_NOT_ATTACHED',
+                ], 404);
+            }
+
+            // Detach the service
+            $barber->services()->detach($service_id);
+
+            ActivityLog::create([
+                'log_name' => 'barber',
+                'action' => 'detach_service',
+                'description' => 'Service supprimé du coiffeur: ' . $barber->user->name . ' (Service ID: ' . $service_id . ')',
+                'causer_type' => 'App\Models\User',
+                'causer_id' => $user->id_user,
+                'subject_type' => 'App\Models\Barber',
+                'subject_id' => $barber->id_barber,
+                'ip_address' => request()->ip(),
+                'user_agent' => request()->userAgent(),
+                'status' => 'success',
+            ]);
+
+            return response()->json([
+                'success' => true,
+                'message' => 'Service supprimé avec succès',
+                'data' => [
+                    'barber_id' => $barber->id_barber,
+                    'service_id' => $service_id,
+                    'remaining_services' => $barber->services()->pluck('services.id_service')->toArray(),
+                    'count' => $barber->services()->count(),
+                ],
+            ]);
+        } catch (\Exception $e) {
+            $user = Auth::user();
+
+            SystemLog::create([
+                'id_user' => $user->id_user ?? null,
+                'action_type' => 'detach_service_error',
+                'table_name' => 'barbers',
+                'record_id' => $id,
+                'ip_address' => request()->ip(),
+                'user_agent' => request()->userAgent(),
+            ]);
+
+            return response()->json([
+                'success' => false,
+                'message' => 'Erreur lors de la suppression du service',
+                'error_code' => 'DETACH_SERVICE_ERROR',
+                'error' => $e->getMessage(),
+            ], 500);
+        }
+    }
+
+    /**
+     * Detach all services from barber
+     * DELETE /api/barbers/{id}/services
+     */
+    public function detachAllServicesFromBarber($id, Request $request): JsonResponse
+    {
+        try {
+            $user = Auth::user();
+            $barber = Barber::find($id);
+
+            if (!$barber) {
+                return response()->json([
+                    'success' => false,
+                    'message' => 'Coiffeur non trouvé',
+                    'error_code' => 'BARBER_NOT_FOUND',
+                ], 404);
+            }
+
+            // Authorization: Barber can only remove services from their own profile
+            // OR admin/salon_owner can remove services from any barber in their salon
+            if (RoleChecker::hasRole($user, 'barber')) {
+                // Barber can only manage their own services
+                $userBarber = Barber::where('id_user', $user->id_user)->first();
+                if (!$userBarber || $userBarber->id_barber !== $barber->id_barber) {
+                    return response()->json([
+                        'success' => false,
+                        'message' => 'Vous pouvez seulement gérer vos propres services',
+                        'error_code' => 'UNAUTHORIZED',
+                    ], 403);
+                }
+            } elseif (RoleChecker::hasAnyRole($user, ['admin', 'salon_owner'])) {
+                // Admin can do anything, salon owner can only manage barbers in their salon
+                if (RoleChecker::hasRole($user, 'salon_owner') && !RoleChecker::hasRole($user, 'admin')) {
+                    $salonOwner = \App\Models\SalonOwner::where('id_user', $user->id_user)->first();
+                    if (!$salonOwner || !in_array($barber->id_salon, $salonOwner->salons()->pluck('id_salon')->toArray())) {
+                        return response()->json([
+                            'success' => false,
+                            'message' => 'Vous pouvez seulement gérer les services des coiffeurs dans votre salon',
+                            'error_code' => 'UNAUTHORIZED',
+                        ], 403);
+                    }
+                }
+            } else {
+                return response()->json([
+                    'success' => false,
+                    'message' => 'Vous n\'êtes pas autorisé à effectuer cette action',
+                    'error_code' => 'UNAUTHORIZED',
+                ], 403);
+            }
+
+            $previousServices = $barber->services()->pluck('services.id_service')->toArray();
+
+            // Detach all services
+            $barber->services()->detach();
+
+            ActivityLog::create([
+                'log_name' => 'barber',
+                'action' => 'detach_all_services',
+                'description' => 'Tous les services supprimés du coiffeur: ' . $barber->user->name,
+                'causer_type' => 'App\Models\User',
+                'causer_id' => $user->id_user,
+                'subject_type' => 'App\Models\Barber',
+                'subject_id' => $barber->id_barber,
+                'ip_address' => request()->ip(),
+                'user_agent' => request()->userAgent(),
+                'status' => 'success',
+            ]);
+
+            return response()->json([
+                'success' => true,
+                'message' => 'Tous les services ont été supprimés',
+                'data' => [
+                    'barber_id' => $barber->id_barber,
+                    'removed_services' => $previousServices,
+                    'removed_count' => count($previousServices),
+                    'remaining_services' => [],
+                ],
+            ]);
+        } catch (\Exception $e) {
+            $user = Auth::user();
+
+            SystemLog::create([
+                'id_user' => $user->id_user ?? null,
+                'action_type' => 'detach_all_services_error',
+                'table_name' => 'barbers',
+                'record_id' => $id,
+                'ip_address' => request()->ip(),
+                'user_agent' => request()->userAgent(),
+            ]);
+
+            return response()->json([
+                'success' => false,
+                'message' => 'Erreur lors de la suppression des services',
+                'error_code' => 'DETACH_ALL_SERVICES_ERROR',
+                'error' => $e->getMessage(),
+            ], 500);
+        }
+    }
+
+    /**
      * Attach services to barber (by the barber themselves)
      * POST /api/barbers/{id}/services
      */
