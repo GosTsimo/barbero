@@ -31,7 +31,7 @@ class CreateSalonRequest extends FormRequest
             'email' => 'required|email|max:255',
             'currency' => 'required|string|size:3',
             'cancellation_window_hours' => 'required|integer|min:0|max:720',
-            'price_range' => 'nullable|string|in:budget,standard,premium,luxury',
+            'price_range' => 'nullable|string|in:budget,mid,premium,luxury',
             'capacity' => 'nullable|integer|min:1|max:10000',
             'status' => 'nullable|string|in:PENDING,APPROVED,REJECTED,SUSPENDED',
         ];
@@ -66,7 +66,7 @@ class CreateSalonRequest extends FormRequest
             'cancellation_window_hours.integer' => 'La fenêtre d\'annulation doit être un nombre entier',
             'cancellation_window_hours.min' => 'La fenêtre d\'annulation doit être au minimum 0',
             'cancellation_window_hours.max' => 'La fenêtre d\'annulation ne doit pas dépasser 720 heures',
-            'price_range.in' => 'La gamme de prix doit être l\'une des suivantes: budget, standard, premium, luxury',
+            'price_range.in' => 'La gamme de prix doit être l\'une des suivantes: budget, mid, premium, luxury',
             'capacity.integer' => 'La capacité doit être un nombre entier',
             'capacity.min' => 'La capacité doit être au minimum 1',
             'capacity.max' => 'La capacité ne doit pas dépasser 10000',
