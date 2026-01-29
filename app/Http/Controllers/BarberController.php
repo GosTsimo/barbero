@@ -927,7 +927,21 @@ class BarberController extends Controller
                 ], 403);
             }
 
-            $barber = Barber::where('id_user', $user->id_user)->firstOrFail();
+            // Get barber profile for this user
+            $barber = Barber::where('id_user', $user->id_user)->first();
+            
+            // If barber profile not found, return specific error
+            if (!$barber) {
+                return response()->json([
+                    'success' => false,
+                    'message' => 'Profil coiffeur non trouvé. Assurez-vous que votre compte coiffeur est correctement configuré.',
+                    'error_code' => 'BARBER_PROFILE_NOT_FOUND',
+                    'debug' => [
+                        'user_id' => $user->id_user,
+                        'user_role' => $user->primary_role,
+                    ],
+                ], 404);
+            }
 
             // Get services offered by this barber
             $services = $barber->services()
