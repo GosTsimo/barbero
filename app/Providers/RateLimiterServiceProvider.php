@@ -141,5 +141,33 @@ class RateLimiterServiceProvider extends ServiceProvider
                     ], 429, $headers);
                 });
         });
+
+        // Rate limiter pour la création de réservations walk-in (60 par minute par utilisateur/IP)
+        RateLimiter::for('walk-in-creation', function (Request $request) {
+            return Limit::perMinute(60)
+                ->by($request->user()?->id_user ?: $request->ip())
+                ->response(function (Request $request, array $headers) {
+                    return response()->json([
+                        'success' => false,
+                        'message' => 'Trop de réservations walk-in créées. Veuillez réessayer plus tard.',
+                        'error_code' => 'WALK_IN_CREATION_RATE_LIMITED',
+                        'retry_after' => $headers['Retry-After'] ?? 60,
+                    ], 429, $headers);
+                });
+        });
+
+        // Rate limiter pour la fusion de compte invité (60 par minute par utilisateur/IP)
+        RateLimiter::for('merge-guest', function (Request $request) {
+            return Limit::perMinute(60)
+                ->by($request->user()?->id_user ?: $request->ip())
+                ->response(function (Request $request, array $headers) {
+                    return response()->json([
+                        'success' => false,
+                        'message' => 'Trop de tentatives de fusion de compte. Veuillez réessayer plus tard.',
+                        'error_code' => 'MERGE_GUEST_RATE_LIMITED',
+                        'retry_after' => $headers['Retry-After'] ?? 60,
+                    ], 429, $headers);
+                });
+        });
     }
 }
