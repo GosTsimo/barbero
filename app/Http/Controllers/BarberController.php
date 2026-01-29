@@ -1707,8 +1707,9 @@ class BarberController extends Controller
 
             // Generate available slots based on salon hours and existing appointments
             $slots = [];
-            $openingTime = Carbon::parse($date . ' ' . $availability->opening_time);
-            $closingTime = Carbon::parse($date . ' ' . $availability->closing_time);
+            // Extract just the time from opening_time and closing_time (they're datetime objects)
+            $openingTime = Carbon::parse($date . ' ' . $availability->opening_time->format('H:i:s'));
+            $closingTime = Carbon::parse($date . ' ' . $availability->closing_time->format('H:i:s'));
             $slotDuration = 60; // Default slot duration in minutes
 
             // Get barber's appointments for the day
