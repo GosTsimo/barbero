@@ -14,6 +14,7 @@ use App\Models\ActivityLog;
 use App\Models\SystemLog;
 use App\Http\Requests\CreateReservationRequest;
 use App\Http\Requests\UpdateReservationRequest;
+use App\Http\Requests\CreateWalkInReservationRequest;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Auth;
@@ -1854,5 +1855,252 @@ class ReservationController extends Controller
                 'error' => $e->getMessage(),
             ], 500);
         }
+    }
+
+    /**
+     * Create walk-in reservation (guest client)
+     * POST /api/reservations/walk-in
+     * 
+     * Authorized: Salon Owner or Barber of the salon
+     */
+    public function createWalkIn(\App\Http\Requests\CreateWalkInReservationRequest $request): JsonResponse
+    {
+        try {
+            \Illuminate\Support\Facades\DB::beginTransaction();
+
+            $user = Auth::user();
+            
+            // Check authorization: Must be salon owner or the barber
+            $salonOwner = SalonOwner::where('id_user', $user->id_user)->first();
+            $barber = Barber::where('id_user', $user->id_user)->first();
+
+            $isBarber = ($barber && $barber->id_barber == $request->id_barber);
+            $isSalonOwner = false;
+
+            if ($salonOwner) {
+                // Verify salon owner owns this salon
+                $ownsSalon = $salonOwner->salons()->where('id_salon', $request->id_salon)->exists();
+                if ($ownsSalon) {
+                    // Verify barber belongs to this salon
+                    $isSalonOwner = Barber::where('id_barber', $request->id_barber)
+                        ->where('id_salon', $request->id_salon)
+                        ->exists();
+                }
+            }
+
+            if (!($isBarber || $isSalonOwner)) {
+                return response()->json([
+                    'success' => false,
+                    'message' => 'Vous n\'êtes pas autorisé à créer un walk-in',
+                    'error_code' => 'UNAUTHORIZED',
+                ], 403);
+            }
+
+            // Verify salon exists
+            $salon = Salon::find($request->id_salon);
+            if (!$salon) {
+                return response()->json([
+                    'success' => false,
+                    'message' => 'Salon non trouvé',
+                    'error_code' => 'SALON_NOT_FOUND',
+                ], 404);
+            }
+
+            // Verify barber exists and belongs to salon
+            $barberToReserve = Barber::where('id_barber', $request->id_barber)
+                ->where('id_salon', $request->id_salon)
+                ->first();
+
+            if (!$barberToReserve) {
+                return response()->json([
+                    'success' => false,
+                    'message' => 'Le barbier n\'existe pas ou ne travaille pas dans ce salon',
+                    'error_code' => 'BARBER_NOT_FOUND',
+                ], 404);
+            }
+
+            // Check salon availability for the date
+            $availability = SalonAvailability::where('id_salon', $request->id_salon)
+                ->where('day_of_week', Carbon::parse($request->reservation_date)->dayOfWeek)
+                ->first();
+
+            if (!$availability || $availability->is_closed) {
+                return response()->json([
+                    'success' => false,
+                    'message' => 'Le salon est fermé à cette date',
+                    'error_code' => 'SALON_CLOSED',
+                ], 422);
+            }
+
+            // Check salon closures
+            $closure = SalonClosure::where('id_salon', $request->id_salon)
+                ->where('closure_date', $request->reservation_date)
+                ->first();
+
+            if ($closure) {
+                return response()->json([
+                    'success' => false,
+                    'message' => 'Le salon est fermé à cette date',
+                    'error_code' => 'SALON_CLOSED',
+                ], 422);
+            }
+
+            // Check for time slot conflicts
+            $conflict = Reservation::where('id_salon', $request->id_salon)
+                ->where('reservation_date', $request->reservation_date)
+                ->whereNotIn('status', ['CANCELLED', 'REJECTED'])
+                ->where(function ($query) use ($request) {
+                    $query->whereBetween('start_time', [$request->start_time, $request->end_time])
+                        ->orWhereBetween('end_time', [$request->start_time, $request->end_time])
+                        ->orWhere(function ($q) use ($request) {
+                            $q->where('start_time', '<=', $request->start_time)
+                                ->where('end_time', '>=', $request->end_time);
+                        });
+                })
+                ->first();
+
+            if ($conflict) {
+                return response()->json([
+                    'success' => false,
+                    'message' => 'Ce créneau horaire est déjà réservé',
+                    'error_code' => 'TIME_SLOT_CONFLICT',
+                ], 422);
+            }
+
+            // Verify services exist and belong to salon
+            $services = Service::whereIn('id_service', $request->services)
+                ->where('id_salon', $request->id_salon)
+                ->get();
+
+            if ($services->count() !== count($request->services)) {
+                return response()->json([
+                    'success' => false,
+                    'message' => 'Un ou plusieurs services ne sont pas disponibles',
+                    'error_code' => 'SERVICE_NOT_AVAILABLE',
+                ], 422);
+            }
+
+            // Verify barber has all requested services
+            $barberServices = $barberToReserve->services()->pluck('id_service')->toArray();
+            foreach ($request->services as $serviceId) {
+                if (!in_array($serviceId, $barberServices)) {
+                    return response()->json([
+                        'success' => false,
+                        'message' => 'Le barbier n\'offre pas tous les services demandés',
+                        'error_code' => 'BARBER_SERVICE_UNAVAILABLE',
+                    ], 422);
+                }
+            }
+
+            // Create guest client profile
+            $guestClient = Client::create([
+                'id_user' => null,  // No user account
+                'is_guest' => true,
+                'guest_phone' => $request->guest_phone,
+                'guest_created_at' => now(),
+                'referral_code' => $this->generateReferralCode(),
+            ]);
+
+            // Calculate total price
+            $totalPrice = $services->sum('price');
+
+            // Create reservation with walk-in status
+            $reservation = Reservation::create([
+                'id_client' => $guestClient->id_clients,
+                'id_salon' => $request->id_salon,
+                'reservation_date' => $request->reservation_date,
+                'start_time' => $request->start_time,
+                'end_time' => $request->end_time,
+                'total_price' => $totalPrice,
+                'status' => 'CONFIRMED',  // Walk-ins are confirmed immediately
+                'is_walk_in' => true,
+                'source' => 'walk_in',
+                'status_notes' => $request->status_notes ?? null,
+            ]);
+
+            // Attach services
+            $orderIndex = 0;
+            foreach ($request->services as $serviceId) {
+                $service = $services->find($serviceId);
+                if ($service) {
+                    $reservation->services()->attach($serviceId, [
+                        'id_barber' => $request->id_barber,
+                        'price_at_booking' => $service->price,
+                        'duration_at_booking' => $service->duration,
+                        'order_index' => $orderIndex++,
+                        'status' => 'pending',
+                    ]);
+                }
+            }
+
+            // Log the action
+            ActivityLog::create([
+                'log_name' => 'reservation',
+                'action' => 'walk_in_created',
+                'description' => "Réservation walk-in créée pour {$request->guest_name}",
+                'causer_type' => 'App\Models\User',
+                'causer_id' => $user->id_user,
+                'subject_type' => 'App\Models\Reservation',
+                'subject_id' => $reservation->id_reservation,
+                'properties' => json_encode([
+                    'guest_name' => $request->guest_name,
+                    'guest_phone' => $request->guest_phone,
+                    'guest_client_id' => $guestClient->id_clients,
+                ]),
+                'ip_address' => request()->ip(),
+                'user_agent' => request()->userAgent(),
+                'status' => 'success',
+            ]);
+
+            \Illuminate\Support\Facades\DB::commit();
+
+            return response()->json([
+                'success' => true,
+                'message' => 'Réservation walk-in créée avec succès',
+                'data' => [
+                    'guest_profile' => [
+                        'id_clients' => $guestClient->id_clients,
+                        'id_user' => $guestClient->id_user,
+                        'is_guest' => $guestClient->is_guest,
+                        'name' => $request->guest_name,
+                        'phone' => $guestClient->guest_phone,
+                        'guest_created_at' => $guestClient->guest_created_at,
+                    ],
+                    'reservation' => $this->formatReservationData($reservation->load('services')),
+                ],
+            ], 201);
+
+        } catch (\Exception $e) {
+            \Illuminate\Support\Facades\DB::rollBack();
+            $user = Auth::user();
+
+            SystemLog::create([
+                'id_user' => $user->id_user ?? null,
+                'action_type' => 'walk_in_creation_error',
+                'table_name' => 'reservations',
+                'ip_address' => request()->ip(),
+                'user_agent' => request()->userAgent(),
+                'error_message' => $e->getMessage(),
+            ]);
+
+            return response()->json([
+                'success' => false,
+                'message' => 'Erreur lors de la création du walk-in',
+                'error_code' => 'WALK_IN_ERROR',
+                'error' => $e->getMessage(),
+            ], 500);
+        }
+    }
+
+    /**
+     * Generate unique referral code for guest
+     */
+    private function generateReferralCode(): string
+    {
+        $code = strtoupper(\Illuminate\Support\Str::random(8));
+        while (Client::where('referral_code', $code)->exists()) {
+            $code = strtoupper(\Illuminate\Support\Str::random(8));
+        }
+        return $code;
     }
 }

@@ -19,6 +19,7 @@ use App\Http\Requests\SendPasswordResetLinkRequest;
 use App\Http\Requests\VerifyResetCodeRequest;
 use App\Http\Requests\ConfirmPasswordResetRequest;
 use App\Http\Requests\CreateAdminRequest;
+use App\Http\Requests\MergeGuestAccountRequest;
 use Illuminate\Support\Facades\Hash;
 use Illuminate\Support\Facades\DB;
 
@@ -942,5 +943,151 @@ class AuthController extends Controller
                 'is_active' => $salon->is_active,
             ];
         })->toArray();
+    }
+
+    /**
+     * Merge guest account with registered user account
+     * POST /api/auth/merge-guest-account
+     * 
+     * Allows a registered user to claim their walk-in guest history
+     */
+    public function mergeGuestAccount(\App\Http\Requests\MergeGuestAccountRequest $request)
+    {
+        try {
+            DB::beginTransaction();
+
+            $user = auth('sanctum')->user();
+            if (!$user) {
+                return response()->json([
+                    'success' => false,
+                    'message' => 'Utilisateur non authentifié',
+                    'error_code' => 'UNAUTHENTICATED',
+                ], 401);
+            }
+
+            // Find guest profile by phone number
+            $guestClient = Client::where('guest_phone', $request->guest_phone)
+                ->where('is_guest', true)
+                ->first();
+
+            if (!$guestClient) {
+                return response()->json([
+                    'success' => false,
+                    'message' => 'Aucun profil invité trouvé avec ce numéro de téléphone',
+                    'error_code' => 'GUEST_NOT_FOUND',
+                ], 404);
+            }
+
+            // Verify phone number matches current user
+            if ($user->phone_number !== $request->guest_phone) {
+                return response()->json([
+                    'success' => false,
+                    'message' => 'Le numéro de téléphone ne correspond pas à votre compte',
+                    'error_code' => 'PHONE_MISMATCH',
+                ], 422);
+            }
+
+            // Check if user already has a registered client profile
+            $existingClient = Client::where('id_user', $user->id_user)
+                ->where('is_guest', false)
+                ->first();
+
+            if ($existingClient) {
+                return response()->json([
+                    'success' => false,
+                    'message' => 'Vous avez déjà un profil client enregistré',
+                    'error_code' => 'CLIENT_ALREADY_EXISTS',
+                ], 422);
+            }
+
+            // Get all guest reservations and statistics
+            $reservations = \App\Models\Reservation::where('id_client', $guestClient->id_clients)->get();
+            $totalSpent = $reservations->sum('total_price');
+            $visitCount = $reservations->count();
+            $lastVisitDate = $reservations->max('reservation_date');
+
+            // Update guest profile to registered user
+            $guestClient->update([
+                'id_user' => $user->id_user,
+                'is_guest' => false,
+                'guest_phone' => null,
+                'guest_created_at' => null,
+                'total_spent' => $totalSpent,
+                'number_of_visits' => $visitCount,
+                'last_visit_date' => $lastVisitDate,
+            ]);
+
+            // Log the merge action
+            ActivityLog::create([
+                'log_name' => 'auth',
+                'action' => 'guest_account_merged',
+                'description' => 'Compte invité fusionné avec compte utilisateur enregistré',
+                'causer_type' => 'App\Models\User',
+                'causer_id' => $user->id_user,
+                'subject_type' => 'App\Models\Client',
+                'subject_id' => $guestClient->id_clients,
+                'properties' => json_encode([
+                    'guest_phone' => $request->guest_phone,
+                    'reservations_merged' => $visitCount,
+                    'total_spent_merged' => $totalSpent,
+                ]),
+                'ip_address' => request()->ip(),
+                'user_agent' => request()->userAgent(),
+                'status' => 'success',
+            ]);
+
+            SystemLog::create([
+                'id_user' => $user->id_user,
+                'action_type' => 'guest_account_merged',
+                'table_name' => 'clients',
+                'record_id' => $guestClient->id_clients,
+                'ip_address' => request()->ip(),
+                'user_agent' => request()->userAgent(),
+            ]);
+
+            DB::commit();
+
+            return response()->json([
+                'success' => true,
+                'message' => 'Historique fusionné avec succès',
+                'data' => [
+                    'user' => [
+                        'id_user' => $user->id_user,
+                        'name' => $user->name,
+                        'email' => $user->email,
+                        'phone_number' => $user->phone_number,
+                        'primary_role' => $user->primary_role,
+                        'active_roles' => json_decode($user->active_roles),
+                    ],
+                    'merged_data' => [
+                        'reservations_count' => $visitCount,
+                        'total_spent' => $totalSpent,
+                        'visits' => $visitCount,
+                        'last_visit_date' => $lastVisitDate?->format('Y-m-d'),
+                        'guest_profile_id' => $guestClient->id_clients,
+                    ],
+                ],
+            ], 200);
+
+        } catch (\Exception $e) {
+            DB::rollBack();
+
+            $user = auth('sanctum')->user();
+            SystemLog::create([
+                'id_user' => $user?->id_user ?? null,
+                'action_type' => 'guest_account_merge_error',
+                'table_name' => 'clients',
+                'ip_address' => request()->ip(),
+                'user_agent' => request()->userAgent(),
+                'error_message' => $e->getMessage(),
+            ]);
+
+            return response()->json([
+                'success' => false,
+                'message' => 'Erreur lors de la fusion du compte',
+                'error_code' => 'MERGE_ERROR',
+                'error' => $e->getMessage(),
+            ], 500);
+        }
     }
 }

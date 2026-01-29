@@ -411,7 +411,8 @@ DROP TABLE IF EXISTS `clients`;
 /*!50503 SET character_set_client = utf8mb4 */;
 CREATE TABLE `clients` (
   `id_clients` bigint unsigned NOT NULL AUTO_INCREMENT,
-  `id_user` bigint unsigned NOT NULL,
+  `id_user` bigint unsigned DEFAULT NULL,
+  `is_guest` tinyint(1) NOT NULL DEFAULT '0' COMMENT 'True si profil invité (walk-in), false si client enregistré',
   `hair_type` enum('straight','wavy','curly','coily','kinky') COLLATE utf8mb4_unicode_ci DEFAULT NULL,
   `beard_type` enum('none','stubble','short','medium','long') COLLATE utf8mb4_unicode_ci DEFAULT NULL,
   `preferences` json DEFAULT NULL,
@@ -427,12 +428,17 @@ CREATE TABLE `clients` (
   `last_visit_date` date DEFAULT NULL,
   `referral_code` varchar(50) COLLATE utf8mb4_unicode_ci DEFAULT NULL,
   `referrals_count` int NOT NULL DEFAULT '0',
+  `guest_phone` varchar(20) COLLATE utf8mb4_unicode_ci DEFAULT NULL COMMENT 'Numéro de téléphone pour les clients invités',
+  `guest_created_at` timestamp NULL DEFAULT NULL COMMENT 'Timestamp de création du profil invité',
+  `created_at` timestamp NULL DEFAULT CURRENT_TIMESTAMP,
+  `updated_at` timestamp NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
   PRIMARY KEY (`id_clients`),
   UNIQUE KEY `id_clients_UNIQUE` (`id_clients`),
-  UNIQUE KEY `id_user_UNIQUE` (`id_user`),
   KEY `fk_clients_users_idx` (`id_user`),
   KEY `idx_is_vip` (`is_vip`),
   KEY `idx_city` (`city`),
+  KEY `idx_is_guest` (`is_guest`),
+  KEY `idx_guest_phone` (`guest_phone`),
   CONSTRAINT `fk_clients_users` FOREIGN KEY (`id_user`) REFERENCES `users` (`id_user`) ON DELETE CASCADE ON UPDATE CASCADE
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
 /*!40101 SET character_set_client = @saved_cs_client */;

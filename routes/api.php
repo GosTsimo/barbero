@@ -58,6 +58,9 @@ Route::middleware('auth:sanctum')->group(function () {
     Route::post('/auth/add-salon-owner-role', [AuthController::class, 'addSalonOwnerRole'])
         ->middleware('throttle:add-role')
         ->name('auth.add-salon-owner-role');
+    Route::post('/auth/merge-guest-account', [AuthController::class, 'mergeGuestAccount'])
+        ->middleware('throttle:merge-guest')
+        ->name('auth.merge-guest-account');
     Route::post('/auth/create-admin', [AuthController::class, 'createAdmin'])
         ->middleware(['throttle:create-admin', \App\Http\Middleware\AdminMiddleware::class])
         ->name('auth.create-admin');
@@ -291,6 +294,9 @@ Route::middleware('auth:sanctum')->group(function () {
         Route::prefix('reservations')->name('reservations.')->group(function () {
             Route::get('/', [\App\Http\Controllers\ReservationController::class, 'index'])->name('index');
             Route::post('/', [\App\Http\Controllers\ReservationController::class, 'store'])->name('store');
+            Route::post('/walk-in', [\App\Http\Controllers\ReservationController::class, 'createWalkIn'])
+                ->middleware('throttle:walk-in-creation')
+                ->name('walk-in');
             Route::get('/{id}', [\App\Http\Controllers\ReservationController::class, 'show'])->name('show');
             Route::put('/{id}', [\App\Http\Controllers\ReservationController::class, 'update'])->name('update');
             Route::patch('/{id}/status', [\App\Http\Controllers\ReservationController::class, 'updateStatus'])->name('update-status');
