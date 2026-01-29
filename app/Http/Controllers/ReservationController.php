@@ -1996,6 +1996,7 @@ class ReservationController extends Controller
             $guestClient = Client::create([
                 'id_user' => null,  // No user account
                 'is_guest' => true,
+                'name' => $request->guest_name,  // Store guest name
                 'guest_phone' => $request->guest_phone,
                 'guest_created_at' => now(),
                 'referral_code' => $this->generateReferralCode(),

@@ -1599,13 +1599,17 @@ class BarberController extends Controller
                     $price = (float)$service->price ?? 0;
                 }
 
+                // For walk-in reservations, use client name. Otherwise use user name
+                $clientName = $clientUser ? $clientUser->name : ($client->name ?? 'N/A');
+                $clientPhone = $clientUser ? $clientUser->phone_number : ($client->guest_phone ?? 'N/A');
+                
                 $data[] = [
                     'id' => $reservation->id_reservation,
                     'appointment_date' => $reservation->reservation_date->format('Y-m-d'),
                     'appointment_time' => $reservation->reservation_date->format('H:i'),
                     'duration' => $appointment->duration ?? 45,
-                    'client_name' => $clientUser ? $clientUser->name : 'Walk-in Guest',
-                    'client_phone' => $clientUser ? $clientUser->phone_number : ($client->guest_phone ?? 'N/A'),
+                    'client_name' => $clientName,
+                    'client_phone' => $clientPhone,
                     'is_vip' => (bool)($client->is_vip ?? false),
                     'service_name' => $service->name ?? 'N/A',
                     'price' => $price,
