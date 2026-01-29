@@ -1726,9 +1726,9 @@ class BarberController extends Controller
                 // Check if slot is available
                 $isBooked = false;
                 foreach ($appointments as $apt) {
-                    // Parse the reservation date + time from the reservation
-                    $aptStart = Carbon::parse($apt->reservation->reservation_date . ' ' . $apt->start_time);
-                    $aptEnd = Carbon::parse($apt->reservation->reservation_date . ' ' . $apt->end_time);
+                    // ReservationService.start_time and end_time are already datetime objects
+                    $aptStart = Carbon::parse($apt->start_time);
+                    $aptEnd = Carbon::parse($apt->end_time);
 
                     if (!($slotEnd->lte($aptStart) || $slotStart->gte($aptEnd))) {
                         $isBooked = true;
