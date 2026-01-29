@@ -9,6 +9,8 @@ namespace App\Models;
 use Carbon\Carbon;
 use Illuminate\Database\Eloquent\Collection;
 use Illuminate\Database\Eloquent\Model;
+use Illuminate\Contracts\Auth\Authenticatable;
+use Illuminate\Auth\Authenticatable as AuthenticatableTrait;
 use Laravel\Sanctum\HasApiTokens;
 
 /**
@@ -45,12 +47,18 @@ use Laravel\Sanctum\HasApiTokens;
  *
  * @package App\Models
  */
-class User extends Model
+class User extends Model implements Authenticatable
 {
-	use HasApiTokens;
+	use HasApiTokens, AuthenticatableTrait;
 
 	protected $table = 'users';
 	protected $primaryKey = 'id_user';
+	public $timestamps = true;
+
+	// Authentication configuration
+	protected $hidden = ['password_hash'];
+	protected $authPassword = 'password_hash';
+	protected $keyName = 'id_user';
 
 	protected $casts = [
 		'is_active' => 'bool',
