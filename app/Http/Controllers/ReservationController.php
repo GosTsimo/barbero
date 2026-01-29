@@ -1981,7 +1981,7 @@ class ReservationController extends Controller
             }
 
             // Verify barber has all requested services
-            $barberServices = $barberToReserve->services()->pluck('id_service')->toArray();
+            $barberServices = $barberToReserve->services()->select('services.id_service')->pluck('services.id_service')->toArray();
             foreach ($request->services as $serviceId) {
                 if (!in_array($serviceId, $barberServices)) {
                     return response()->json([
