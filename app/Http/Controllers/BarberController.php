@@ -918,12 +918,25 @@ class BarberController extends Controller
         try {
             $user = Auth::user();
 
+            // Debug: Log user details
+            \Log::info('getMyServices', [
+                'user_id' => $user->id_user,
+                'primary_role' => $user->primary_role,
+                'active_roles' => $user->active_roles,
+                'has_barber_role' => $this->hasBarberRole($user),
+            ]);
+
             // Verify user is a barber
             if ($user->primary_role !== 'barber' && !$this->hasBarberRole($user)) {
                 return response()->json([
                     'success' => false,
                     'message' => 'Accès refusé. Seuls les coiffeurs peuvent accéder à cette ressource',
                     'error_code' => 'FORBIDDEN',
+                    'debug' => [
+                        'primary_role' => $user->primary_role,
+                        'has_barber_role' => $this->hasBarberRole($user),
+                        'active_roles_raw' => $user->active_roles,
+                    ],
                 ], 403);
             }
 
