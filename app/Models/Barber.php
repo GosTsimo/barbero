@@ -117,6 +117,7 @@ class Barber extends Model
 	public function services()
 	{
 		return $this->belongsToMany(Service::class, 'barber_services', 'id_barber', 'id_service')
+					->select('services.id_service', 'services.name', 'services.description', 'services.price', 'services.duration', 'services.id_salon', 'services.is_active', 'services.created_at', 'services.updated_at')
 					->withPivot('rating', 'review_count', 'is_preferred', 'proficiency_level');
 	}
 
