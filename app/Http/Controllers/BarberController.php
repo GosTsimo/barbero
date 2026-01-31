@@ -1308,8 +1308,9 @@ class BarberController extends Controller
 
         $noShowRate = $last30Days > 0 ? round(($noShowCount / $last30Days) * 100) : 0;
 
-        // Daily objective (can be set per barber or default to 2000)
-        $dailyObjective = 2000.00;
+        // Daily objective - fetch from barber settings or default to 2000
+        $barber = Barber::find($barberId);
+        $dailyObjective = $barber ? $barber->daily_objective_amount : 2000.00;
 
         return [
             'date' => $today->format('Y-m-d'),
