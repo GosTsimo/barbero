@@ -29,6 +29,7 @@ class SalonController extends Controller
             $city = $request->get('city');
             $status = $request->get('status');
             $search = $request->get('search');
+            $category_id = $request->get('category_id');
 
             $query = Salon::query();
 
@@ -58,6 +59,14 @@ class SalonController extends Controller
                         ->orWhere('email', 'like', "%{$search}%")
                         ->orWhere('phone', 'like', "%{$search}%");
                 });
+            }
+
+            // Filter by service category
+            if ($category_id) {
+                $query->whereHas('services', function ($q) use ($category_id) {
+                    $q->where('id_category', $category_id)
+                      ->where('is_active', true);
+                })->distinct();
             }
 
             $salons = $query->with('salon_owner', 'barbers', 'services')
