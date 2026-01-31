@@ -1310,7 +1310,7 @@ class BarberController extends Controller
 
         // Daily objective - fetch from barber settings or default to 2000
         $barber = Barber::find($barberId);
-        $dailyObjective = $barber ? $barber->daily_objective_amount : 2000.00;
+        $dailyObjective = $barber ? $barber->daily_objective_amount : 200.00;
 
         return [
             'date' => $today->format('Y-m-d'),
