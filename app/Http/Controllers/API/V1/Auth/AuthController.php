@@ -129,8 +129,21 @@ class AuthController extends Controller
      */
     private function createUser(RegisterRequest $request): User
     {
+        // Générer email par défaut si absent
+        $email = $request->input('email');
+        if (!$email) {
+            // Générer email unique basé sur phone_number
+            $phoneClean = preg_replace('/[^0-9]/', '', $request->phone_number);
+            $email = 'user_' . $phoneClean . '_' . time() . '@barbero.local';
+            
+            // S'assurer que l'email est unique
+            while (User::where('email', $email)->exists()) {
+                $email = 'user_' . $phoneClean . '_' . time() . '_' . rand(1000, 9999) . '@barbero.local';
+            }
+        }
+
         return User::create([
-            'email' => $request->input('email'),
+            'email' => $email,
             'phone_number' => $request->phone_number,
             'password_hash' => Hash::make($request->password),
             'name' => $request->name,
