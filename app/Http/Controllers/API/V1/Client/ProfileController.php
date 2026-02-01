@@ -12,6 +12,8 @@ use App\Http\Requests\API\V1\UploadImageRequest;
 use App\Http\Requests\API\V1\DeleteAccountRequest;
 use App\Http\Requests\API\V1\UpdatePreferencesRequest;
 use App\Http\Requests\API\V1\UpdateNotificationPreferencesRequest;
+use App\Http\Requests\API\V1\UpdateHairProfileRequest;
+use App\Http\Requests\API\V1\UpdateClipperSettingsRequest;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Hash;
 use Illuminate\Support\Facades\Log;
@@ -896,6 +898,340 @@ class ProfileController extends Controller
             return response()->json([
                 'success' => false,
                 'message' => 'Erreur lors de la mise à jour des préférences de notification',
+                'error' => $e->getMessage()
+            ], 500);
+        }
+    }
+
+    /**
+     * Obtenir le profil de cheveux du client
+     * 
+     * @return \Illuminate\Http\JsonResponse
+     */
+    public function getHairProfile()
+    {
+        try {
+            $user = auth('sanctum')->user();
+
+            if (!$user) {
+                return response()->json([
+                    'success' => false,
+                    'message' => 'Non authentifié'
+                ], 401);
+            }
+
+            $client = $user->client;
+
+            if (!$client) {
+                return response()->json([
+                    'success' => false,
+                    'message' => 'Profil client non trouvé'
+                ], 404);
+            }
+
+            // Récupérer les données de cheveux stockées en JSON dans preferences
+            $preferences = json_decode($client->preferences, true) ?? [];
+
+            return response()->json([
+                'success' => true,
+                'message' => 'Profil de cheveux récupéré avec succès',
+                'data' => [
+                    'hair_type' => $client->hair_type,
+                    'beard_type' => $client->beard_type,
+                    'hair_color' => $preferences['hair_color'] ?? null,
+                    'hair_texture' => $preferences['hair_texture'] ?? null,
+                    'hair_density' => $preferences['hair_density'] ?? null,
+                    'hair_length' => $preferences['hair_length'] ?? null,
+                    'scalp_condition' => $preferences['scalp_condition'] ?? null,
+                    'allergies' => $preferences['allergies'] ?? null,
+                    'preferences' => $preferences['hair_preferences'] ?? null,
+                ]
+            ], 200);
+
+        } catch (\Exception $e) {
+            Log::error('Get hair profile error: ' . $e->getMessage());
+
+            return response()->json([
+                'success' => false,
+                'message' => 'Erreur lors de la récupération du profil de cheveux',
+                'error' => $e->getMessage()
+            ], 500);
+        }
+    }
+
+    /**
+     * Mettre à jour le profil de cheveux du client
+     * 
+     * @param UpdateHairProfileRequest $request
+     * @return \Illuminate\Http\JsonResponse
+     */
+    public function updateHairProfile(UpdateHairProfileRequest $request)
+    {
+        try {
+            $user = auth('sanctum')->user();
+
+            if (!$user) {
+                return response()->json([
+                    'success' => false,
+                    'message' => 'Non authentifié'
+                ], 401);
+            }
+
+            $client = $user->client;
+
+            if (!$client) {
+                return response()->json([
+                    'success' => false,
+                    'message' => 'Profil client non trouvé'
+                ], 404);
+            }
+
+            DB::beginTransaction();
+
+            // Mettre à jour les champs directs
+            $updateData = [];
+            if ($request->has('hair_type')) {
+                $updateData['hair_type'] = $request->hair_type;
+            }
+            if ($request->has('beard_type')) {
+                $updateData['beard_type'] = $request->beard_type;
+            }
+
+            // Mettre à jour les préférences JSON
+            $preferences = json_decode($client->preferences, true) ?? [];
+            
+            if ($request->has('hair_color')) {
+                $preferences['hair_color'] = $request->hair_color;
+            }
+            if ($request->has('hair_texture')) {
+                $preferences['hair_texture'] = $request->hair_texture;
+            }
+            if ($request->has('hair_density')) {
+                $preferences['hair_density'] = $request->hair_density;
+            }
+            if ($request->has('hair_length')) {
+                $preferences['hair_length'] = $request->hair_length;
+            }
+            if ($request->has('scalp_condition')) {
+                $preferences['scalp_condition'] = $request->scalp_condition;
+            }
+            if ($request->has('allergies')) {
+                $preferences['allergies'] = $request->allergies;
+            }
+            if ($request->has('preferences')) {
+                $preferences['hair_preferences'] = $request->preferences;
+            }
+
+            $updateData['preferences'] = json_encode($preferences);
+
+            // Mettre à jour le client
+            $client->update($updateData);
+
+            DB::commit();
+
+            // Log d'audit
+            $this->logAuditTrail($user, 'update', 'Hair profile updated', [
+                'fields' => array_keys($request->validated()),
+                'ip_address' => $request->ip(),
+            ]);
+
+            $this->logActivity($user, 'update_hair_profile', 'Profil de cheveux mis à jour');
+
+            return response()->json([
+                'success' => true,
+                'message' => 'Profil de cheveux mis à jour avec succès',
+                'data' => [
+                    'hair_type' => $client->hair_type,
+                    'beard_type' => $client->beard_type,
+                    'hair_color' => $preferences['hair_color'] ?? null,
+                    'hair_texture' => $preferences['hair_texture'] ?? null,
+                    'hair_density' => $preferences['hair_density'] ?? null,
+                    'hair_length' => $preferences['hair_length'] ?? null,
+                    'scalp_condition' => $preferences['scalp_condition'] ?? null,
+                    'allergies' => $preferences['allergies'] ?? null,
+                    'preferences' => $preferences['hair_preferences'] ?? null,
+                ]
+            ], 200);
+
+        } catch (\Illuminate\Validation\ValidationException $e) {
+            DB::rollBack();
+
+            return response()->json([
+                'success' => false,
+                'message' => 'Erreur de validation',
+                'errors' => $e->validator->errors()
+            ], 422);
+
+        } catch (\Exception $e) {
+            DB::rollBack();
+            Log::error('Update hair profile error: ' . $e->getMessage());
+
+            return response()->json([
+                'success' => false,
+                'message' => 'Erreur lors de la mise à jour du profil de cheveux',
+                'error' => $e->getMessage()
+            ], 500);
+        }
+    }
+
+    /**
+     * Obtenir les paramètres de tondeuse du client
+     * 
+     * @return \Illuminate\Http\JsonResponse
+     */
+    public function getClipperSettings()
+    {
+        try {
+            $user = auth('sanctum')->user();
+
+            if (!$user) {
+                return response()->json([
+                    'success' => false,
+                    'message' => 'Non authentifié'
+                ], 401);
+            }
+
+            $client = $user->client;
+
+            if (!$client) {
+                return response()->json([
+                    'success' => false,
+                    'message' => 'Profil client non trouvé'
+                ], 404);
+            }
+
+            // Récupérer les données de tondeuse stockées en JSON dans preferences
+            $preferences = json_decode($client->preferences, true) ?? [];
+
+            return response()->json([
+                'success' => true,
+                'message' => 'Paramètres de tondeuse récupérés avec succès',
+                'data' => [
+                    'preferred_clipper_size' => $preferences['preferred_clipper_size'] ?? null,
+                    'clipper_fade_style' => $preferences['clipper_fade_style'] ?? null,
+                    'beard_style' => $preferences['beard_style'] ?? null,
+                    'beard_length' => $preferences['beard_length'] ?? null,
+                    'preferred_edge_style' => $preferences['preferred_edge_style'] ?? null,
+                    'line_up_preference' => $preferences['line_up_preference'] ?? null,
+                    'sensitive_areas' => $preferences['sensitive_areas'] ?? null,
+                    'special_instructions' => $preferences['special_instructions'] ?? null,
+                ]
+            ], 200);
+
+        } catch (\Exception $e) {
+            Log::error('Get clipper settings error: ' . $e->getMessage());
+
+            return response()->json([
+                'success' => false,
+                'message' => 'Erreur lors de la récupération des paramètres de tondeuse',
+                'error' => $e->getMessage()
+            ], 500);
+        }
+    }
+
+    /**
+     * Mettre à jour les paramètres de tondeuse du client
+     * 
+     * @param UpdateClipperSettingsRequest $request
+     * @return \Illuminate\Http\JsonResponse
+     */
+    public function updateClipperSettings(UpdateClipperSettingsRequest $request)
+    {
+        try {
+            $user = auth('sanctum')->user();
+
+            if (!$user) {
+                return response()->json([
+                    'success' => false,
+                    'message' => 'Non authentifié'
+                ], 401);
+            }
+
+            $client = $user->client;
+
+            if (!$client) {
+                return response()->json([
+                    'success' => false,
+                    'message' => 'Profil client non trouvé'
+                ], 404);
+            }
+
+            DB::beginTransaction();
+
+            // Mettre à jour les préférences JSON
+            $preferences = json_decode($client->preferences, true) ?? [];
+            
+            if ($request->has('preferred_clipper_size')) {
+                $preferences['preferred_clipper_size'] = $request->preferred_clipper_size;
+            }
+            if ($request->has('clipper_fade_style')) {
+                $preferences['clipper_fade_style'] = $request->clipper_fade_style;
+            }
+            if ($request->has('beard_style')) {
+                $preferences['beard_style'] = $request->beard_style;
+            }
+            if ($request->has('beard_length')) {
+                $preferences['beard_length'] = $request->beard_length;
+            }
+            if ($request->has('preferred_edge_style')) {
+                $preferences['preferred_edge_style'] = $request->preferred_edge_style;
+            }
+            if ($request->has('line_up_preference')) {
+                $preferences['line_up_preference'] = $request->line_up_preference;
+            }
+            if ($request->has('sensitive_areas')) {
+                $preferences['sensitive_areas'] = $request->sensitive_areas;
+            }
+            if ($request->has('special_instructions')) {
+                $preferences['special_instructions'] = $request->special_instructions;
+            }
+
+            // Mettre à jour le client
+            $client->update([
+                'preferences' => json_encode($preferences),
+            ]);
+
+            DB::commit();
+
+            // Log d'audit
+            $this->logAuditTrail($user, 'update', 'Clipper settings updated', [
+                'fields' => array_keys($request->validated()),
+                'ip_address' => $request->ip(),
+            ]);
+
+            $this->logActivity($user, 'update_clipper_settings', 'Paramètres de tondeuse mis à jour');
+
+            return response()->json([
+                'success' => true,
+                'message' => 'Paramètres de tondeuse mis à jour avec succès',
+                'data' => [
+                    'preferred_clipper_size' => $preferences['preferred_clipper_size'] ?? null,
+                    'clipper_fade_style' => $preferences['clipper_fade_style'] ?? null,
+                    'beard_style' => $preferences['beard_style'] ?? null,
+                    'beard_length' => $preferences['beard_length'] ?? null,
+                    'preferred_edge_style' => $preferences['preferred_edge_style'] ?? null,
+                    'line_up_preference' => $preferences['line_up_preference'] ?? null,
+                    'sensitive_areas' => $preferences['sensitive_areas'] ?? null,
+                    'special_instructions' => $preferences['special_instructions'] ?? null,
+                ]
+            ], 200);
+
+        } catch (\Illuminate\Validation\ValidationException $e) {
+            DB::rollBack();
+
+            return response()->json([
+                'success' => false,
+                'message' => 'Erreur de validation',
+                'errors' => $e->validator->errors()
+            ], 422);
+
+        } catch (\Exception $e) {
+            DB::rollBack();
+            Log::error('Update clipper settings error: ' . $e->getMessage());
+
+            return response()->json([
+                'success' => false,
+                'message' => 'Erreur lors de la mise à jour des paramètres de tondeuse',
                 'error' => $e->getMessage()
             ], 500);
         }

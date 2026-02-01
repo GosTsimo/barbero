@@ -107,6 +107,22 @@ Route::prefix('v1/client')->name('v1.client.')->middleware(\App\Http\Middleware\
     Route::patch('/notification-preferences', [ProfileController::class, 'updateNotificationPreferences'])
         ->middleware('throttle:protected')
         ->name('update-notification-preferences');
+
+    // Hair Profile Management - Gestion du profil de cheveux
+    Route::get('/hair-profile', [ProfileController::class, 'getHairProfile'])
+        ->middleware('throttle:protected')
+        ->name('hair-profile');
+    Route::patch('/hair-profile', [ProfileController::class, 'updateHairProfile'])
+        ->middleware('throttle:protected')
+        ->name('update-hair-profile');
+
+    // Clipper Settings Management - Gestion des paramètres de tondeuse
+    Route::get('/clipper-settings', [ProfileController::class, 'getClipperSettings'])
+        ->middleware('throttle:protected')
+        ->name('clipper-settings');
+    Route::patch('/clipper-settings', [ProfileController::class, 'updateClipperSettings'])
+        ->middleware('throttle:protected')
+        ->name('clipper-settings');
 });
 
 // Routes publiques (sans authentification) - LEGACY (ancien format, à conserver pour compatibilité)
