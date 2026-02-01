@@ -503,23 +503,34 @@ class AuthController extends Controller
     public function forgotPassword(ForgotPasswordRequest $request)
     {
         try {
-            Log::info('🔵 FORGOT PASSWORD: Starting forgot password process', ['email' => $request->email]);
+            $debugLogs = [];
+            
+            $debugLogs[] = "🔵 FORGOT PASSWORD: Starting forgot password process | email: {$request->email}";
+            Log::info($debugLogs[0]);
 
             $user = User::where('email', $request->email)->first();
 
             if (!$user) {
-                Log::warning('🔴 FORGOT PASSWORD: User not found', ['email' => $request->email]);
+                $msg = "🔴 FORGOT PASSWORD: User not found | email: {$request->email}";
+                $debugLogs[] = $msg;
+                Log::warning($msg);
+                
                 return response()->json([
                     'success' => false,
-                    'message' => 'Utilisateur non trouvé'
+                    'message' => 'Utilisateur non trouvé',
+                    'debug' => config('app.debug') ? $debugLogs : []
                 ], 404);
             }
 
-            Log::info('🟢 FORGOT PASSWORD: User found', ['user_id' => $user->id_user, 'email' => $user->email]);
+            $msg = "🟢 FORGOT PASSWORD: User found | user_id: {$user->id_user} | email: {$user->email}";
+            $debugLogs[] = $msg;
+            Log::info($msg);
 
             // Générer un token de réinitialisation unique
             $resetToken = Str::random(60);
             $hashedToken = Hash::make($resetToken);
+            
+            $debugLogs[] = "🟡 FORGOT PASSWORD: Token generated | length: " . strlen($resetToken);
 
             // Stocker le token dans la BD
             DB::table('password_reset_tokens')->where('email', $user->email)->delete();
@@ -528,28 +539,40 @@ class AuthController extends Controller
                 'token' => $hashedToken,
                 'created_at' => now(),
             ]);
+            
+            $debugLogs[] = "🟡 FORGOT PASSWORD: Token stored in database";
 
             // Construire l'URL de réinitialisation
             $resetUrl = url('/password-reset?token=' . $resetToken . '&email=' . urlencode($user->email));
+            
+            $debugLogs[] = "🟡 FORGOT PASSWORD: Reset URL constructed";
 
             // Envoyer l'email de réinitialisation
             try {
-                Log::info('Attempting to send password reset email', [
+                $mailConfig = [
                     'mailer' => config('mail.default'),
-                    'to' => $user->email,
-                    'timestamp' => now(),
-                ]);
+                    'host' => config('mail.mailers.smtp.host'),
+                    'port' => config('mail.mailers.smtp.port'),
+                    'username' => config('mail.mailers.smtp.username'),
+                ];
                 
-                Mail::send(new PasswordResetMail($user, $resetToken, $resetUrl));
-                Log::info('✅ Password reset email sent successfully to: ' . $user->email);
+                $debugLogs[] = "🔵 FORGOT PASSWORD: Mail config | mailer: {$mailConfig['mailer']} | host: {$mailConfig['host']} | port: {$mailConfig['port']} | username: {$mailConfig['username']}";
+                Log::info('Mail config', $mailConfig);
+                
+                $debugLogs[] = "🔵 FORGOT PASSWORD: Creating PasswordResetMail instance";
+                $mailInstance = new PasswordResetMail($user, $resetToken, $resetUrl);
+                
+                $debugLogs[] = "🔵 FORGOT PASSWORD: Sending email via Mail::send()";
+                Mail::send($mailInstance);
+                
+                $msg = "✅ FORGOT PASSWORD: Email sent successfully to {$user->email}";
+                $debugLogs[] = $msg;
+                Log::info($msg);
+                
             } catch (\Exception $e) {
-                Log::error('❌ Failed to send password reset email', [
-                    'error' => $e->getMessage(),
-                    'code' => $e->getCode(),
-                    'file' => $e->getFile(),
-                    'line' => $e->getLine(),
-                    'to' => $user->email,
-                ]);
+                $msg = "❌ FORGOT PASSWORD: Mail error | " . $e->getMessage() . " | Code: " . $e->getCode() . " | File: " . $e->getFile() . ":" . $e->getLine();
+                $debugLogs[] = $msg;
+                Log::error($msg, ['exception' => $e]);
                 // On continue quand même - le token est enregistré en BD
             }
 
@@ -561,6 +584,7 @@ class AuthController extends Controller
             return response()->json([
                 'success' => true,
                 'message' => 'Un email de réinitialisation a été envoyé',
+                'debug' => config('app.debug') ? $debugLogs : [],
                 'data' => []
             ], 200);
 
