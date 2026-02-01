@@ -136,12 +136,22 @@ class ProfileController extends Controller
                     $preferences['beard_type'] = $request->beard_type;
                 }
 
-                $client->update([
-                    'gender' => $request->gender ?? $client->gender,
-                    'date_of_birth' => $request->date_of_birth ?? $client->date_of_birth,
-                    'preferred_service' => $request->preferred_service ?? $client->preferred_service,
+                $updateData = [
                     'preferences' => json_encode($preferences),
-                ]);
+                ];
+
+                // Mettre à jour les champs si présents dans la requête
+                if ($request->has('gender')) {
+                    $updateData['gender'] = $request->gender;
+                }
+                if ($request->has('date_of_birth')) {
+                    $updateData['date_of_birth'] = $request->date_of_birth;
+                }
+                if ($request->has('preferred_service')) {
+                    $updateData['preferred_service'] = $request->preferred_service;
+                }
+
+                $client->update($updateData);
             }
 
             // Mettre à jour les préférences utilisateur
