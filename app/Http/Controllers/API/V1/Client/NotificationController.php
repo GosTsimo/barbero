@@ -8,9 +8,29 @@ use App\Http\Requests\API\V1\RegisterPushTokenRequest;
 use App\Models\Notification;
 use App\Models\UserDevice;
 use Illuminate\Support\Facades\DB;
+use Illuminate\Http\Request;
 
 class NotificationController extends Controller
 {
+    /**
+     * Helper method to get authenticated user with error handling
+     * 
+     * @param Request $request
+     * @return mixed
+     */
+    private function getAuthenticatedUser(Request $request)
+    {
+        $user = $request->user();
+        
+        if (!$user) {
+            return response()->json([
+                'success' => false,
+                'message' => 'Non authentifié. Veuillez vous connecter.',
+            ], 401);
+        }
+        
+        return $user;
+    }
     /**
      * Get notifications with filtering and pagination
      *
@@ -72,13 +92,16 @@ class NotificationController extends Controller
     /**
      * Get count of unread notifications
      *
-     * @param \Illuminate\Http\Request $request
+     * @param Request $request
      * @return \Illuminate\Http\JsonResponse
      */
-    public function getUnreadCount($request)
+    public function getUnreadCount(Request $request)
     {
         try {
-            $user = $request->user();
+            $user = $this->getAuthenticatedUser($request);
+            if ($user instanceof \Illuminate\Http\JsonResponse) {
+                return $user;
+            }
             
             $unreadCount = Notification::where('id_user', $user->id_user)
                 ->whereNull('read_at')
@@ -104,13 +127,16 @@ class NotificationController extends Controller
      * Mark a notification as read
      *
      * @param int $notificationId
-     * @param \Illuminate\Http\Request $request
+     * @param Request $request
      * @return \Illuminate\Http\JsonResponse
      */
-    public function markAsRead($notificationId, $request)
+    public function markAsRead($notificationId, Request $request)
     {
         try {
-            $user = $request->user();
+            $user = $this->getAuthenticatedUser($request);
+            if ($user instanceof \Illuminate\Http\JsonResponse) {
+                return $user;
+            }
             
             $notification = Notification::where('id_notification', $notificationId)
                 ->where('id_user', $user->id_user)
@@ -142,13 +168,16 @@ class NotificationController extends Controller
     /**
      * Mark all notifications as read
      *
-     * @param \Illuminate\Http\Request $request
+     * @param Request $request
      * @return \Illuminate\Http\JsonResponse
      */
-    public function markAllAsRead($request)
+    public function markAllAsRead(Request $request)
     {
         try {
-            $user = $request->user();
+            $user = $this->getAuthenticatedUser($request);
+            if ($user instanceof \Illuminate\Http\JsonResponse) {
+                return $user;
+            }
             
             $updated = Notification::where('id_user', $user->id_user)
                 ->whereNull('read_at')
@@ -174,13 +203,16 @@ class NotificationController extends Controller
      * Delete a specific notification
      *
      * @param int $notificationId
-     * @param \Illuminate\Http\Request $request
+     * @param Request $request
      * @return \Illuminate\Http\JsonResponse
      */
-    public function deleteNotification($notificationId, $request)
+    public function deleteNotification($notificationId, Request $request)
     {
         try {
-            $user = $request->user();
+            $user = $this->getAuthenticatedUser($request);
+            if ($user instanceof \Illuminate\Http\JsonResponse) {
+                return $user;
+            }
             
             $notification = Notification::where('id_notification', $notificationId)
                 ->where('id_user', $user->id_user)
@@ -214,13 +246,16 @@ class NotificationController extends Controller
     /**
      * Clear all notifications for the user
      *
-     * @param \Illuminate\Http\Request $request
+     * @param Request $request
      * @return \Illuminate\Http\JsonResponse
      */
-    public function clearAllNotifications($request)
+    public function clearAllNotifications(Request $request)
     {
         try {
-            $user = $request->user();
+            $user = $this->getAuthenticatedUser($request);
+            if ($user instanceof \Illuminate\Http\JsonResponse) {
+                return $user;
+            }
             
             $deletedCount = Notification::where('id_user', $user->id_user)
                 ->delete();
@@ -250,7 +285,10 @@ class NotificationController extends Controller
     public function registerPushToken(RegisterPushTokenRequest $request)
     {
         try {
-            $user = $request->user();
+            $user = $this->getAuthenticatedUser($request);
+            if ($user instanceof \Illuminate\Http\JsonResponse) {
+                return $user;
+            }
             
             // Vérifier si le token existe déjà pour cet utilisateur et ce type d'appareil
             $existingToken = UserDevice::where('id_user', $user->id_user)
@@ -293,13 +331,16 @@ class NotificationController extends Controller
     /**
      * Unregister push notification token for current device
      *
-     * @param \Illuminate\Http\Request $request
+     * @param Request $request
      * @return \Illuminate\Http\JsonResponse
      */
-    public function unregisterPushToken($request)
+    public function unregisterPushToken(Request $request)
     {
         try {
-            $user = $request->user();
+            $user = $this->getAuthenticatedUser($request);
+            if ($user instanceof \Illuminate\Http\JsonResponse) {
+                return $user;
+            }
             
             // Récupérer le device_id depuis le header ou la requête
             $deviceId = $request->input('device_id') ?? $request->header('X-Device-ID');
