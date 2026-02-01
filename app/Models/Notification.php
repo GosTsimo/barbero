@@ -15,7 +15,7 @@ use Illuminate\Database\Eloquent\Model;
  * @property int $id_notification
  * @property int $id_user
  * @property string $title
- * @property string $body
+ * @property string $message
  * @property string $type
  * @property string|null $data
  * @property Carbon|null $read_at
@@ -31,24 +31,28 @@ class Notification extends Model
 {
 	protected $table = 'notifications';
 	protected $primaryKey = 'id_notification';
-	public $timestamps = false;
+	public $timestamps = true;
 
 	protected $casts = [
 		'id_user' => 'int',
 		'read_at' => 'datetime',
 		'sent_at' => 'datetime',
-		'delivered_at' => 'datetime'
+		'delivered_at' => 'datetime',
+		'created_at' => 'datetime',
+		'updated_at' => 'datetime',
 	];
 
 	protected $fillable = [
 		'id_user',
 		'title',
-		'body',
+		'message',
 		'type',
 		'data',
 		'read_at',
 		'sent_at',
-		'delivered_at'
+		'delivered_at',
+		'created_at',
+		'updated_at',
 	];
 
 	public function user()
