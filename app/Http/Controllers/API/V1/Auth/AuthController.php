@@ -197,8 +197,8 @@ class AuthController extends Controller
         
         if ($clientRole) {
             DB::table('role_user')->insert([
-                'id_user' => $user->id_user,
-                'id_role' => $clientRole->id_role,
+                'user_id' => $user->id_user,
+                'role_id' => $clientRole->id_role,
                 'assigned_at' => now(),
                 'assigned_by' => null,
                 'is_active' => 1,

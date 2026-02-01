@@ -174,8 +174,8 @@ class User extends Model implements Authenticatable
 		return $this->belongsToMany(
 			Role::class,
 			'role_user',
-			'id_user',
-			'id_role',
+			'user_id',
+			'role_id',
 			'id_user',
 			'id_role'
 		)->withPivot('assigned_at', 'assigned_by', 'is_active')
