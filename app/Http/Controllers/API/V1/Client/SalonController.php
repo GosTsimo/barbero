@@ -14,6 +14,7 @@ use App\Http\Requests\API\V1\SearchSalonsRequest;
 use App\Http\Requests\API\V1\ListReviewsRequest;
 use App\Http\Requests\API\V1\AvailabilityRequest;
 use App\Http\Requests\API\V1\NearbyRequest;
+use App\Http\Requests\API\V1\AddToFavoritesRequest;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Log;
 
@@ -763,6 +764,175 @@ class SalonController extends Controller
             return response()->json([
                 'success' => false,
                 'message' => 'Erreur lors de la récupération des salons',
+                'error' => $e->getMessage()
+            ], 500);
+        }
+    }
+
+    /**
+     * Récupérer les salons favoris de l'utilisateur authentifié
+     *
+     * @return \Illuminate\Http\JsonResponse
+     */
+    public function getFavoriteSalons()
+    {
+        try {
+            $userId = auth('sanctum')->id();
+
+            $favoriteSalons = DB::table('user_favorites')
+                ->join('salons', 'user_favorites.id_salon', '=', 'salons.id_salon')
+                ->where('user_favorites.id_user', $userId)
+                ->where('salons.is_active', true)
+                ->where('salons.status', 'active')
+                ->select('salons.*')
+                ->orderBy('user_favorites.created_at', 'desc')
+                ->get();
+
+            if ($favoriteSalons->isEmpty()) {
+                return response()->json([
+                    'success' => true,
+                    'message' => 'Aucun salon favori trouvé',
+                    'data' => []
+                ], 200);
+            }
+
+            $salons = Salon::whereIn('id_salon', $favoriteSalons->pluck('id_salon'))->get();
+
+            return response()->json([
+                'success' => true,
+                'message' => 'Salons favoris récupérés avec succès',
+                'data' => $salons->map(function ($salon) {
+                    return $this->formatSalon($salon);
+                })->toArray(),
+                'count' => $salons->count()
+            ], 200);
+
+        } catch (\Exception $e) {
+            Log::error('Get favorite salons error: ' . $e->getMessage());
+
+            return response()->json([
+                'success' => false,
+                'message' => 'Erreur lors de la récupération des salons favoris',
+                'error' => $e->getMessage()
+            ], 500);
+        }
+    }
+
+    /**
+     * Ajouter un salon aux favoris
+     *
+     * @param AddToFavoritesRequest $request
+     * @return \Illuminate\Http\JsonResponse
+     */
+    public function addToFavorites(AddToFavoritesRequest $request)
+    {
+        try {
+            $userId = auth('sanctum')->id();
+            $salonId = $request->input('id_salon');
+
+            // Vérifier que le salon existe et est actif
+            $salon = Salon::where('id_salon', $salonId)
+                ->where('is_active', true)
+                ->where('status', 'active')
+                ->first();
+
+            if (!$salon) {
+                return response()->json([
+                    'success' => false,
+                    'message' => 'Salon non trouvé ou non actif'
+                ], 404);
+            }
+
+            // Vérifier si le salon est déjà dans les favoris
+            $existingFavorite = DB::table('user_favorites')
+                ->where('id_user', $userId)
+                ->where('id_salon', $salonId)
+                ->first();
+
+            if ($existingFavorite) {
+                return response()->json([
+                    'success' => false,
+                    'message' => 'Ce salon est déjà dans vos favoris'
+                ], 409);
+            }
+
+            // Ajouter aux favoris
+            DB::table('user_favorites')->insert([
+                'id_user' => $userId,
+                'id_salon' => $salonId,
+                'created_at' => now(),
+                'updated_at' => now(),
+            ]);
+
+            return response()->json([
+                'success' => true,
+                'message' => 'Salon ajouté aux favoris avec succès',
+                'data' => $this->formatSalon($salon)
+            ], 201);
+
+        } catch (\Exception $e) {
+            Log::error('Add to favorites error: ' . $e->getMessage());
+
+            return response()->json([
+                'success' => false,
+                'message' => 'Erreur lors de l\'ajout aux favoris',
+                'error' => $e->getMessage()
+            ], 500);
+        }
+    }
+
+    /**
+     * Retirer un salon des favoris
+     *
+     * @param int $salonId
+     * @return \Illuminate\Http\JsonResponse
+     */
+    public function removeFromFavorites($salonId)
+    {
+        try {
+            $userId = auth('sanctum')->id();
+
+            // Vérifier que le salon existe
+            $salon = Salon::where('id_salon', $salonId)->first();
+
+            if (!$salon) {
+                return response()->json([
+                    'success' => false,
+                    'message' => 'Salon non trouvé'
+                ], 404);
+            }
+
+            // Vérifier si le salon est dans les favoris
+            $favorite = DB::table('user_favorites')
+                ->where('id_user', $userId)
+                ->where('id_salon', $salonId)
+                ->first();
+
+            if (!$favorite) {
+                return response()->json([
+                    'success' => false,
+                    'message' => 'Ce salon n\'est pas dans vos favoris'
+                ], 404);
+            }
+
+            // Supprimer des favoris
+            DB::table('user_favorites')
+                ->where('id_user', $userId)
+                ->where('id_salon', $salonId)
+                ->delete();
+
+            return response()->json([
+                'success' => true,
+                'message' => 'Salon retiré des favoris avec succès',
+                'data' => $this->formatSalon($salon)
+            ], 200);
+
+        } catch (\Exception $e) {
+            Log::error('Remove from favorites error: ' . $e->getMessage());
+
+            return response()->json([
+                'success' => false,
+                'message' => 'Erreur lors du retrait des favoris',
                 'error' => $e->getMessage()
             ], 500);
         }

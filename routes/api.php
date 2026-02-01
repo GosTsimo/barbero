@@ -183,6 +183,19 @@ Route::prefix('v1/salons')->name('v1.salons.')->group(function () {
         ->name('availability');
 });
 
+// Routes protégées pour les favoris
+Route::prefix('v1/client/favorites')->name('v1.client.favorites.')->middleware(\App\Http\Middleware\ApiUnauthenticated::class)->group(function () {
+    Route::get('/', [SalonController::class, 'getFavoriteSalons'])
+        ->middleware('throttle:protected')
+        ->name('list');
+    Route::post('/', [SalonController::class, 'addToFavorites'])
+        ->middleware('throttle:protected')
+        ->name('add');
+    Route::delete('/{salonId}', [SalonController::class, 'removeFromFavorites'])
+        ->middleware('throttle:protected')
+        ->name('remove');
+});
+
 // Routes publiques (sans authentification) - LEGACY (ancien format, à conserver pour compatibilité)
 Route::post('/auth/register', [AuthController::class, 'register'])
     ->middleware('throttle:register');
