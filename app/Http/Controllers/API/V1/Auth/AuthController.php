@@ -12,6 +12,7 @@ use App\Models\Role;
 use App\Models\UserPreference;
 use App\Models\SecuritySetting;
 use App\Http\Requests\API\V1\RegisterRequest;
+use App\Http\Requests\API\V1\LoginRequest;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Hash;
 use Illuminate\Support\Facades\Log;
