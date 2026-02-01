@@ -503,14 +503,19 @@ class AuthController extends Controller
     public function forgotPassword(ForgotPasswordRequest $request)
     {
         try {
+            Log::info('🔵 FORGOT PASSWORD: Starting forgot password process', ['email' => $request->email]);
+
             $user = User::where('email', $request->email)->first();
 
             if (!$user) {
+                Log::warning('🔴 FORGOT PASSWORD: User not found', ['email' => $request->email]);
                 return response()->json([
                     'success' => false,
                     'message' => 'Utilisateur non trouvé'
                 ], 404);
             }
+
+            Log::info('🟢 FORGOT PASSWORD: User found', ['user_id' => $user->id_user, 'email' => $user->email]);
 
             // Générer un token de réinitialisation unique
             $resetToken = Str::random(60);
