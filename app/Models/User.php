@@ -169,6 +169,11 @@ class User extends Model implements Authenticatable
 		return $this->hasOne(UserPreference::class, 'id_user');
 	}
 
+	public function security_settings()
+	{
+		return $this->hasOne(SecuritySetting::class, 'id_user');
+	}
+
 	public function roles()
 	{
 		return $this->belongsToMany(
