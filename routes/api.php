@@ -38,8 +38,8 @@ Route::prefix('v1/auth')->name('v1.auth.')->group(function () {
     //     ->middleware('throttle:password-reset-verify')
     //     ->name('reset-password');
 
-    // Routes protégées (avec authentification Sanctum)
-    Route::middleware(['auth:sanctum', \App\Http\Middleware\ApiUnauthenticated::class])->group(function () {
+    // Routes protégées (avec authentification custom qui retourne 401 JSON)
+    Route::middleware(\App\Http\Middleware\ApiUnauthenticated::class)->group(function () {
         Route::post('/logout', [AuthController::class, 'logout'])
             ->name('logout');
         Route::post('/change-password', [AuthController::class, 'changePassword'])

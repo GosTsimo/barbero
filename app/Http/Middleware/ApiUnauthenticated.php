@@ -9,18 +9,21 @@ class ApiUnauthenticated
 {
     /**
      * Handle an incoming request.
+     * Vérifie que l'utilisateur est authentifié, retourne 401 JSON si pas.
      *
      * @param  \Illuminate\Http\Request  $request
-     * @param  \Closure(\Illuminate\Http\Request): (\Illuminate\Http\Response|\Illuminate\Http\RedirectResponse)  $next
+     * @param  \Closure  $next
      * @return \Illuminate\Http\Response|\Illuminate\Http\RedirectResponse
      */
     public function handle(Request $request, Closure $next)
     {
-        // Si l'utilisateur n'est pas authentifié, retourner 401 JSON au lieu de rediriger
-        if ($request->expectsJson()) {
+        // Vérifier manuellement si l'utilisateur est authentifié via Sanctum
+        $user = auth('sanctum')->user();
+
+        if (!$user) {
             return response()->json([
                 'success' => false,
-                'message' => 'Non authentifié',
+                'message' => 'Non authentifié. Veuillez fournir un token Bearer valide.',
             ], 401);
         }
 
