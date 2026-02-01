@@ -60,7 +60,7 @@ class AuthController extends Controller
 
             // 9️⃣ Sauvegarder le device token si fourni
             if ($request->has('device_token') && $request->filled('device_token')) {
-                $user->userDevices()->create([
+                $user->user_devices()->create([
                     'device_type' => $request->input('device_type', 'mobile'),
                     'device_id' => $request->input('device_id'),
                     'expo_push_token' => $request->input('device_token'),
@@ -390,7 +390,7 @@ class AuthController extends Controller
 
             // Sauvegarder le device token si fourni
             if ($request->has('device_token') && $request->filled('device_token')) {
-                $user->userDevices()->updateOrCreate(
+                $user->user_devices()->updateOrCreate(
                     ['expo_push_token' => $request->input('device_token')],
                     [
                         'device_type' => $request->input('device_type', 'mobile'),
