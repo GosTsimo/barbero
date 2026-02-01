@@ -13,6 +13,7 @@ use App\Http\Requests\API\V1\ListSalonsRequest;
 use App\Http\Requests\API\V1\SearchSalonsRequest;
 use App\Http\Requests\API\V1\ListReviewsRequest;
 use App\Http\Requests\API\V1\AvailabilityRequest;
+use App\Http\Requests\API\V1\NearbyRequest;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Log;
 
@@ -620,6 +621,148 @@ class SalonController extends Controller
             return response()->json([
                 'success' => false,
                 'message' => 'Erreur lors de la récupération de la disponibilité',
+                'error' => $e->getMessage()
+            ], 500);
+        }
+    }
+
+    /**
+     * Obtenir les salons à proximité basés sur les coordonnées GPS
+     * 
+     * @param NearbyRequest $request
+     * @return \Illuminate\Http\JsonResponse
+     */
+    public function getNearbySalons(NearbyRequest $request)
+    {
+        try {
+            $latitude = $request->input('latitude');
+            $longitude = $request->input('longitude');
+            $radiusKm = $request->input('radius_km', 10);
+            $page = $request->input('page', 1);
+            $perPage = $request->input('per_page', 15);
+            $sortBy = $request->input('sort_by', 'distance');
+
+            // Construire la requête avec calcul de distance
+            $query = Salon::where('is_active', true)
+                ->where('status', 'active')
+                ->selectRaw(
+                    "*, (6371 * acos(cos(radians(?)) * cos(radians(latitude)) * cos(radians(longitude) - radians(?)) + sin(radians(?)) * sin(radians(latitude)))) AS distance",
+                    [$latitude, $longitude, $latitude]
+                )
+                ->havingRaw("distance <= ?", [$radiusKm]);
+
+            // Filtrer par note minimale si fournie
+            if ($request->has('min_rating') && is_numeric($request->min_rating)) {
+                $query->where('rating', '>=', $request->min_rating);
+            }
+
+            // Filtrer par gamme de prix si fournie
+            if ($request->has('price_range') && !empty($request->price_range)) {
+                $query->where('price_range', $request->price_range);
+            }
+
+            // Appliquer le tri
+            switch ($sortBy) {
+                case 'rating':
+                    $query->orderBy('rating', 'desc');
+                    break;
+                case 'newest':
+                    $query->orderBy('created_at', 'desc');
+                    break;
+                case 'distance':
+                default:
+                    $query->orderByRaw("distance asc");
+            }
+
+            // Paginer les résultats
+            $salons = $query->paginate($perPage, ['*'], 'page', $page);
+
+            return response()->json([
+                'success' => true,
+                'message' => 'Salons à proximité récupérés avec succès',
+                'data' => $salons->map(function ($salon) {
+                    $formatted = $this->formatSalon($salon);
+                    $formatted['distance'] = isset($salon->distance) ? round($salon->distance, 2) : null;
+                    return $formatted;
+                })->toArray(),
+                'pagination' => [
+                    'total' => $salons->total(),
+                    'per_page' => $salons->perPage(),
+                    'current_page' => $salons->currentPage(),
+                    'last_page' => $salons->lastPage(),
+                    'from' => $salons->firstItem(),
+                    'to' => $salons->lastItem(),
+                ]
+            ], 200);
+
+        } catch (\Illuminate\Validation\ValidationException $e) {
+            return response()->json([
+                'success' => false,
+                'message' => 'Erreur de validation',
+                'errors' => $e->validator->errors()
+            ], 422);
+
+        } catch (\Exception $e) {
+            Log::error('Get nearby salons error: ' . $e->getMessage());
+
+            return response()->json([
+                'success' => false,
+                'message' => 'Erreur lors de la récupération des salons à proximité',
+                'error' => $e->getMessage()
+            ], 500);
+        }
+    }
+
+    /**
+     * Obtenir les salons d'une ville spécifique
+     * 
+     * @param string $city
+     * @return \Illuminate\Http\JsonResponse
+     */
+    public function getSalonsByCity($city)
+    {
+        try {
+            // Valider le nom de la ville
+            if (empty($city) || strlen($city) < 2) {
+                return response()->json([
+                    'success' => false,
+                    'message' => 'Le nom de la ville doit contenir au moins 2 caractères'
+                ], 400);
+            }
+
+            // Sanitize input pour éviter les injections
+            $city = trim($city);
+
+            $salons = Salon::where('is_active', true)
+                ->where('status', 'active')
+                ->where('city', 'ilike', $city)
+                ->orderBy('rating', 'desc')
+                ->orderBy('total_reviews', 'desc')
+                ->get();
+
+            if ($salons->isEmpty()) {
+                return response()->json([
+                    'success' => true,
+                    'message' => 'Aucun salon trouvé pour cette ville',
+                    'data' => []
+                ], 200);
+            }
+
+            return response()->json([
+                'success' => true,
+                'message' => 'Salons de ' . $city . ' récupérés avec succès',
+                'data' => $salons->map(function ($salon) {
+                    return $this->formatSalon($salon);
+                })->toArray(),
+                'count' => $salons->count()
+            ], 200);
+
+        } catch (\Exception $e) {
+            Log::error('Get salons by city error: ' . $e->getMessage());
+
+            return response()->json([
+                'success' => false,
+                'message' => 'Erreur lors de la récupération des salons',
                 'error' => $e->getMessage()
             ], 500);
         }

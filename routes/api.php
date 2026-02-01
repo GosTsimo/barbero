@@ -134,6 +134,12 @@ Route::prefix('v1/salons')->name('v1.salons.')->group(function () {
     Route::get('/search', [SalonController::class, 'searchSalons'])
         ->middleware('throttle:public')
         ->name('search');
+    Route::get('/nearby', [SalonController::class, 'getNearbySalons'])
+        ->middleware('throttle:public')
+        ->name('nearby');
+    Route::get('/city/{city}', [SalonController::class, 'getSalonsByCity'])
+        ->middleware('throttle:public')
+        ->name('by-city');
     
     // Salon Details Routes
     Route::get('/{salonId}', [SalonController::class, 'getSalonDetails'])
