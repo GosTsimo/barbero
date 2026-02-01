@@ -27,7 +27,7 @@ class LoginRequest extends FormRequest
             'email' => ['required', 'string', 'max:255'], // Peut être email ou phone
             'password' => ['required', 'string', 'min:6'],
             'device_token' => ['nullable', 'string'],
-            'device_type' => ['nullable', 'string', 'in:mobile,web,tablet'],
+            'device_type' => ['nullable', 'string', 'in:ios,android,web,mobile'],
             'device_id' => ['nullable', 'string'],
         ];
     }

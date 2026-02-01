@@ -60,8 +60,17 @@ class AuthController extends Controller
 
             // 9️⃣ Sauvegarder le device token si fourni
             if ($request->has('device_token') && $request->filled('device_token')) {
+                $deviceType = $request->input('device_type', 'web');
+                // Normaliser les valeurs de device_type
+                $deviceType = match($deviceType) {
+                    'mobile', 'ios' => 'ios',
+                    'android' => 'android',
+                    'web' => 'web',
+                    default => 'web'
+                };
+                
                 $user->user_devices()->create([
-                    'device_type' => $request->input('device_type', 'mobile'),
+                    'device_type' => $deviceType,
                     'device_id' => $request->input('device_id'),
                     'expo_push_token' => $request->input('device_token'),
                     'last_active' => now(),
@@ -390,11 +399,20 @@ class AuthController extends Controller
 
             // Sauvegarder le device token si fourni
             if ($request->has('device_token') && $request->filled('device_token')) {
+                $deviceType = $request->input('device_type', 'web');
+                // Normaliser les valeurs de device_type
+                $deviceType = match($deviceType) {
+                    'mobile', 'ios' => 'ios',
+                    'android' => 'android',
+                    'web' => 'web',
+                    default => 'web'
+                };
+                
                 $user->user_devices()->updateOrCreate(
-                    ['expo_push_token' => $request->input('device_token')],
+                    ['device_id' => $request->input('device_id')],
                     [
-                        'device_type' => $request->input('device_type', 'mobile'),
-                        'device_id' => $request->input('device_id'),
+                        'expo_push_token' => $request->input('device_token'),
+                        'device_type' => $deviceType,
                         'last_active' => now(),
                     ]
                 );
