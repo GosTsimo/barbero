@@ -91,6 +91,22 @@ Route::prefix('v1/client')->name('v1.client.')->middleware(\App\Http\Middleware\
     Route::delete('/account', [ProfileController::class, 'deleteAccount'])
         ->middleware('throttle:protected')
         ->name('delete-account');
+
+    // Preferences Management - Gestion des préférences
+    Route::get('/preferences', [ProfileController::class, 'getPreferences'])
+        ->middleware('throttle:protected')
+        ->name('preferences');
+    Route::patch('/preferences', [ProfileController::class, 'updatePreferences'])
+        ->middleware('throttle:protected')
+        ->name('update-preferences');
+
+    // Notification Preferences Management - Gestion des préférences de notification
+    Route::get('/notification-preferences', [ProfileController::class, 'getNotificationPreferences'])
+        ->middleware('throttle:protected')
+        ->name('notification-preferences');
+    Route::patch('/notification-preferences', [ProfileController::class, 'updateNotificationPreferences'])
+        ->middleware('throttle:protected')
+        ->name('update-notification-preferences');
 });
 
 // Routes publiques (sans authentification) - LEGACY (ancien format, à conserver pour compatibilité)

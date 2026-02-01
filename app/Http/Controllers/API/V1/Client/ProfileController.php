@@ -5,9 +5,13 @@ namespace App\Http\Controllers\API\V1\Client;
 use App\Http\Controllers\Controller;
 use App\Models\User;
 use App\Models\Client;
+use App\Models\UserPreference;
+use App\Models\NotificationPreference;
 use App\Http\Requests\API\V1\UpdateProfileRequest;
 use App\Http\Requests\API\V1\UploadImageRequest;
 use App\Http\Requests\API\V1\DeleteAccountRequest;
+use App\Http\Requests\API\V1\UpdatePreferencesRequest;
+use App\Http\Requests\API\V1\UpdateNotificationPreferencesRequest;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Hash;
 use Illuminate\Support\Facades\Log;
@@ -496,5 +500,377 @@ class ProfileController extends Controller
             'properties' => json_encode(['action' => $action]),
             'created_at' => now(),
         ]);
+    }
+
+    /**
+     * Obtenir les préférences de l'utilisateur
+     * 
+     * @return \Illuminate\Http\JsonResponse
+     */
+    public function getPreferences()
+    {
+        try {
+            $user = auth('sanctum')->user();
+
+            if (!$user) {
+                return response()->json([
+                    'success' => false,
+                    'message' => 'Non authentifié'
+                ], 401);
+            }
+
+            $preferences = $user->user_preference;
+
+            if (!$preferences) {
+                return response()->json([
+                    'success' => false,
+                    'message' => 'Aucune préférence trouvée'
+                ], 404);
+            }
+
+            return response()->json([
+                'success' => true,
+                'message' => 'Préférences récupérées avec succès',
+                'data' => [
+                    'notifications' => $preferences->notifications,
+                    'email_updates' => $preferences->email_updates,
+                    'sms_reminders' => $preferences->sms_reminders,
+                    'promotional_offers' => $preferences->promotional_offers,
+                    'theme_mode' => $preferences->theme_mode,
+                    'timezone' => $preferences->timezone,
+                    'color_scheme' => $preferences->color_scheme,
+                    'date_format' => $preferences->date_format,
+                    'time_format' => $preferences->time_format,
+                    'auto_booking_confirmation' => $preferences->auto_booking_confirmation,
+                    'profile_visibility' => $preferences->profile_visibility,
+                    'show_online_status' => $preferences->show_online_status,
+                    'created_at' => $preferences->created_at,
+                    'updated_at' => $preferences->updated_at,
+                ]
+            ], 200);
+
+        } catch (\Exception $e) {
+            Log::error('Get preferences error: ' . $e->getMessage());
+
+            return response()->json([
+                'success' => false,
+                'message' => 'Erreur lors de la récupération des préférences',
+                'error' => $e->getMessage()
+            ], 500);
+        }
+    }
+
+    /**
+     * Mettre à jour les préférences de l'utilisateur
+     * 
+     * @param UpdatePreferencesRequest $request
+     * @return \Illuminate\Http\JsonResponse
+     */
+    public function updatePreferences(UpdatePreferencesRequest $request)
+    {
+        try {
+            $user = auth('sanctum')->user();
+
+            if (!$user) {
+                return response()->json([
+                    'success' => false,
+                    'message' => 'Non authentifié'
+                ], 401);
+            }
+
+            DB::beginTransaction();
+
+            $preferences = $user->user_preference;
+
+            if (!$preferences) {
+                // Créer les préférences par défaut si elles n'existent pas
+                $preferences = UserPreference::create([
+                    'id_user' => $user->id_user,
+                    'notifications' => true,
+                    'email_updates' => true,
+                    'sms_reminders' => false,
+                    'promotional_offers' => true,
+                    'theme_mode' => 'light',
+                    'timezone' => 'Africa/Casablanca',
+                    'color_scheme' => 'blue',
+                    'date_format' => 'DD/MM/YYYY',
+                    'time_format' => '24H',
+                    'auto_booking_confirmation' => true,
+                    'profile_visibility' => 'private',
+                    'show_online_status' => false,
+                ]);
+            }
+
+            // Collecter les données à mettre à jour
+            $updateData = [];
+            foreach ($request->validated() as $key => $value) {
+                if ($request->has($key)) {
+                    $updateData[$key] = $value;
+                }
+            }
+
+            // Mettre à jour les préférences
+            $preferences->update($updateData);
+
+            DB::commit();
+
+            // Log d'audit
+            $this->logAuditTrail($user, 'update', 'Preferences updated', [
+                'fields' => array_keys($updateData),
+                'ip_address' => $request->ip(),
+            ]);
+
+            $this->logActivity($user, 'update_preferences', 'Préférences mises à jour');
+
+            return response()->json([
+                'success' => true,
+                'message' => 'Préférences mises à jour avec succès',
+                'data' => $preferences->refresh()->toArray()
+            ], 200);
+
+        } catch (\Illuminate\Validation\ValidationException $e) {
+            DB::rollBack();
+
+            return response()->json([
+                'success' => false,
+                'message' => 'Erreur de validation',
+                'errors' => $e->validator->errors()
+            ], 422);
+
+        } catch (\Exception $e) {
+            DB::rollBack();
+            Log::error('Update preferences error: ' . $e->getMessage());
+
+            return response()->json([
+                'success' => false,
+                'message' => 'Erreur lors de la mise à jour des préférences',
+                'error' => $e->getMessage()
+            ], 500);
+        }
+    }
+
+    /**
+     * Obtenir les préférences de notification de l'utilisateur
+     * 
+     * @return \Illuminate\Http\JsonResponse
+     */
+    public function getNotificationPreferences()
+    {
+        try {
+            $user = auth('sanctum')->user();
+
+            if (!$user) {
+                return response()->json([
+                    'success' => false,
+                    'message' => 'Non authentifié'
+                ], 401);
+            }
+
+            $notifPreferences = NotificationPreference::where('id_user', $user->id_user)->first();
+
+            if (!$notifPreferences) {
+                return response()->json([
+                    'success' => false,
+                    'message' => 'Aucune préférence de notification trouvée'
+                ], 404);
+            }
+
+            return response()->json([
+                'success' => true,
+                'message' => 'Préférences de notification récupérées avec succès',
+                'data' => [
+                    'email' => [
+                        'enabled' => $notifPreferences->email_enabled,
+                        'new_booking' => $notifPreferences->email_new_booking,
+                        'booking_cancelled' => $notifPreferences->email_booking_cancelled,
+                        'booking_rescheduled' => $notifPreferences->email_booking_rescheduled,
+                        'reminder_before' => $notifPreferences->email_reminder_before,
+                        'client_message' => $notifPreferences->email_client_message,
+                        'promotions' => $notifPreferences->email_promotions,
+                    ],
+                    'sms' => [
+                        'enabled' => $notifPreferences->sms_enabled,
+                        'new_booking' => $notifPreferences->sms_new_booking,
+                        'booking_cancelled' => $notifPreferences->sms_booking_cancelled,
+                        'booking_rescheduled' => $notifPreferences->sms_booking_rescheduled,
+                        'reminder_before' => $notifPreferences->sms_reminder_before,
+                        'client_message' => $notifPreferences->sms_client_message,
+                        'promotions' => $notifPreferences->sms_promotions,
+                    ],
+                    'push' => [
+                        'enabled' => $notifPreferences->push_enabled,
+                        'new_booking' => $notifPreferences->push_new_booking,
+                        'booking_cancelled' => $notifPreferences->push_booking_cancelled,
+                        'booking_rescheduled' => $notifPreferences->push_booking_rescheduled,
+                        'reminder_before' => $notifPreferences->push_reminder_before,
+                        'client_message' => $notifPreferences->push_client_message,
+                        'promotions' => $notifPreferences->push_promotions,
+                    ],
+                    'in_app' => [
+                        'enabled' => $notifPreferences->in_app_enabled,
+                        'sound_enabled' => $notifPreferences->in_app_sound_enabled,
+                        'vibration_enabled' => $notifPreferences->in_app_vibration_enabled,
+                    ],
+                    'quiet_hours' => [
+                        'enabled' => $notifPreferences->quiet_hours_enabled,
+                        'start_time' => $notifPreferences->quiet_hours_start_time,
+                        'end_time' => $notifPreferences->quiet_hours_end_time,
+                    ],
+                    'created_at' => $notifPreferences->created_at,
+                    'updated_at' => $notifPreferences->updated_at,
+                ]
+            ], 200);
+
+        } catch (\Exception $e) {
+            Log::error('Get notification preferences error: ' . $e->getMessage());
+
+            return response()->json([
+                'success' => false,
+                'message' => 'Erreur lors de la récupération des préférences de notification',
+                'error' => $e->getMessage()
+            ], 500);
+        }
+    }
+
+    /**
+     * Mettre à jour les préférences de notification de l'utilisateur
+     * 
+     * @param UpdateNotificationPreferencesRequest $request
+     * @return \Illuminate\Http\JsonResponse
+     */
+    public function updateNotificationPreferences(UpdateNotificationPreferencesRequest $request)
+    {
+        try {
+            $user = auth('sanctum')->user();
+
+            if (!$user) {
+                return response()->json([
+                    'success' => false,
+                    'message' => 'Non authentifié'
+                ], 401);
+            }
+
+            DB::beginTransaction();
+
+            $notifPreferences = NotificationPreference::where('id_user', $user->id_user)->first();
+
+            if (!$notifPreferences) {
+                // Créer les préférences par défaut si elles n'existent pas
+                $notifPreferences = NotificationPreference::create([
+                    'id_user' => $user->id_user,
+                    'email_enabled' => true,
+                    'email_new_booking' => true,
+                    'email_booking_cancelled' => true,
+                    'email_booking_rescheduled' => true,
+                    'email_reminder_before' => true,
+                    'email_client_message' => true,
+                    'email_promotions' => true,
+                    'sms_enabled' => false,
+                    'sms_new_booking' => false,
+                    'sms_booking_cancelled' => false,
+                    'sms_booking_rescheduled' => false,
+                    'sms_reminder_before' => false,
+                    'sms_client_message' => false,
+                    'sms_promotions' => false,
+                    'push_enabled' => true,
+                    'push_new_booking' => true,
+                    'push_booking_cancelled' => true,
+                    'push_booking_rescheduled' => true,
+                    'push_reminder_before' => true,
+                    'push_client_message' => true,
+                    'push_promotions' => true,
+                    'in_app_enabled' => true,
+                    'in_app_sound_enabled' => true,
+                    'in_app_vibration_enabled' => true,
+                    'quiet_hours_enabled' => false,
+                    'quiet_hours_start_time' => null,
+                    'quiet_hours_end_time' => null,
+                ]);
+            }
+
+            // Collecter les données à mettre à jour
+            $updateData = [];
+            foreach ($request->validated() as $key => $value) {
+                if ($request->has($key)) {
+                    $updateData[$key] = $value;
+                }
+            }
+
+            // Mettre à jour les préférences de notification
+            $notifPreferences->update($updateData);
+
+            DB::commit();
+
+            // Log d'audit
+            $this->logAuditTrail($user, 'update', 'Notification preferences updated', [
+                'fields' => array_keys($updateData),
+                'ip_address' => $request->ip(),
+            ]);
+
+            $this->logActivity($user, 'update_notification_preferences', 'Préférences de notification mises à jour');
+
+            return response()->json([
+                'success' => true,
+                'message' => 'Préférences de notification mises à jour avec succès',
+                'data' => [
+                    'email' => [
+                        'enabled' => $notifPreferences->email_enabled,
+                        'new_booking' => $notifPreferences->email_new_booking,
+                        'booking_cancelled' => $notifPreferences->email_booking_cancelled,
+                        'booking_rescheduled' => $notifPreferences->email_booking_rescheduled,
+                        'reminder_before' => $notifPreferences->email_reminder_before,
+                        'client_message' => $notifPreferences->email_client_message,
+                        'promotions' => $notifPreferences->email_promotions,
+                    ],
+                    'sms' => [
+                        'enabled' => $notifPreferences->sms_enabled,
+                        'new_booking' => $notifPreferences->sms_new_booking,
+                        'booking_cancelled' => $notifPreferences->sms_booking_cancelled,
+                        'booking_rescheduled' => $notifPreferences->sms_booking_rescheduled,
+                        'reminder_before' => $notifPreferences->sms_reminder_before,
+                        'client_message' => $notifPreferences->sms_client_message,
+                        'promotions' => $notifPreferences->sms_promotions,
+                    ],
+                    'push' => [
+                        'enabled' => $notifPreferences->push_enabled,
+                        'new_booking' => $notifPreferences->push_new_booking,
+                        'booking_cancelled' => $notifPreferences->push_booking_cancelled,
+                        'booking_rescheduled' => $notifPreferences->push_booking_rescheduled,
+                        'reminder_before' => $notifPreferences->push_reminder_before,
+                        'client_message' => $notifPreferences->push_client_message,
+                        'promotions' => $notifPreferences->push_promotions,
+                    ],
+                    'in_app' => [
+                        'enabled' => $notifPreferences->in_app_enabled,
+                        'sound_enabled' => $notifPreferences->in_app_sound_enabled,
+                        'vibration_enabled' => $notifPreferences->in_app_vibration_enabled,
+                    ],
+                    'quiet_hours' => [
+                        'enabled' => $notifPreferences->quiet_hours_enabled,
+                        'start_time' => $notifPreferences->quiet_hours_start_time,
+                        'end_time' => $notifPreferences->quiet_hours_end_time,
+                    ],
+                ]
+            ], 200);
+
+        } catch (\Illuminate\Validation\ValidationException $e) {
+            DB::rollBack();
+
+            return response()->json([
+                'success' => false,
+                'message' => 'Erreur de validation',
+                'errors' => $e->validator->errors()
+            ], 422);
+
+        } catch (\Exception $e) {
+            DB::rollBack();
+            Log::error('Update notification preferences error: ' . $e->getMessage());
+
+            return response()->json([
+                'success' => false,
+                'message' => 'Erreur lors de la mise à jour des préférences de notification',
+                'error' => $e->getMessage()
+            ], 500);
+        }
     }
 }
