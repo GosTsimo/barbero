@@ -4,7 +4,9 @@ namespace App\Http\Controllers\API\V1\Client;
 
 use App\Http\Controllers\Controller;
 use App\Http\Requests\API\V1\ListNotificationsRequest;
+use App\Http\Requests\API\V1\RegisterPushTokenRequest;
 use App\Models\Notification;
+use App\Models\UserDevice;
 use Illuminate\Support\Facades\DB;
 
 class NotificationController extends Controller
@@ -234,6 +236,106 @@ class NotificationController extends Controller
             return response()->json([
                 'success' => false,
                 'message' => 'Erreur lors de la suppression des notifications.',
+                'error' => $e->getMessage(),
+            ], 500);
+        }
+    }
+
+    /**
+     * Register push notification token
+     *
+     * @param RegisterPushTokenRequest $request
+     * @return \Illuminate\Http\JsonResponse
+     */
+    public function registerPushToken(RegisterPushTokenRequest $request)
+    {
+        try {
+            $user = $request->user();
+            
+            // Vérifier si le token existe déjà pour cet utilisateur et ce type d'appareil
+            $existingToken = UserDevice::where('id_user', $user->id_user)
+                ->where('device_type', $request->device_type)
+                ->where('push_token', $request->token)
+                ->first();
+
+            if ($existingToken) {
+                return response()->json([
+                    'success' => true,
+                    'message' => 'Le token push est déjà enregistré.',
+                    'data' => $existingToken,
+                ], 200);
+            }
+
+            // Créer ou mettre à jour le token push
+            $device = UserDevice::create([
+                'id_user' => $user->id_user,
+                'device_type' => $request->device_type,
+                'device_name' => $request->input('device_name', 'Unknown Device'),
+                'push_token' => $request->token,
+                'is_active' => true,
+                'last_used_at' => now(),
+            ]);
+
+            return response()->json([
+                'success' => true,
+                'message' => 'Token push enregistré avec succès.',
+                'data' => $device,
+            ], 201);
+        } catch (\Exception $e) {
+            return response()->json([
+                'success' => false,
+                'message' => 'Erreur lors de l\'enregistrement du token push.',
+                'error' => $e->getMessage(),
+            ], 500);
+        }
+    }
+
+    /**
+     * Unregister push notification token for current device
+     *
+     * @param \Illuminate\Http\Request $request
+     * @return \Illuminate\Http\JsonResponse
+     */
+    public function unregisterPushToken($request)
+    {
+        try {
+            $user = $request->user();
+            
+            // Récupérer le device_id depuis le header ou la requête
+            $deviceId = $request->input('device_id') ?? $request->header('X-Device-ID');
+
+            if (!$deviceId) {
+                return response()->json([
+                    'success' => false,
+                    'message' => 'L\'ID d\'appareil est obligatoire pour se désinscrire.',
+                ], 400);
+            }
+
+            // Trouver et supprimer le token push
+            $device = UserDevice::where('id_device', $deviceId)
+                ->where('id_user', $user->id_user)
+                ->first();
+
+            if (!$device) {
+                return response()->json([
+                    'success' => false,
+                    'message' => 'Appareil non trouvé.',
+                ], 404);
+            }
+
+            $device->update(['push_token' => null, 'is_active' => false]);
+
+            return response()->json([
+                'success' => true,
+                'message' => 'Token push supprimé avec succès.',
+                'data' => [
+                    'device_id' => $deviceId,
+                ],
+            ], 200);
+        } catch (\Exception $e) {
+            return response()->json([
+                'success' => false,
+                'message' => 'Erreur lors de la suppression du token push.',
                 'error' => $e->getMessage(),
             ], 500);
         }

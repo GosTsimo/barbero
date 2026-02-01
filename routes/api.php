@@ -247,6 +247,14 @@ Route::prefix('v1/client/notifications')->name('v1.client.notifications.')->midd
     Route::delete('/', [NotificationController::class, 'clearAllNotifications'])
         ->middleware('throttle:protected')
         ->name('clear-all');
+    
+    // Push notification tokens
+    Route::post('/push-tokens', [NotificationController::class, 'registerPushToken'])
+        ->middleware('throttle:protected')
+        ->name('register-push-token');
+    Route::delete('/push-tokens', [NotificationController::class, 'unregisterPushToken'])
+        ->middleware('throttle:protected')
+        ->name('unregister-push-token');
 });
 
 // Routes publiques (sans authentification) - LEGACY (ancien format, à conserver pour compatibilité)
