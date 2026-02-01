@@ -145,6 +145,20 @@ Route::prefix('v1/client')->name('v1.client.')->middleware(\App\Http\Middleware\
     Route::post('/reservations/{reservationId}/reschedule', [ReservationController::class, 'rescheduleReservation'])
         ->middleware('throttle:protected')
         ->name('reschedule-reservation');
+
+    // Availability & Booking - Vérification de disponibilité et réservation
+    Route::post('/check-availability', [ReservationController::class, 'checkAvailability'])
+        ->middleware('throttle:protected')
+        ->name('check-availability');
+    Route::get('/available-slots', [ReservationController::class, 'getAvailableSlots'])
+        ->middleware('throttle:protected')
+        ->name('available-slots');
+    Route::get('/available-barbers', [ReservationController::class, 'getAvailableBarbers'])
+        ->middleware('throttle:public')
+        ->name('available-barbers');
+    Route::post('/validate-promo', [ReservationController::class, 'validatePromoCode'])
+        ->middleware('throttle:protected')
+        ->name('validate-promo');
 });
 
 // Routes API V1 - Salons (publiques - pas d'authentification requise)

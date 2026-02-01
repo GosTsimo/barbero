@@ -8,6 +8,10 @@ use App\Http\Requests\API\V1\CreateReservationRequest;
 use App\Http\Requests\API\V1\UpdateReservationRequest;
 use App\Http\Requests\API\V1\CancelReservationRequest;
 use App\Http\Requests\API\V1\RescheduleRequest;
+use App\Http\Requests\API\V1\CheckAvailabilityRequest;
+use App\Http\Requests\API\V1\GetSlotsRequest;
+use App\Http\Requests\API\V1\GetAvailableBarbersRequest;
+use App\Http\Requests\API\V1\ValidatePromoRequest;
 use App\Models\Reservation;
 use App\Models\Service;
 use App\Models\AuditLog;
@@ -588,5 +592,435 @@ class ReservationController extends Controller
             $ip = $_SERVER['REMOTE_ADDR'] ?? 'Unknown';
         }
         return $ip;
+    }
+
+    /**
+     * Vérifier la disponibilité pour une réservation
+     *
+     * @param CheckAvailabilityRequest $request
+     * @return \Illuminate\Http\JsonResponse
+     */
+    public function checkAvailability(CheckAvailabilityRequest $request)
+    {
+        try {
+            $salonId = $request->input('id_salon');
+            $barberId = $request->input('id_barber');
+            $reservationDate = $request->input('reservation_date');
+            $startTime = $request->input('start_time');
+            $durationMinutes = $request->input('duration_minutes');
+
+            // Vérifier que le barbier appartient au salon
+            $barber = DB::table('barbers')
+                ->where('id_barber', $barberId)
+                ->where('id_salon', $salonId)
+                ->first();
+
+            if (!$barber) {
+                return response()->json([
+                    'success' => false,
+                    'message' => 'Le barbier n\'appartient pas à ce salon',
+                ], 422);
+            }
+
+            // Calculer l'heure de fin
+            $endTime = Carbon::createFromFormat('H:i', $startTime)
+                ->addMinutes($durationMinutes)
+                ->format('H:i');
+
+            // Vérifier s'il existe une réservation qui chevauche
+            $conflictingReservation = Reservation::where('id_barber', $barberId)
+                ->where('reservation_date', $reservationDate)
+                ->where('status', '!=', 'cancelled')
+                ->whereRaw("? < end_time AND start_time < ?", [$startTime, $endTime])
+                ->first();
+
+            if ($conflictingReservation) {
+                return response()->json([
+                    'success' => false,
+                    'message' => 'Cette plage horaire n\'est pas disponible',
+                    'available' => false,
+                ], 200);
+            }
+
+            return response()->json([
+                'success' => true,
+                'message' => 'La plage horaire est disponible',
+                'available' => true,
+                'data' => [
+                    'date' => $reservationDate,
+                    'start_time' => $startTime,
+                    'end_time' => $endTime,
+                    'duration_minutes' => $durationMinutes,
+                ],
+            ], 200);
+
+        } catch (\Exception $e) {
+            return response()->json([
+                'success' => false,
+                'message' => 'Erreur lors de la vérification de disponibilité',
+                'error' => $e->getMessage(),
+            ], 500);
+        }
+    }
+
+    /**
+     * Obtenir les créneaux disponibles pour une réservation
+     *
+     * @param GetSlotsRequest $request
+     * @return \Illuminate\Http\JsonResponse
+     */
+    public function getAvailableSlots(GetSlotsRequest $request)
+    {
+        try {
+            $salonId = $request->input('id_salon');
+            $barberId = $request->input('id_barber');
+            $reservationDate = $request->input('reservation_date');
+            $durationMinutes = $request->input('duration_minutes');
+            $page = $request->input('page', 1);
+            $perPage = $request->input('per_page', 20);
+
+            // Vérifier que le barbier appartient au salon
+            $barber = DB::table('barbers')
+                ->where('id_barber', $barberId)
+                ->where('id_salon', $salonId)
+                ->first();
+
+            if (!$barber) {
+                return response()->json([
+                    'success' => false,
+                    'message' => 'Le barbier n\'appartient pas à ce salon',
+                ], 422);
+            }
+
+            // Récupérer les disponibilités du barbier
+            $availabilities = DB::table('barber_availabilities')
+                ->where('id_barber', $barberId)
+                ->whereDate('available_date', $reservationDate)
+                ->where('is_available', true)
+                ->orderBy('start_time', 'asc')
+                ->get();
+
+            if ($availabilities->isEmpty()) {
+                return response()->json([
+                    'success' => true,
+                    'message' => 'Aucun créneau disponible pour cette date',
+                    'data' => [],
+                    'pagination' => [
+                        'total' => 0,
+                        'per_page' => $perPage,
+                        'current_page' => $page,
+                        'last_page' => 0,
+                    ],
+                ], 200);
+            }
+
+            // Générer les créneaux libres
+            $availableSlots = [];
+            foreach ($availabilities as $availability) {
+                $currentTime = Carbon::createFromFormat('H:i', $availability->start_time);
+                $endTime = Carbon::createFromFormat('H:i', $availability->end_time);
+
+                while ($currentTime->addMinutes($durationMinutes)->lessThanOrEqualTo($endTime)) {
+                    $slotStart = $currentTime->copy()->subMinutes($durationMinutes);
+                    $slotEnd = $currentTime->copy();
+
+                    // Vérifier s'il n'y a pas de réservation conflictuelle
+                    $conflict = Reservation::where('id_barber', $barberId)
+                        ->where('reservation_date', $reservationDate)
+                        ->where('status', '!=', 'cancelled')
+                        ->whereRaw("? < end_time AND start_time < ?", [$slotStart->format('H:i'), $slotEnd->format('H:i')])
+                        ->exists();
+
+                    if (!$conflict) {
+                        $availableSlots[] = [
+                            'start_time' => $slotStart->format('H:i'),
+                            'end_time' => $slotEnd->format('H:i'),
+                            'duration_minutes' => $durationMinutes,
+                        ];
+                    }
+
+                    $currentTime->addMinutes(15); // Intervalles de 15 minutes
+                }
+            }
+
+            // Paginer les résultats
+            $paginatedSlots = array_slice($availableSlots, ($page - 1) * $perPage, $perPage);
+            $totalSlots = count($availableSlots);
+
+            return response()->json([
+                'success' => true,
+                'message' => 'Créneaux disponibles récupérés avec succès',
+                'data' => $paginatedSlots,
+                'pagination' => [
+                    'total' => $totalSlots,
+                    'per_page' => $perPage,
+                    'current_page' => $page,
+                    'last_page' => ceil($totalSlots / $perPage),
+                ],
+            ], 200);
+
+        } catch (\Exception $e) {
+            return response()->json([
+                'success' => false,
+                'message' => 'Erreur lors de la récupération des créneaux',
+                'error' => $e->getMessage(),
+            ], 500);
+        }
+    }
+
+    /**
+     * Obtenir les barbiers disponibles pour un service
+     *
+     * @param GetAvailableBarbersRequest $request
+     * @return \Illuminate\Http\JsonResponse
+     */
+    public function getAvailableBarbers(GetAvailableBarbersRequest $request)
+    {
+        try {
+            $salonId = $request->input('id_salon');
+            $serviceId = $request->input('id_service');
+            $reservationDate = $request->input('reservation_date');
+            $startTime = $request->input('start_time');
+            $sortBy = $request->input('sort_by', 'rating');
+
+            // Récupérer le service pour obtenir sa durée
+            $service = Service::where('id_service', $serviceId)
+                ->where('id_salon', $salonId)
+                ->first();
+
+            if (!$service) {
+                return response()->json([
+                    'success' => false,
+                    'message' => 'Service non trouvé',
+                ], 404);
+            }
+
+            // Récupérer les barbiers du salon qui offrent ce service
+            $query = DB::table('barbers')
+                ->join('barber_services', 'barbers.id_barber', '=', 'barber_services.id_barber')
+                ->where('barbers.id_salon', $salonId)
+                ->where('barber_services.id_service', $serviceId)
+                ->where('barbers.status', 'active')
+                ->select('barbers.*');
+
+            // Appliquer le tri
+            switch ($sortBy) {
+                case 'experience':
+                    $query->orderBy('years_of_experience', 'desc');
+                    break;
+                case 'newest':
+                    $query->orderBy('barbers.created_at', 'desc');
+                    break;
+                case 'availability':
+                    // Trier par disponibilité (nombre de réservations)
+                    $query->selectRaw('barbers.*, COUNT(reservations.id_reservation) as reservation_count')
+                        ->leftJoin('reservations', function ($join) use ($reservationDate, $startTime, $service) {
+                            $endTime = Carbon::createFromFormat('H:i', $startTime)
+                                ->addMinutes($service->duration_minutes)
+                                ->format('H:i');
+                            
+                            $join->on('reservations.id_barber', '=', 'barbers.id_barber')
+                                ->where('reservations.reservation_date', $reservationDate)
+                                ->where('reservations.status', '!=', 'cancelled')
+                                ->whereRaw("? < reservations.end_time AND reservations.start_time < ?", [$startTime, $endTime]);
+                        })
+                        ->groupBy('barbers.id_barber')
+                        ->orderBy('reservation_count', 'asc');
+                    break;
+                case 'rating':
+                default:
+                    $query->orderBy('average_rating', 'desc');
+            }
+
+            $barbers = $query->get();
+
+            if ($barbers->isEmpty()) {
+                return response()->json([
+                    'success' => true,
+                    'message' => 'Aucun barbier disponible pour ce service',
+                    'data' => [],
+                ], 200);
+            }
+
+            return response()->json([
+                'success' => true,
+                'message' => 'Barbiers disponibles récupérés avec succès',
+                'data' => $barbers->map(function ($barber) {
+                    $barberUser = DB::table('users')->where('id', $barber->id_user)->first();
+                    
+                    return [
+                        'id' => $barber->id_barber,
+                        'name' => $barberUser ? $barberUser->name : 'N/A',
+                        'biography' => $barber->biography,
+                        'specialization' => $barber->specialization,
+                        'years_of_experience' => $barber->years_of_experience,
+                        'average_rating' => $barber->average_rating,
+                        'number_of_reviews' => $barber->number_of_reviews,
+                        'reservation_count' => $barber->reservation_count ?? 0,
+                    ];
+                })->toArray(),
+                'count' => $barbers->count(),
+            ], 200);
+
+        } catch (\Exception $e) {
+            return response()->json([
+                'success' => false,
+                'message' => 'Erreur lors de la récupération des barbiers',
+                'error' => $e->getMessage(),
+            ], 500);
+        }
+    }
+
+    /**
+     * Valider un code promotionnel
+     *
+     * @param ValidatePromoRequest $request
+     * @return \Illuminate\Http\JsonResponse
+     */
+    public function validatePromoCode(ValidatePromoRequest $request)
+    {
+        try {
+            $userId = auth('sanctum')->id();
+            $promoCode = $request->input('promo_code');
+            $salonId = $request->input('id_salon');
+            $totalAmount = $request->input('total_amount');
+
+            // Récupérer le code promo
+            $promo = DB::table('promotion_codes')
+                ->where('code', strtoupper($promoCode))
+                ->first();
+
+            if (!$promo) {
+                return response()->json([
+                    'success' => false,
+                    'message' => 'Code promotionnel invalide',
+                    'valid' => false,
+                ], 200);
+            }
+
+            // Vérifier si le code est actif
+            if (!$promo->is_active) {
+                return response()->json([
+                    'success' => false,
+                    'message' => 'Ce code promotionnel n\'est pas actif',
+                    'valid' => false,
+                ], 200);
+            }
+
+            // Vérifier les dates d'expiration
+            if ($promo->starts_at && Carbon::parse($promo->starts_at)->isFuture()) {
+                return response()->json([
+                    'success' => false,
+                    'message' => 'Ce code promotionnel n\'est pas encore valide',
+                    'valid' => false,
+                ], 200);
+            }
+
+            if ($promo->expires_at && Carbon::parse($promo->expires_at)->isPast()) {
+                return response()->json([
+                    'success' => false,
+                    'message' => 'Ce code promotionnel a expiré',
+                    'valid' => false,
+                ], 200);
+            }
+
+            // Vérifier le nombre d'utilisations
+            if ($promo->max_uses) {
+                $usageCount = DB::table('promotion_usage')
+                    ->where('promotion_code_id', $promo->id)
+                    ->count();
+
+                if ($usageCount >= $promo->max_uses) {
+                    return response()->json([
+                        'success' => false,
+                        'message' => 'Ce code promotionnel a atteint sa limite d\'utilisation',
+                        'valid' => false,
+                    ], 200);
+                }
+            }
+
+            // Vérifier si l'utilisateur a déjà utilisé ce code
+            if ($promo->max_uses_per_user) {
+                $userUsageCount = DB::table('promotion_usage')
+                    ->where('promotion_code_id', $promo->id)
+                    ->where('id_user', $userId)
+                    ->count();
+
+                if ($userUsageCount >= $promo->max_uses_per_user) {
+                    return response()->json([
+                        'success' => false,
+                        'message' => 'Vous avez déjà utilisé ce code promotionnel',
+                        'valid' => false,
+                    ], 200);
+                }
+            }
+
+            // Vérifier si le code s'applique au salon spécifié
+            if ($salonId) {
+                $applicableSalon = DB::table('promotion_salon')
+                    ->where('promotion_code_id', $promo->id)
+                    ->where('id_salon', $salonId)
+                    ->first();
+
+                if ($promo->applicable_to === 'specific_salons' && !$applicableSalon) {
+                    return response()->json([
+                        'success' => false,
+                        'message' => 'Ce code n\'est pas applicable à ce salon',
+                        'valid' => false,
+                    ], 200);
+                }
+            }
+
+            // Vérifier le montant minimum si fourni
+            if ($totalAmount && $promo->min_amount && $totalAmount < $promo->min_amount) {
+                return response()->json([
+                    'success' => false,
+                    'message' => 'Le montant minimum requis est ' . $promo->min_amount,
+                    'valid' => false,
+                    'min_amount' => $promo->min_amount,
+                ], 200);
+            }
+
+            // Calculer la réduction
+            $discount = 0;
+            if ($promo->discount_type === 'percentage') {
+                $discount = $totalAmount ? ($totalAmount * $promo->discount_value / 100) : 0;
+            } else {
+                $discount = $promo->discount_value;
+            }
+
+            // Log audit
+            AuditLog::create([
+                'id_user' => $userId,
+                'action' => 'validate_promo_code',
+                'model_type' => 'PromotionCode',
+                'model_id' => $promo->id,
+                'old_values' => null,
+                'new_values' => json_encode(['code' => $promoCode, 'discount' => $discount]),
+                'ip_address' => $this->getClientIp(),
+                'user_agent' => request()->userAgent(),
+            ]);
+
+            return response()->json([
+                'success' => true,
+                'message' => 'Code promotionnel valide',
+                'valid' => true,
+                'data' => [
+                    'code' => $promoCode,
+                    'discount_type' => $promo->discount_type,
+                    'discount_value' => $promo->discount_value,
+                    'discount_amount' => round($discount, 2),
+                    'description' => $promo->description,
+                    'applicable_to' => $promo->applicable_to,
+                ],
+            ], 200);
+
+        } catch (\Exception $e) {
+            return response()->json([
+                'success' => false,
+                'message' => 'Erreur lors de la validation du code',
+                'error' => $e->getMessage(),
+            ], 500);
+        }
     }
 }

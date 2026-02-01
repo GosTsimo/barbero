@@ -1,0 +1,58 @@
+<?php
+
+namespace App\Http\Requests\API\V1;
+
+use Illuminate\Foundation\Http\FormRequest;
+
+class GetSlotsRequest extends FormRequest
+{
+    /**
+     * Determine if the user is authorized to make this request.
+     *
+     * @return bool
+     */
+    public function authorize()
+    {
+        return true;
+    }
+
+    /**
+     * Get the validation rules that apply to the request.
+     *
+     * @return array<string, mixed>
+     */
+    public function rules()
+    {
+        return [
+            'id_salon' => 'required|integer|exists:salons,id_salon',
+            'id_barber' => 'required|integer|exists:barbers,id_barber',
+            'reservation_date' => 'required|date|date_format:Y-m-d|after_or_equal:today',
+            'duration_minutes' => 'required|integer|min:15|max:480',
+            'page' => 'nullable|integer|min:1',
+            'per_page' => 'nullable|integer|min:5|max:50',
+        ];
+    }
+
+    /**
+     * Get custom messages for validator errors.
+     *
+     * @return array
+     */
+    public function messages()
+    {
+        return [
+            'id_salon.required' => 'Le salon est obligatoire',
+            'id_salon.exists' => 'Le salon spécifié n\'existe pas',
+            'id_barber.required' => 'Le barbier est obligatoire',
+            'id_barber.exists' => 'Le barbier spécifié n\'existe pas',
+            'reservation_date.required' => 'La date est obligatoire',
+            'reservation_date.date_format' => 'La date doit être au format YYYY-MM-DD',
+            'reservation_date.after_or_equal' => 'La date doit être aujourd\'hui ou dans le futur',
+            'duration_minutes.required' => 'La durée est obligatoire',
+            'duration_minutes.integer' => 'La durée doit être un entier',
+            'duration_minutes.min' => 'La durée minimale est 15 minutes',
+            'duration_minutes.max' => 'La durée maximale est 480 minutes',
+            'per_page.max' => 'Le nombre de créneaux par page ne peut pas dépasser 50',
+        ];
+    }
+}
