@@ -421,6 +421,20 @@ Route::middleware('auth:sanctum')->group(function () {
                     ->name('update-proficiency');
                 Route::put('/experience', [\App\Http\Controllers\API\V1\Barber\ProfileController::class, 'updateYearsOfExperience'])
                     ->name('update-experience');
+                
+                // Service Management Routes
+                Route::prefix('services')->name('services.')->group(function () {
+                    Route::get('/', [\App\Http\Controllers\API\V1\Barber\ProfileController::class, 'getMyServices'])
+                        ->name('list');
+                    Route::post('/', [\App\Http\Controllers\API\V1\Barber\ProfileController::class, 'addService'])
+                        ->name('add');
+                    Route::put('/{serviceId}', [\App\Http\Controllers\API\V1\Barber\ProfileController::class, 'updateService'])
+                        ->name('update');
+                    Route::delete('/{serviceId}', [\App\Http\Controllers\API\V1\Barber\ProfileController::class, 'removeService'])
+                        ->name('remove');
+                    Route::patch('/{serviceId}/pricing', [\App\Http\Controllers\API\V1\Barber\ProfileController::class, 'updateServicePricing'])
+                        ->name('update-pricing');
+                });
             });
             
             // Routes pour les disponibilités & calendrier (coiffeur connecté)

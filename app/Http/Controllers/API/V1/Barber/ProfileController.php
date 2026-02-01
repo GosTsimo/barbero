@@ -8,6 +8,9 @@ use App\Http\Requests\API\V1\Barber\UpdateBiographyRequest;
 use App\Http\Requests\API\V1\Barber\UpdateSpecializationsRequest;
 use App\Http\Requests\API\V1\Barber\UpdateProficiencyRequest;
 use App\Http\Requests\API\V1\Barber\UpdateExperienceRequest;
+use App\Http\Requests\AddBarberServiceRequest;
+use App\Http\Requests\UpdateBarberServiceRequest;
+use App\Http\Requests\UpdateServicePricingRequest;
 use App\Http\Requests\API\V1\UploadImageRequest;
 use App\Models\Barber;
 use App\Models\BarberSpecialization;
@@ -780,6 +783,541 @@ class ProfileController extends Controller
             return response()->json([
                 'success' => false,
                 'message' => 'Erreur lors de la mise à jour des années d\'expérience',
+                'data' => null,
+                'timestamp' => now()
+            ], 500);
+        }
+    }
+
+    /**
+     * Service Management
+     */
+
+    /**
+     * Get all services associated with the barber
+     * 
+     * @param Request $request
+     * @return \Illuminate\Http\JsonResponse
+     */
+    public function getMyServices(Request $request)
+    {
+        try {
+            // Get authenticated user
+            $user = auth('sanctum')->user();
+            
+            if (!$user) {
+                return response()->json([
+                    'success' => false,
+                    'message' => 'Non authentifié',
+                    'data' => null,
+                    'timestamp' => now()
+                ], 401);
+            }
+
+            // Get barber profile
+            $barber = Barber::where('id_user', $user->id_user)->first();
+            
+            if (!$barber) {
+                return response()->json([
+                    'success' => false,
+                    'message' => 'Profil barbier non trouvé',
+                    'data' => null,
+                    'timestamp' => now()
+                ], 404);
+            }
+
+            // Get all services with pivot data
+            $services = $barber->services()
+                ->with('service_category:id_category,name')
+                ->select('services.*')
+                ->get()
+                ->map(function ($service) {
+                    return [
+                        'id_service' => $service->id_service,
+                        'name' => $service->name,
+                        'description' => $service->description,
+                        'price' => (float) $service->price,
+                        'duration' => $service->duration,
+                        'gender_target' => $service->gender_target,
+                        'skill_level_required' => $service->skill_level_required,
+                        'is_active' => (bool) $service->is_active,
+                        'popularity_score' => $service->popularity_score,
+                        'buffer_before_minutes' => $service->buffer_before_minutes,
+                        'buffer_after_minutes' => $service->buffer_after_minutes,
+                        'category' => $service->service_category ? [
+                            'id' => $service->service_category->id_category,
+                            'name' => $service->service_category->name,
+                        ] : null,
+                        'barber_info' => [
+                            'proficiency_level' => $service->pivot->proficiency_level,
+                            'rating' => $service->pivot->rating ? (float) $service->pivot->rating : null,
+                            'review_count' => $service->pivot->review_count,
+                            'is_preferred' => (bool) $service->pivot->is_preferred,
+                        ],
+                    ];
+                });
+
+            return response()->json([
+                'success' => true,
+                'message' => 'Services récupérés avec succès',
+                'data' => [
+                    'services' => $services,
+                    'total_services' => $services->count(),
+                ],
+                'timestamp' => now()
+            ], 200);
+
+        } catch (\Exception $e) {
+            Log::error('Error in getMyServices: ' . $e->getMessage(), [
+                'file' => $e->getFile(),
+                'line' => $e->getLine()
+            ]);
+
+            return response()->json([
+                'success' => false,
+                'message' => 'Erreur lors de la récupération des services',
+                'data' => null,
+                'timestamp' => now()
+            ], 500);
+        }
+    }
+
+    /**
+     * Add a new service to the barber's catalog
+     * 
+     * @param AddBarberServiceRequest $request
+     * @return \Illuminate\Http\JsonResponse
+     */
+    public function addService(AddBarberServiceRequest $request)
+    {
+        try {
+            // Get authenticated user
+            $user = auth('sanctum')->user();
+            
+            if (!$user) {
+                return response()->json([
+                    'success' => false,
+                    'message' => 'Non authentifié',
+                    'data' => null,
+                    'timestamp' => now()
+                ], 401);
+            }
+
+            // Get barber profile
+            $barber = Barber::where('id_user', $user->id_user)->first();
+            
+            if (!$barber) {
+                return response()->json([
+                    'success' => false,
+                    'message' => 'Profil barbier non trouvé',
+                    'data' => null,
+                    'timestamp' => now()
+                ], 404);
+            }
+
+            // Check if service belongs to the same salon
+            $service = \App\Models\Service::where('id_service', $request->id_service)
+                ->where('id_salon', $barber->id_salon)
+                ->first();
+
+            if (!$service) {
+                return response()->json([
+                    'success' => false,
+                    'message' => 'Le service n\'existe pas ou n\'appartient pas à votre salon',
+                    'data' => null,
+                    'timestamp' => now()
+                ], 404);
+            }
+
+            // Check if service is already added
+            $existing = $barber->services()
+                ->where('id_service', $request->id_service)
+                ->first();
+
+            if ($existing) {
+                return response()->json([
+                    'success' => false,
+                    'message' => 'Ce service est déjà dans votre catalogue',
+                    'data' => null,
+                    'timestamp' => now()
+                ], 409);
+            }
+
+            // Attach service with pivot data
+            $barber->services()->attach($request->id_service, [
+                'proficiency_level' => $request->proficiency_level,
+                'is_preferred' => $request->is_preferred ?? false,
+                'rating' => null,
+                'review_count' => 0,
+            ]);
+
+            // Get the added service with all details
+            $addedService = $barber->services()
+                ->where('id_service', $request->id_service)
+                ->with('service_category:id_category,name')
+                ->first();
+
+            $serviceData = [
+                'id_service' => $addedService->id_service,
+                'name' => $addedService->name,
+                'description' => $addedService->description,
+                'price' => (float) $addedService->price,
+                'duration' => $addedService->duration,
+                'gender_target' => $addedService->gender_target,
+                'skill_level_required' => $addedService->skill_level_required,
+                'is_active' => (bool) $addedService->is_active,
+                'popularity_score' => $addedService->popularity_score,
+                'buffer_before_minutes' => $addedService->buffer_before_minutes,
+                'buffer_after_minutes' => $addedService->buffer_after_minutes,
+                'category' => $addedService->service_category ? [
+                    'id' => $addedService->service_category->id_category,
+                    'name' => $addedService->service_category->name,
+                ] : null,
+                'barber_info' => [
+                    'proficiency_level' => $addedService->pivot->proficiency_level,
+                    'rating' => $addedService->pivot->rating ? (float) $addedService->pivot->rating : null,
+                    'review_count' => $addedService->pivot->review_count,
+                    'is_preferred' => (bool) $addedService->pivot->is_preferred,
+                ],
+            ];
+
+            return response()->json([
+                'success' => true,
+                'message' => 'Service ajouté avec succès',
+                'data' => $serviceData,
+                'timestamp' => now()
+            ], 201);
+
+        } catch (\Exception $e) {
+            Log::error('Error in addService: ' . $e->getMessage(), [
+                'file' => $e->getFile(),
+                'line' => $e->getLine()
+            ]);
+
+            return response()->json([
+                'success' => false,
+                'message' => 'Erreur lors de l\'ajout du service',
+                'data' => null,
+                'timestamp' => now()
+            ], 500);
+        }
+    }
+
+    /**
+     * Update service details for the barber
+     * 
+     * @param int $serviceId
+     * @param UpdateBarberServiceRequest $request
+     * @return \Illuminate\Http\JsonResponse
+     */
+    public function updateService($serviceId, UpdateBarberServiceRequest $request)
+    {
+        try {
+            // Get authenticated user
+            $user = auth('sanctum')->user();
+            
+            if (!$user) {
+                return response()->json([
+                    'success' => false,
+                    'message' => 'Non authentifié',
+                    'data' => null,
+                    'timestamp' => now()
+                ], 401);
+            }
+
+            // Get barber profile
+            $barber = Barber::where('id_user', $user->id_user)->first();
+            
+            if (!$barber) {
+                return response()->json([
+                    'success' => false,
+                    'message' => 'Profil barbier non trouvé',
+                    'data' => null,
+                    'timestamp' => now()
+                ], 404);
+            }
+
+            // Check if barber has this service
+            $service = $barber->services()
+                ->where('id_service', $serviceId)
+                ->with('service_category:id_category,name')
+                ->first();
+
+            if (!$service) {
+                return response()->json([
+                    'success' => false,
+                    'message' => 'Service non trouvé dans votre catalogue',
+                    'data' => null,
+                    'timestamp' => now()
+                ], 404);
+            }
+
+            // Prepare pivot data updates
+            $pivotData = [];
+            if ($request->has('proficiency_level')) {
+                $pivotData['proficiency_level'] = $request->proficiency_level;
+            }
+            if ($request->has('is_preferred')) {
+                $pivotData['is_preferred'] = $request->is_preferred;
+            }
+            if ($request->has('rating')) {
+                $pivotData['rating'] = $request->rating;
+            }
+            if ($request->has('review_count')) {
+                $pivotData['review_count'] = $request->review_count;
+            }
+
+            // Update pivot data
+            if (!empty($pivotData)) {
+                $barber->services()->updateExistingPivot($serviceId, $pivotData);
+            }
+
+            // Get updated service
+            $updatedService = $barber->services()
+                ->where('id_service', $serviceId)
+                ->with('service_category:id_category,name')
+                ->first();
+
+            $serviceData = [
+                'id_service' => $updatedService->id_service,
+                'name' => $updatedService->name,
+                'description' => $updatedService->description,
+                'price' => (float) $updatedService->price,
+                'duration' => $updatedService->duration,
+                'gender_target' => $updatedService->gender_target,
+                'skill_level_required' => $updatedService->skill_level_required,
+                'is_active' => (bool) $updatedService->is_active,
+                'popularity_score' => $updatedService->popularity_score,
+                'buffer_before_minutes' => $updatedService->buffer_before_minutes,
+                'buffer_after_minutes' => $updatedService->buffer_after_minutes,
+                'category' => $updatedService->service_category ? [
+                    'id' => $updatedService->service_category->id_category,
+                    'name' => $updatedService->service_category->name,
+                ] : null,
+                'barber_info' => [
+                    'proficiency_level' => $updatedService->pivot->proficiency_level,
+                    'rating' => $updatedService->pivot->rating ? (float) $updatedService->pivot->rating : null,
+                    'review_count' => $updatedService->pivot->review_count,
+                    'is_preferred' => (bool) $updatedService->pivot->is_preferred,
+                ],
+            ];
+
+            return response()->json([
+                'success' => true,
+                'message' => 'Service mis à jour avec succès',
+                'data' => $serviceData,
+                'timestamp' => now()
+            ], 200);
+
+        } catch (\Exception $e) {
+            Log::error('Error in updateService: ' . $e->getMessage(), [
+                'file' => $e->getFile(),
+                'line' => $e->getLine()
+            ]);
+
+            return response()->json([
+                'success' => false,
+                'message' => 'Erreur lors de la mise à jour du service',
+                'data' => null,
+                'timestamp' => now()
+            ], 500);
+        }
+    }
+
+    /**
+     * Remove a service from the barber's catalog
+     * 
+     * @param int $serviceId
+     * @return \Illuminate\Http\JsonResponse
+     */
+    public function removeService($serviceId)
+    {
+        try {
+            // Get authenticated user
+            $user = auth('sanctum')->user();
+            
+            if (!$user) {
+                return response()->json([
+                    'success' => false,
+                    'message' => 'Non authentifié',
+                    'data' => null,
+                    'timestamp' => now()
+                ], 401);
+            }
+
+            // Get barber profile
+            $barber = Barber::where('id_user', $user->id_user)->first();
+            
+            if (!$barber) {
+                return response()->json([
+                    'success' => false,
+                    'message' => 'Profil barbier non trouvé',
+                    'data' => null,
+                    'timestamp' => now()
+                ], 404);
+            }
+
+            // Check if barber has this service
+            $service = $barber->services()
+                ->where('id_service', $serviceId)
+                ->first();
+
+            if (!$service) {
+                return response()->json([
+                    'success' => false,
+                    'message' => 'Service non trouvé dans votre catalogue',
+                    'data' => null,
+                    'timestamp' => now()
+                ], 404);
+            }
+
+            // Get service details before deletion
+            $serviceName = $service->name;
+
+            // Detach service
+            $barber->services()->detach($serviceId);
+
+            return response()->json([
+                'success' => true,
+                'message' => 'Service supprimé avec succès',
+                'data' => [
+                    'id_service' => $serviceId,
+                    'name' => $serviceName,
+                ],
+                'timestamp' => now()
+            ], 200);
+
+        } catch (\Exception $e) {
+            Log::error('Error in removeService: ' . $e->getMessage(), [
+                'file' => $e->getFile(),
+                'line' => $e->getLine()
+            ]);
+
+            return response()->json([
+                'success' => false,
+                'message' => 'Erreur lors de la suppression du service',
+                'data' => null,
+                'timestamp' => now()
+            ], 500);
+        }
+    }
+
+    /**
+     * Update service pricing specifically
+     * 
+     * @param int $serviceId
+     * @param UpdateServicePricingRequest $request
+     * @return \Illuminate\Http\JsonResponse
+     */
+    public function updateServicePricing($serviceId, UpdateServicePricingRequest $request)
+    {
+        try {
+            // Get authenticated user
+            $user = auth('sanctum')->user();
+            
+            if (!$user) {
+                return response()->json([
+                    'success' => false,
+                    'message' => 'Non authentifié',
+                    'data' => null,
+                    'timestamp' => now()
+                ], 401);
+            }
+
+            // Get barber profile
+            $barber = Barber::where('id_user', $user->id_user)->first();
+            
+            if (!$barber) {
+                return response()->json([
+                    'success' => false,
+                    'message' => 'Profil barbier non trouvé',
+                    'data' => null,
+                    'timestamp' => now()
+                ], 404);
+            }
+
+            // Check if barber has this service
+            $service = $barber->services()
+                ->where('id_service', $serviceId)
+                ->with('service_category:id_category,name')
+                ->first();
+
+            if (!$service) {
+                return response()->json([
+                    'success' => false,
+                    'message' => 'Service non trouvé dans votre catalogue',
+                    'data' => null,
+                    'timestamp' => now()
+                ], 404);
+            }
+
+            // Check if service belongs to the same salon
+            if ($service->id_salon !== $barber->id_salon) {
+                return response()->json([
+                    'success' => false,
+                    'message' => 'Vous n\'avez pas les permissions pour modifier ce service',
+                    'data' => null,
+                    'timestamp' => now()
+                ], 403);
+            }
+
+            // Update service pricing
+            $updateData = [];
+            if ($request->has('price')) {
+                $updateData['price'] = $request->price;
+            }
+            if ($request->has('duration')) {
+                $updateData['duration'] = $request->duration;
+            }
+
+            $service->update($updateData);
+
+            // Get updated service
+            $updatedService = $barber->services()
+                ->where('id_service', $serviceId)
+                ->with('service_category:id_category,name')
+                ->first();
+
+            $serviceData = [
+                'id_service' => $updatedService->id_service,
+                'name' => $updatedService->name,
+                'description' => $updatedService->description,
+                'price' => (float) $updatedService->price,
+                'duration' => $updatedService->duration,
+                'gender_target' => $updatedService->gender_target,
+                'skill_level_required' => $updatedService->skill_level_required,
+                'is_active' => (bool) $updatedService->is_active,
+                'popularity_score' => $updatedService->popularity_score,
+                'buffer_before_minutes' => $updatedService->buffer_before_minutes,
+                'buffer_after_minutes' => $updatedService->buffer_after_minutes,
+                'category' => $updatedService->service_category ? [
+                    'id' => $updatedService->service_category->id_category,
+                    'name' => $updatedService->service_category->name,
+                ] : null,
+                'barber_info' => [
+                    'proficiency_level' => $updatedService->pivot->proficiency_level,
+                    'rating' => $updatedService->pivot->rating ? (float) $updatedService->pivot->rating : null,
+                    'review_count' => $updatedService->pivot->review_count,
+                    'is_preferred' => (bool) $updatedService->pivot->is_preferred,
+                ],
+            ];
+
+            return response()->json([
+                'success' => true,
+                'message' => 'Tarification du service mise à jour avec succès',
+                'data' => $serviceData,
+                'timestamp' => now()
+            ], 200);
+
+        } catch (\Exception $e) {
+            Log::error('Error in updateServicePricing: ' . $e->getMessage(), [
+                'file' => $e->getFile(),
+                'line' => $e->getLine()
+            ]);
+
+            return response()->json([
+                'success' => false,
+                'message' => 'Erreur lors de la mise à jour du tarif du service',
                 'data' => null,
                 'timestamp' => now()
             ], 500);
