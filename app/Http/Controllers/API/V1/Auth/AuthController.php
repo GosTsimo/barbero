@@ -238,7 +238,7 @@ class AuthController extends Controller
         SecuritySetting::create([
             'id_user' => $user->id_user,
             'two_factor_enabled' => 0,
-            'two_factor_method' => null,
+            'two_factor_method' => 'email',
             'login_notifications' => 1,
             'profile_public' => 0,
             'show_phone' => 0,
