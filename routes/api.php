@@ -4,6 +4,7 @@ use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Route;
 use App\Http\Controllers\API\V1\Auth\AuthController;
 use App\Http\Controllers\API\V1\Client\ProfileController;
+use App\Http\Controllers\API\V1\Client\SalonController;
 use App\Http\Controllers\NewsletterController;
 
 /*
@@ -123,6 +124,16 @@ Route::prefix('v1/client')->name('v1.client.')->middleware(\App\Http\Middleware\
     Route::patch('/clipper-settings', [ProfileController::class, 'updateClipperSettings'])
         ->middleware('throttle:protected')
         ->name('clipper-settings');
+});
+
+// Routes API V1 - Salons (publiques - pas d'authentification requise)
+Route::prefix('v1/salons')->name('v1.salons.')->group(function () {
+    Route::get('/', [SalonController::class, 'listSalons'])
+        ->middleware('throttle:public')
+        ->name('list');
+    Route::get('/search', [SalonController::class, 'searchSalons'])
+        ->middleware('throttle:public')
+        ->name('search');
 });
 
 // Routes publiques (sans authentification) - LEGACY (ancien format, à conserver pour compatibilité)
