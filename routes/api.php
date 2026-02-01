@@ -358,6 +358,11 @@ Route::middleware('auth:sanctum')->group(function () {
         Route::get('/barber/dashboard', [\App\Http\Controllers\BarberController::class, 'getDashboard'])
             ->name('barber.dashboard');
 
+        // Dashboard Stats for Barber
+        Route::get('/barber/dashboard/stats', [\App\Http\Controllers\API\V1\Barber\DashboardController::class, 'getDashboardStats'])
+            ->middleware('throttle:protected')
+            ->name('barber.dashboard.stats');
+
         // Routes pour les rendez-vous du coiffeur
         Route::prefix('barber')->name('barber.')->group(function () {
             Route::get('/services', [\App\Http\Controllers\BarberController::class, 'getMyServices'])->name('services');
