@@ -193,7 +193,7 @@ class AuthController extends Controller
      */
     private function assignClientRole(User $user): void
     {
-        $clientRole = Role::where('slug', 'client')->first();
+        $clientRole = Role::where('slug', 'client')->orWhere('name', 'client')->first();
         
         if ($clientRole) {
             DB::table('role_user')->insert([
@@ -295,7 +295,7 @@ class AuthController extends Controller
      */
     private function logAuditTrail(?User $user, string $action, string $description, array $metadata = []): void
     {
-        AuditLog::create([
+        DB::table('audit_logs')->insert([
             'id_user' => $user?->id_user,
             'table_name' => 'users',
             'record_id' => $user?->id_user,
@@ -304,6 +304,7 @@ class AuthController extends Controller
             'ip_address' => request()->ip(),
             'user_agent' => request()->userAgent(),
             'additional_metadata' => json_encode($metadata),
+            'created_at' => now(),
         ]);
     }
 
