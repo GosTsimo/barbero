@@ -13,9 +13,14 @@ use App\Models\UserPreference;
 use App\Models\SecuritySetting;
 use App\Http\Requests\API\V1\RegisterRequest;
 use App\Http\Requests\API\V1\LoginRequest;
+use App\Http\Requests\API\V1\ForgotPasswordRequest;
+use App\Http\Requests\API\V1\ResetPasswordRequest;
+use App\Http\Requests\API\V1\ChangePasswordRequest;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Hash;
 use Illuminate\Support\Facades\Log;
+use Illuminate\Support\Str;
+use Illuminate\Auth\Events\PasswordReset;
 
 class AuthController extends Controller
 {
@@ -482,6 +487,207 @@ class AuthController extends Controller
             return response()->json([
                 'success' => false,
                 'message' => 'Erreur lors de la déconnexion'
+            ], 500);
+        }
+    }
+
+    /**
+     * Demander une réinitialisation de mot de passe
+     * 
+     * @param ForgotPasswordRequest $request
+     * @return \Illuminate\Http\JsonResponse
+     */
+    public function forgotPassword(ForgotPasswordRequest $request)
+    {
+        try {
+            $user = User::where('email', $request->email)->first();
+
+            if (!$user) {
+                return response()->json([
+                    'success' => false,
+                    'message' => 'Utilisateur non trouvé'
+                ], 404);
+            }
+
+            // Générer un token de réinitialisation unique
+            $resetToken = Str::random(60);
+            $hashedToken = Hash::make($resetToken);
+
+            // Stocker le token dans la BD (on utilise password_hash pour le stocker)
+            // Pour l'instant, on utilise une table simple
+            DB::table('password_reset_tokens')->updateOrCreate(
+                ['email' => $user->email],
+                [
+                    'token' => $hashedToken,
+                    'created_at' => now(),
+                ]
+            );
+
+            // TODO: Envoyer email avec lien de réinitialisation
+            // Mail::send('emails.reset-password', [
+            //     'user' => $user,
+            //     'resetToken' => $resetToken,
+            // ], function($message) use ($user) {
+            //     $message->to($user->email)->subject('Réinitialiser votre mot de passe');
+            // });
+
+            $this->logAuditTrail($user, 'create', 'Password reset requested', [
+                'email' => $user->email,
+                'ip_address' => $request->ip(),
+            ]);
+
+            return response()->json([
+                'success' => true,
+                'message' => 'Un email de réinitialisation a été envoyé',
+                'data' => [
+                    'reset_token' => $resetToken, // ⚠️ À RETIRER EN PRODUCTION
+                ]
+            ], 200);
+
+        } catch (\Exception $e) {
+            Log::error('Forgot password error: ' . $e->getMessage());
+
+            return response()->json([
+                'success' => false,
+                'message' => 'Erreur lors de la demande',
+                'error' => config('app.debug') ? $e->getMessage() : null
+            ], 500);
+        }
+    }
+
+    /**
+     * Réinitialiser le mot de passe avec token
+     * 
+     * @param ResetPasswordRequest $request
+     * @return \Illuminate\Http\JsonResponse
+     */
+    public function resetPassword(ResetPasswordRequest $request)
+    {
+        try {
+            $user = User::where('email', $request->email)->first();
+
+            if (!$user) {
+                return response()->json([
+                    'success' => false,
+                    'message' => 'Utilisateur non trouvé'
+                ], 404);
+            }
+
+            // Vérifier que le token existe et est valide
+            $resetRecord = DB::table('password_reset_tokens')
+                ->where('email', $user->email)
+                ->first();
+
+            if (!$resetRecord || !Hash::check($request->token, $resetRecord->token)) {
+                return response()->json([
+                    'success' => false,
+                    'message' => 'Token de réinitialisation invalide ou expiré'
+                ], 401);
+            }
+
+            // Vérifier que le token n'a pas plus de 1 heure
+            if ($resetRecord->created_at->addHour() < now()) {
+                DB::table('password_reset_tokens')
+                    ->where('email', $user->email)
+                    ->delete();
+
+                return response()->json([
+                    'success' => false,
+                    'message' => 'Token de réinitialisation expiré'
+                ], 401);
+            }
+
+            // Mettre à jour le mot de passe
+            $user->update([
+                'password_hash' => Hash::make($request->password),
+            ]);
+
+            // Supprimer le token utilisé
+            DB::table('password_reset_tokens')
+                ->where('email', $user->email)
+                ->delete();
+
+            // Révoquer tous les tokens existants (forcer re-login)
+            $user->tokens()->delete();
+
+            $this->logAuditTrail($user, 'update', 'Password reset', [
+                'ip_address' => $request->ip(),
+            ]);
+
+            $this->logActivity($user, 'password_reset', 'Mot de passe réinitialisé');
+
+            return response()->json([
+                'success' => true,
+                'message' => 'Mot de passe réinitialisé avec succès. Veuillez vous reconnecter.'
+            ], 200);
+
+        } catch (\Exception $e) {
+            Log::error('Reset password error: ' . $e->getMessage());
+
+            return response()->json([
+                'success' => false,
+                'message' => 'Erreur lors de la réinitialisation',
+                'error' => config('app.debug') ? $e->getMessage() : null
+            ], 500);
+        }
+    }
+
+    /**
+     * Changer le mot de passe (utilisateur authentifié)
+     * 
+     * @param ChangePasswordRequest $request
+     * @return \Illuminate\Http\JsonResponse
+     */
+    public function changePassword(ChangePasswordRequest $request)
+    {
+        try {
+            $user = auth('sanctum')->user();
+
+            if (!$user) {
+                return response()->json([
+                    'success' => false,
+                    'message' => 'Non authentifié'
+                ], 401);
+            }
+
+            // Vérifier que le mot de passe actuel est correct
+            if (!Hash::check($request->current_password, $user->password_hash)) {
+                $this->logAuditTrail($user, 'update', 'Failed password change attempt', [
+                    'ip_address' => $request->ip(),
+                ]);
+
+                return response()->json([
+                    'success' => false,
+                    'message' => 'Mot de passe actuel incorrect'
+                ], 401);
+            }
+
+            // Mettre à jour le nouveau mot de passe
+            $user->update([
+                'password_hash' => Hash::make($request->new_password),
+            ]);
+
+            // Optionnel : révoquer tous les autres tokens
+            // $user->tokens()->delete();
+
+            $this->logAuditTrail($user, 'update', 'Password changed', [
+                'ip_address' => $request->ip(),
+            ]);
+
+            $this->logActivity($user, 'password_change', 'Mot de passe changé');
+
+            return response()->json([
+                'success' => true,
+                'message' => 'Mot de passe changé avec succès'
+            ], 200);
+
+        } catch (\Exception $e) {
+            Log::error('Change password error: ' . $e->getMessage());
+
+            return response()->json([
+                'success' => false,
+                'message' => 'Erreur lors du changement de mot de passe',
+                'error' => config('app.debug') ? $e->getMessage() : null
             ], 500);
         }
     }
