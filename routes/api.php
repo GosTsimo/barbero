@@ -364,6 +364,19 @@ Route::middleware('auth:sanctum')->group(function () {
             Route::get('/dashboard/stats', [\App\Http\Controllers\API\V1\Barber\DashboardController::class, 'getDashboardStats'])
                 ->name('dashboard.stats');
             
+            // Dashboard Overview & Stats
+            Route::get('/dashboard/today', [\App\Http\Controllers\API\V1\Barber\DashboardController::class, 'getTodayOverview'])
+                ->name('dashboard.today');
+            
+            Route::get('/dashboard/weekly', [\App\Http\Controllers\API\V1\Barber\DashboardController::class, 'getWeeklyStats'])
+                ->name('dashboard.weekly');
+            
+            Route::get('/dashboard/monthly', [\App\Http\Controllers\API\V1\Barber\DashboardController::class, 'getMonthlyStats'])
+                ->name('dashboard.monthly');
+            
+            Route::get('/dashboard/performance', [\App\Http\Controllers\API\V1\Barber\DashboardController::class, 'getPerformanceMetrics'])
+                ->name('dashboard.performance');
+            
             // Services et rendez-vous
             Route::get('/services', [\App\Http\Controllers\BarberController::class, 'getMyServices'])->name('services');
             Route::get('/appointments', [\App\Http\Controllers\BarberController::class, 'getAppointments'])->name('appointments');
