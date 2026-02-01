@@ -9,6 +9,8 @@ use App\Models\AuditLog;
 use App\Models\UserConsent;
 use App\Models\ActivityLog;
 use App\Models\Role;
+use App\Models\UserPreference;
+use App\Models\SecuritySetting;
 use App\Http\Requests\API\V1\RegisterRequest;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Hash;
@@ -214,14 +216,13 @@ class AuthController extends Controller
     private function createUserPreferences(User $user, RegisterRequest $request): void
     {
         try {
-            $user->preferences()->create([
+            $user->user_preference()->create([
                 'notifications' => 1,
                 'email_updates' => 1,
-                'sms_updates' => 0,
-                'push_notifications' => 1,
+                'sms_reminders' => 0,
+                'promotional_offers' => 1,
                 'theme_mode' => 'light',
                 'timezone' => $request->input('timezone', 'Africa/Casablanca'),
-                'language' => $request->input('language', 'FR'),
             ]);
         } catch (\Exception $e) {
             Log::warning('Failed to create user preferences: ' . $e->getMessage());
@@ -237,13 +238,14 @@ class AuthController extends Controller
     private function createSecuritySettings(User $user): void
     {
         try {
-            $user->securitySettings()->create([
+            SecuritySetting::create([
+                'id_user' => $user->id_user,
                 'two_factor_enabled' => 0,
                 'two_factor_method' => null,
                 'login_notifications' => 1,
                 'profile_public' => 0,
-                'allow_messages_from_all' => 1,
-                'session_timeout_minutes' => 30,
+                'show_phone' => 0,
+                'show_email' => 0,
             ]);
         } catch (\Exception $e) {
             Log::warning('Failed to create security settings: ' . $e->getMessage());

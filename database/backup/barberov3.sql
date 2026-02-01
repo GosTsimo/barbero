@@ -14,14 +14,12 @@
 /*!40014 SET @OLD_FOREIGN_KEY_CHECKS=@@FOREIGN_KEY_CHECKS, FOREIGN_KEY_CHECKS=0 */;
 /*!40101 SET @OLD_SQL_MODE=@@SQL_MODE, SQL_MODE='NO_AUTO_VALUE_ON_ZERO' */;
 /*!40111 SET @OLD_SQL_NOTES=@@SQL_NOTES, SQL_NOTES=0 */;
-SET @MYSQLDUMP_TEMP_LOG_BIN = @@SESSION.SQL_LOG_BIN;
-SET @@SESSION.SQL_LOG_BIN= 0;
 
 --
 -- GTID state at the beginning of the backup 
 --
 
-SET @@GLOBAL.GTID_PURGED=/*!80000 '+'*/ '';
+-- /*!80000 SET @@GLOBAL.GTID_PURGED=/*!80000 '+'*/ '' */ (commenté pour RDS/JawDB compatibility)
 
 --
 -- Table structure for table `activity_logs`
@@ -3372,7 +3370,7 @@ UNLOCK TABLES;
 /*!50001 SET character_set_results     = utf8mb4 */;
 /*!50001 SET collation_connection      = utf8mb4_0900_ai_ci */;
 /*!50001 CREATE ALGORITHM=UNDEFINED */
-/*!50013 DEFINER=`yabnhl29nfl1d5xs`@`%` SQL SECURITY DEFINER */
+-- /*!50013 DEFINER=`yabnhl29nfl1d5xs`@`%` SQL SECURITY DEFINER */ (commenté pour RDS/JawDB compatibility)
 /*!50001 VIEW `salon_dashboard_stats` AS select `s`.`id_salon` AS `id_salon`,`s`.`name` AS `name`,`s`.`rating` AS `rating`,`s`.`total_reviews` AS `total_reviews`,count(distinct `r`.`id_reservation`) AS `total_reservations`,count(distinct `r`.`id_client`) AS `unique_clients`,coalesce(sum((case when (`r`.`status` = 'COMPLETED') then `r`.`total_price` else 0 end)),0) AS `total_revenue`,avg((case when (`r`.`status` = 'COMPLETED') then `r`.`total_price` else NULL end)) AS `avg_reservation_value`,count(distinct `b`.`id_barber`) AS `total_barbers`,min(`r`.`reservation_date`) AS `first_reservation_date`,max(`r`.`reservation_date`) AS `last_reservation_date` from ((`salons` `s` left join `reservations` `r` on((`s`.`id_salon` = `r`.`id_salon`))) left join `barbers` `b` on((`s`.`id_salon` = `b`.`id_salon`))) where (`s`.`is_active` = true) group by `s`.`id_salon`,`s`.`name`,`s`.`rating`,`s`.`total_reviews` */;
 /*!50001 SET character_set_client      = @saved_cs_client */;
 /*!50001 SET character_set_results     = @saved_cs_results */;
@@ -3390,20 +3388,17 @@ UNLOCK TABLES;
 /*!50001 SET character_set_results     = utf8mb4 */;
 /*!50001 SET collation_connection      = utf8mb4_unicode_ci */;
 /*!50001 CREATE ALGORITHM=UNDEFINED */
-/*!50013 DEFINER=`yabnhl29nfl1d5xs`@`%` SQL SECURITY DEFINER */
+-- /*!50013 DEFINER=`yabnhl29nfl1d5xs`@`%` SQL SECURITY DEFINER */ (commenté pour RDS/JawDB compatibility)
 /*!50001 VIEW `todays_reservations` AS select `r`.`id_reservation` AS `id_reservation`,`r`.`id_client` AS `id_client`,`r`.`id_salon` AS `id_salon`,`r`.`reservation_date` AS `reservation_date`,`r`.`start_time` AS `start_time`,`r`.`end_time` AS `end_time`,`r`.`total_price` AS `total_price`,`r`.`status` AS `status`,`c`.`id_user` AS `client_user_id`,`u`.`name` AS `client_name`,`u`.`phone_number` AS `client_phone`,`s`.`name` AS `salon_name`,`ub`.`name` AS `barber_name`,`sv`.`name` AS `service_name`,`rs`.`start_time` AS `service_start_time`,`rs`.`end_time` AS `service_end_time`,`rs`.`status` AS `service_status` from (((((((`reservations` `r` join `clients` `c` on((`r`.`id_client` = `c`.`id_clients`))) join `users` `u` on((`c`.`id_user` = `u`.`id_user`))) join `salons` `s` on((`r`.`id_salon` = `s`.`id_salon`))) join `reservation_service_items` `rs` on((`r`.`id_reservation` = `rs`.`id_reservation`))) join `services` `sv` on((`rs`.`id_service` = `sv`.`id_service`))) join `barbers` `b` on((`rs`.`id_barber` = `b`.`id_barber`))) join `users` `ub` on((`b`.`id_user` = `ub`.`id_user`))) where (cast(`r`.`reservation_date` as date) = curdate()) order by `r`.`start_time`,`rs`.`order_index` */;
 /*!50001 SET character_set_client      = @saved_cs_client */;
 /*!50001 SET character_set_results     = @saved_cs_results */;
 /*!50001 SET collation_connection      = @saved_col_connection */;
-SET @@SESSION.SQL_LOG_BIN = @MYSQLDUMP_TEMP_LOG_BIN;
+-- /*!40101 SET @@SESSION.SQL_LOG_BIN = @MYSQLDUMP_TEMP_LOG_BIN */ (commenté pour RDS/JawDB compatibility)
 /*!40103 SET TIME_ZONE=@OLD_TIME_ZONE */;
-
 /*!40101 SET SQL_MODE=@OLD_SQL_MODE */;
 /*!40014 SET FOREIGN_KEY_CHECKS=@OLD_FOREIGN_KEY_CHECKS */;
 /*!40014 SET UNIQUE_CHECKS=@OLD_UNIQUE_CHECKS */;
 /*!40101 SET CHARACTER_SET_CLIENT=@OLD_CHARACTER_SET_CLIENT */;
 /*!40101 SET CHARACTER_SET_RESULTS=@OLD_CHARACTER_SET_RESULTS */;
 /*!40101 SET COLLATION_CONNECTION=@OLD_COLLATION_CONNECTION */;
-/*!40111 SET SQL_NOTES=@OLD_SQL_NOTES */;
-
 -- Dump completed on 2026-02-01 12:43:27
