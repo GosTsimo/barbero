@@ -8,6 +8,7 @@ use App\Http\Requests\API\V1\RegisterPushTokenRequest;
 use App\Models\Notification;
 use App\Models\UserDevice;
 use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\Auth;
 use Illuminate\Http\Request;
 
 class NotificationController extends Controller
@@ -20,7 +21,13 @@ class NotificationController extends Controller
      */
     private function getAuthenticatedUser(Request $request)
     {
-        $user = $request->user();
+        // Essayer d'abord avec Sanctum (pour les API tokens)
+        $user = auth('sanctum')->user();
+        
+        // Fallback sur request->user() si Sanctum ne retourne rien
+        if (!$user) {
+            $user = $request->user();
+        }
         
         if (!$user) {
             return response()->json([
