@@ -5,6 +5,7 @@ use Illuminate\Support\Facades\Route;
 use App\Http\Controllers\API\V1\Auth\AuthController;
 use App\Http\Controllers\API\V1\Client\ProfileController;
 use App\Http\Controllers\API\V1\Client\SalonController;
+use App\Http\Controllers\API\V1\Client\ReservationController;
 use App\Http\Controllers\NewsletterController;
 
 /*
@@ -124,6 +125,26 @@ Route::prefix('v1/client')->name('v1.client.')->middleware(\App\Http\Middleware\
     Route::patch('/clipper-settings', [ProfileController::class, 'updateClipperSettings'])
         ->middleware('throttle:protected')
         ->name('clipper-settings');
+
+    // Reservation Management - Gestion des réservations
+    Route::get('/reservations', [ReservationController::class, 'getReservations'])
+        ->middleware('throttle:protected')
+        ->name('reservations');
+    Route::post('/reservations', [ReservationController::class, 'createReservation'])
+        ->middleware('throttle:protected')
+        ->name('create-reservation');
+    Route::get('/reservations/{reservationId}', [ReservationController::class, 'getReservationDetails'])
+        ->middleware('throttle:protected')
+        ->name('reservation-details');
+    Route::patch('/reservations/{reservationId}', [ReservationController::class, 'updateReservation'])
+        ->middleware('throttle:protected')
+        ->name('update-reservation');
+    Route::delete('/reservations/{reservationId}', [ReservationController::class, 'cancelReservation'])
+        ->middleware('throttle:protected')
+        ->name('cancel-reservation');
+    Route::post('/reservations/{reservationId}/reschedule', [ReservationController::class, 'rescheduleReservation'])
+        ->middleware('throttle:protected')
+        ->name('reschedule-reservation');
 });
 
 // Routes API V1 - Salons (publiques - pas d'authentification requise)
