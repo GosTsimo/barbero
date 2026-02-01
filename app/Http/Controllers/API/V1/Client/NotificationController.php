@@ -47,7 +47,10 @@ class NotificationController extends Controller
     public function getNotifications(ListNotificationsRequest $request)
     {
         try {
-            $user = $request->user();
+            $user = $this->getAuthenticatedUser($request);
+            if ($user instanceof \Illuminate\Http\JsonResponse) {
+                return $user;
+            }
             
             $query = Notification::where('id_user', $user->id_user);
 
