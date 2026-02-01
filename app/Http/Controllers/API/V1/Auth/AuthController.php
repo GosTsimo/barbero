@@ -416,11 +416,16 @@ class AuthController extends Controller
             ], 200);
 
         } catch (\Exception $e) {
-            Log::error('Login error: ' . $e->getMessage());
+            Log::error('Login error: ' . $e->getMessage(), [
+                'email' => $request->input('email'),
+                'ip_address' => $request->ip(),
+                'exception' => $e,
+            ]);
 
             return response()->json([
                 'success' => false,
-                'message' => 'Erreur lors de la connexion'
+                'message' => 'Erreur lors de la connexion',
+                'error' => config('app.debug') ? $e->getMessage() : null
             ], 500);
         }
     }

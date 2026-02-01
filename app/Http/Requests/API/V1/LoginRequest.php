@@ -24,7 +24,7 @@ class LoginRequest extends FormRequest
     public function rules()
     {
         return [
-            'email' => ['required', 'string', 'max:255'],
+            'email' => ['required', 'string', 'max:255'], // Peut être email ou phone
             'password' => ['required', 'string', 'min:6'],
             'device_token' => ['nullable', 'string'],
             'device_type' => ['nullable', 'string', 'in:mobile,web,tablet'],
@@ -44,7 +44,8 @@ class LoginRequest extends FormRequest
             'email.string' => 'Email ou numéro de téléphone doit être une chaîne',
             'password.required' => 'Mot de passe requis',
             'password.min' => 'Mot de passe doit contenir au moins 6 caractères',
-            'device_type.in' => 'Type de device invalide',
+            'device_type.in' => 'Type de device invalide (mobile, web, tablet)',
         ];
     }
 }
+
