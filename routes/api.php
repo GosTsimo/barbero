@@ -44,6 +44,17 @@ Route::prefix('v1/auth')->name('v1.auth.')->group(function () {
             ->name('logout');
         Route::post('/change-password', [AuthController::class, 'changePassword'])
             ->name('change-password');
+        
+        // Session Management - Gestion des sessions actives
+        Route::get('/sessions', [AuthController::class, 'getActiveSessions'])
+            ->middleware('throttle:protected')
+            ->name('sessions');
+        Route::delete('/sessions/{device_id}', [AuthController::class, 'terminateSession'])
+            ->middleware('throttle:protected')
+            ->name('terminate-session');
+        Route::delete('/sessions', [AuthController::class, 'terminateAllSessions'])
+            ->middleware('throttle:protected')
+            ->name('terminate-all-sessions');
     });
 });
 

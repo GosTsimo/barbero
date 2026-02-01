@@ -740,4 +740,229 @@ class AuthController extends Controller
             ], 500);
         }
     }
+
+    /**
+     * Obtenir toutes les sessions actives de l'utilisateur
+     * Inclut les appareils et tokens associés
+     * 
+     * @return \Illuminate\Http\JsonResponse
+     */
+    public function getActiveSessions()
+    {
+        try {
+            $user = auth('sanctum')->user();
+
+            if (!$user) {
+                return response()->json([
+                    'success' => false,
+                    'message' => 'Non authentifié'
+                ], 401);
+            }
+
+            // Récupérer le token actuel
+            $currentToken = $user->currentAccessToken();
+
+            // Récupérer tous les appareils de l'utilisateur
+            $devices = $user->user_devices()
+                ->select([
+                    'id_device',
+                    'device_type',
+                    'device_id',
+                    'last_active',
+                    'created_at'
+                ])
+                ->get()
+                ->map(function ($device) use ($currentToken) {
+                    return [
+                        'id' => $device->id_device,
+                        'device_type' => $device->device_type,
+                        'device_id' => $device->device_id,
+                        'last_active' => $device->last_active,
+                        'created_at' => $device->created_at,
+                        'is_current' => $currentToken && $device->id_device === $currentToken->tokenable_id,
+                    ];
+                });
+
+            $this->logActivity($user, 'view_sessions', 'Consultation des sessions actives');
+
+            return response()->json([
+                'success' => true,
+                'message' => 'Sessions actives récupérées',
+                'data' => [
+                    'devices_count' => $devices->count(),
+                    'devices' => $devices,
+                ]
+            ], 200);
+
+        } catch (\Exception $e) {
+            Log::error('Get active sessions error: ' . $e->getMessage());
+
+            return response()->json([
+                'success' => false,
+                'message' => 'Erreur lors de la récupération des sessions',
+                'error' => config('app.debug') ? $e->getMessage() : null
+            ], 500);
+        }
+    }
+
+    /**
+     * Terminer une session spécifique
+     * Revoke le token et supprime l'appareil
+     * 
+     * @param Request $request
+     * @return \Illuminate\Http\JsonResponse
+     */
+    public function terminateSession(Request $request)
+    {
+        try {
+            $user = auth('sanctum')->user();
+
+            if (!$user) {
+                return response()->json([
+                    'success' => false,
+                    'message' => 'Non authentifié'
+                ], 401);
+            }
+
+            // Valider que device_id est fourni
+            $request->validate([
+                'device_id' => 'required|integer|exists:user_devices,id_device',
+            ], [
+                'device_id.required' => 'L\'ID de l\'appareil est requis',
+                'device_id.exists' => 'Cet appareil n\'existe pas',
+            ]);
+
+            $deviceToTerminate = $user->user_devices()
+                ->where('id_device', $request->device_id)
+                ->first();
+
+            if (!$deviceToTerminate) {
+                return response()->json([
+                    'success' => false,
+                    'message' => 'Appareil non trouvé ou n\'appartient pas à cet utilisateur'
+                ], 404);
+            }
+
+            // Sécurité : empêcher de révoquer la session actuelle via cette méthode
+            $currentToken = $user->currentAccessToken();
+            if ($currentToken && $deviceToTerminate->id_device === $currentToken->tokenable_id) {
+                return response()->json([
+                    'success' => false,
+                    'message' => 'Vous ne pouvez pas révoquer votre session actuelle. Utilisez le logout.'
+                ], 403);
+            }
+
+            // Révoquer tous les tokens associés à cet appareil
+            DB::table('personal_access_tokens')
+                ->where('tokenable_id', $user->id_user)
+                ->where('tokenable_type', User::class)
+                ->where('name', $deviceToTerminate->device_id)
+                ->delete();
+
+            // Supprimer l'appareil
+            $deviceToTerminate->delete();
+
+            $this->logAuditTrail($user, 'delete', 'Session terminated', [
+                'device_id' => $request->device_id,
+                'device_type' => $deviceToTerminate->device_type,
+                'ip_address' => $request->ip(),
+            ]);
+
+            $this->logActivity($user, 'terminate_session', "Session de l'appareil {$deviceToTerminate->device_type} terminée");
+
+            return response()->json([
+                'success' => true,
+                'message' => 'Session terminée avec succès'
+            ], 200);
+
+        } catch (\Illuminate\Validation\ValidationException $e) {
+            return response()->json([
+                'success' => false,
+                'message' => 'Erreur de validation',
+                'errors' => $e->validator->errors()
+            ], 422);
+
+        } catch (\Exception $e) {
+            Log::error('Terminate session error: ' . $e->getMessage());
+
+            return response()->json([
+                'success' => false,
+                'message' => 'Erreur lors de la terminaison de la session',
+                'error' => config('app.debug') ? $e->getMessage() : null
+            ], 500);
+        }
+    }
+
+    /**
+     * Terminer TOUTES les sessions sauf la session actuelle
+     * Revoke tous les tokens sauf le courant
+     * 
+     * @return \Illuminate\Http\JsonResponse
+     */
+    public function terminateAllSessions()
+    {
+        try {
+            $user = auth('sanctum')->user();
+
+            if (!$user) {
+                return response()->json([
+                    'success' => false,
+                    'message' => 'Non authentifié'
+                ], 401);
+            }
+
+            // Récupérer le token actuel
+            $currentToken = $user->currentAccessToken();
+
+            if (!$currentToken) {
+                return response()->json([
+                    'success' => false,
+                    'message' => 'Token actuel introuvable'
+                ], 401);
+            }
+
+            // Récupérer tous les appareils sauf le courant
+            $devicesToTerminate = $user->user_devices()
+                ->where('id_device', '!=', $currentToken->tokenable_id)
+                ->get();
+
+            $terminatedCount = 0;
+            foreach ($devicesToTerminate as $device) {
+                // Révoquer les tokens de cet appareil
+                DB::table('personal_access_tokens')
+                    ->where('tokenable_id', $user->id_user)
+                    ->where('tokenable_type', User::class)
+                    ->where('name', $device->device_id)
+                    ->delete();
+
+                // Supprimer l'appareil
+                $device->delete();
+                $terminatedCount++;
+            }
+
+            $this->logAuditTrail($user, 'delete', 'All other sessions terminated', [
+                'terminated_count' => $terminatedCount,
+                'ip_address' => request()->ip(),
+            ]);
+
+            $this->logActivity($user, 'terminate_all_sessions', "Toutes les autres sessions ($terminatedCount) ont été terminées");
+
+            return response()->json([
+                'success' => true,
+                'message' => "Toutes les autres sessions ($terminatedCount) ont été terminées",
+                'data' => [
+                    'terminated_count' => $terminatedCount,
+                ]
+            ], 200);
+
+        } catch (\Exception $e) {
+            Log::error('Terminate all sessions error: ' . $e->getMessage());
+
+            return response()->json([
+                'success' => false,
+                'message' => 'Erreur lors de la terminaison des sessions',
+                'error' => config('app.debug') ? $e->getMessage() : null
+            ], 500);
+        }
+    }
 }
