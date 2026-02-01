@@ -20,7 +20,24 @@ use App\Http\Controllers\NewsletterController;
 Route::post('/subscribe', [NewsletterController::class, 'subscribe'])
     ->middleware('throttle:subscription');
 
-// Routes publiques (sans authentification)
+// Routes API V1 - Authentification
+Route::prefix('v1/auth')->name('v1.auth.')->group(function () {
+    // Routes publiques (sans authentification)
+    Route::post('/register', [AuthController::class, 'register'])
+        ->middleware('throttle:register')
+        ->name('register');
+    Route::post('/login', [AuthController::class, 'login'])
+        ->middleware('throttle:login')
+        ->name('login');
+
+    // Routes protégées (avec authentification Sanctum)
+    Route::middleware('auth:sanctum')->group(function () {
+        Route::post('/logout', [AuthController::class, 'logout'])
+            ->name('logout');
+    });
+});
+
+// Routes publiques (sans authentification) - LEGACY (ancien format, à conserver pour compatibilité)
 Route::post('/auth/register', [AuthController::class, 'register'])
     ->middleware('throttle:register');
 Route::post('/auth/login', [AuthController::class, 'login'])
