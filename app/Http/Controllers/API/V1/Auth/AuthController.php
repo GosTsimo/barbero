@@ -41,7 +41,7 @@ class AuthController extends Controller
         try {
             DB::beginTransaction();
 
-            
+
             // 1️⃣ Créer l'utilisateur dans la table 'users'
             $user = $this->createUser($request);
 
@@ -1109,10 +1109,10 @@ class AuthController extends Controller
     /**
      * Dés-enregistrer un appareil
      * 
-     * @param Request $request
+     * @param int $deviceId
      * @return \Illuminate\Http\JsonResponse
      */
-    public function unregisterDevice(Request $request)
+    public function unregisterDevice($deviceId)
     {
         try {
             $user = auth('sanctum')->user();
@@ -1124,16 +1124,8 @@ class AuthController extends Controller
                 ], 401);
             }
 
-            // Valider que device_id est fourni
-            $request->validate([
-                'device_id' => 'required|integer|exists:user_devices,id_device',
-            ], [
-                'device_id.required' => 'L\'ID de l\'appareil est requis',
-                'device_id.exists' => 'Cet appareil n\'existe pas',
-            ]);
-
             $device = $user->user_devices()
-                ->where('id_device', $request->device_id)
+                ->where('id_device', $deviceId)
                 ->first();
 
             if (!$device) {
@@ -1156,7 +1148,7 @@ class AuthController extends Controller
             $this->logAuditTrail($user, 'delete', 'Device unregistered', [
                 'device_type' => $device->device_type,
                 'device_id' => $device->device_id,
-                'ip_address' => $request->ip(),
+                'ip_address' => request()->ip(),
             ]);
 
             $this->logActivity($user, 'unregister_device', "Appareil dés-enregistré: {$device->device_type}");
@@ -1165,13 +1157,6 @@ class AuthController extends Controller
                 'success' => true,
                 'message' => 'Appareil dés-enregistré avec succès'
             ], 200);
-
-        } catch (\Illuminate\Validation\ValidationException $e) {
-            return response()->json([
-                'success' => false,
-                'message' => 'Erreur de validation',
-                'errors' => $e->validator->errors()
-            ], 422);
 
         } catch (\Exception $e) {
             Log::error('Unregister device error: ' . $e->getMessage());
