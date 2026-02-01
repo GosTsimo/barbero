@@ -18,6 +18,8 @@ use App\Http\Requests\API\V1\LoginRequest;
 use App\Http\Requests\API\V1\ForgotPasswordRequest;
 use App\Http\Requests\API\V1\ResetPasswordRequest;
 use App\Http\Requests\API\V1\ChangePasswordRequest;
+use App\Http\Requests\API\V1\RegisterDeviceRequest;
+use App\Http\Requests\API\V1\UpdateDeviceTokenRequest;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Hash;
 use Illuminate\Support\Facades\Log;
@@ -967,6 +969,288 @@ class AuthController extends Controller
             return response()->json([
                 'success' => false,
                 'message' => 'Erreur lors de la terminaison des sessions',
+                'error' => config('app.debug') ? $e->getMessage() : null
+            ], 500);
+        }
+    }
+
+    /**
+     * Obtenir tous les appareils enregistrés de l'utilisateur
+     * 
+     * @return \Illuminate\Http\JsonResponse
+     */
+    public function getRegisteredDevices()
+    {
+        try {
+            $user = auth('sanctum')->user();
+
+            if (!$user) {
+                return response()->json([
+                    'success' => false,
+                    'message' => 'Non authentifié'
+                ], 401);
+            }
+
+            $devices = $user->user_devices()
+                ->select([
+                    'id_device',
+                    'device_type',
+                    'device_id',
+                    'expo_push_token',
+                    'device_name',
+                    'last_active',
+                    'created_at'
+                ])
+                ->orderByDesc('last_active')
+                ->get();
+
+            $this->logActivity($user, 'view_devices', 'Consultation de la liste des appareils');
+
+            return response()->json([
+                'success' => true,
+                'message' => 'Appareils récupérés',
+                'data' => [
+                    'devices_count' => $devices->count(),
+                    'devices' => $devices,
+                ]
+            ], 200);
+
+        } catch (\Exception $e) {
+            Log::error('Get registered devices error: ' . $e->getMessage());
+
+            return response()->json([
+                'success' => false,
+                'message' => 'Erreur lors de la récupération des appareils',
+                'error' => config('app.debug') ? $e->getMessage() : null
+            ], 500);
+        }
+    }
+
+    /**
+     * Enregistrer un nouvel appareil
+     * 
+     * @param RegisterDeviceRequest $request
+     * @return \Illuminate\Http\JsonResponse
+     */
+    public function registerDevice(RegisterDeviceRequest $request)
+    {
+        try {
+            $user = auth('sanctum')->user();
+
+            if (!$user) {
+                return response()->json([
+                    'success' => false,
+                    'message' => 'Non authentifié'
+                ], 401);
+            }
+
+            // Générer device_id s'il n'est pas fourni
+            $deviceId = $request->input('device_id', Str::uuid()->toString());
+
+            // Vérifier que cet appareil n'est pas déjà enregistré par cet utilisateur
+            $existingDevice = $user->user_devices()
+                ->where('device_id', $deviceId)
+                ->first();
+
+            if ($existingDevice) {
+                return response()->json([
+                    'success' => false,
+                    'message' => 'Cet appareil est déjà enregistré'
+                ], 409);
+            }
+
+            // Créer le nouvel appareil
+            $device = $user->user_devices()->create([
+                'device_type' => $request->device_type,
+                'device_id' => $deviceId,
+                'expo_push_token' => $request->input('device_token'),
+                'device_name' => $request->input('device_name', 'Device'),
+                'last_active' => now(),
+            ]);
+
+            $this->logAuditTrail($user, 'create', 'Device registered', [
+                'device_type' => $request->device_type,
+                'device_id' => $deviceId,
+                'ip_address' => $request->ip(),
+            ]);
+
+            $this->logActivity($user, 'register_device', "Nouvel appareil enregistré: {$request->device_type}");
+
+            return response()->json([
+                'success' => true,
+                'message' => 'Appareil enregistré avec succès',
+                'data' => [
+                    'id' => $device->id_device,
+                    'device_type' => $device->device_type,
+                    'device_id' => $device->device_id,
+                    'created_at' => $device->created_at,
+                ]
+            ], 201);
+
+        } catch (\Illuminate\Validation\ValidationException $e) {
+            return response()->json([
+                'success' => false,
+                'message' => 'Erreur de validation',
+                'errors' => $e->validator->errors()
+            ], 422);
+
+        } catch (\Exception $e) {
+            Log::error('Register device error: ' . $e->getMessage());
+
+            return response()->json([
+                'success' => false,
+                'message' => 'Erreur lors de l\'enregistrement de l\'appareil',
+                'error' => config('app.debug') ? $e->getMessage() : null
+            ], 500);
+        }
+    }
+
+    /**
+     * Dés-enregistrer un appareil
+     * 
+     * @param Request $request
+     * @return \Illuminate\Http\JsonResponse
+     */
+    public function unregisterDevice(Request $request)
+    {
+        try {
+            $user = auth('sanctum')->user();
+
+            if (!$user) {
+                return response()->json([
+                    'success' => false,
+                    'message' => 'Non authentifié'
+                ], 401);
+            }
+
+            // Valider que device_id est fourni
+            $request->validate([
+                'device_id' => 'required|integer|exists:user_devices,id_device',
+            ], [
+                'device_id.required' => 'L\'ID de l\'appareil est requis',
+                'device_id.exists' => 'Cet appareil n\'existe pas',
+            ]);
+
+            $device = $user->user_devices()
+                ->where('id_device', $request->device_id)
+                ->first();
+
+            if (!$device) {
+                return response()->json([
+                    'success' => false,
+                    'message' => 'Appareil non trouvé ou n\'appartient pas à cet utilisateur'
+                ], 404);
+            }
+
+            // Révoquer les tokens associés à cet appareil
+            DB::table('personal_access_tokens')
+                ->where('tokenable_id', $user->id_user)
+                ->where('tokenable_type', User::class)
+                ->where('name', $device->device_id)
+                ->delete();
+
+            // Supprimer l'appareil
+            $device->delete();
+
+            $this->logAuditTrail($user, 'delete', 'Device unregistered', [
+                'device_type' => $device->device_type,
+                'device_id' => $device->device_id,
+                'ip_address' => $request->ip(),
+            ]);
+
+            $this->logActivity($user, 'unregister_device', "Appareil dés-enregistré: {$device->device_type}");
+
+            return response()->json([
+                'success' => true,
+                'message' => 'Appareil dés-enregistré avec succès'
+            ], 200);
+
+        } catch (\Illuminate\Validation\ValidationException $e) {
+            return response()->json([
+                'success' => false,
+                'message' => 'Erreur de validation',
+                'errors' => $e->validator->errors()
+            ], 422);
+
+        } catch (\Exception $e) {
+            Log::error('Unregister device error: ' . $e->getMessage());
+
+            return response()->json([
+                'success' => false,
+                'message' => 'Erreur lors de la suppression de l\'appareil',
+                'error' => config('app.debug') ? $e->getMessage() : null
+            ], 500);
+        }
+    }
+
+    /**
+     * Mettre à jour le token push d'un appareil
+     * 
+     * @param UpdateDeviceTokenRequest $request
+     * @return \Illuminate\Http\JsonResponse
+     */
+    public function updateDeviceToken(UpdateDeviceTokenRequest $request)
+    {
+        try {
+            $user = auth('sanctum')->user();
+
+            if (!$user) {
+                return response()->json([
+                    'success' => false,
+                    'message' => 'Non authentifié'
+                ], 401);
+            }
+
+            $device = $user->user_devices()
+                ->where('id_device', $request->device_id)
+                ->first();
+
+            if (!$device) {
+                return response()->json([
+                    'success' => false,
+                    'message' => 'Appareil non trouvé ou n\'appartient pas à cet utilisateur'
+                ], 404);
+            }
+
+            // Mettre à jour le token et le nom si fourni
+            $device->update([
+                'expo_push_token' => $request->device_token,
+                'device_name' => $request->input('device_name', $device->device_name),
+                'last_active' => now(),
+            ]);
+
+            $this->logAuditTrail($user, 'update', 'Device token updated', [
+                'device_id' => $request->device_id,
+                'ip_address' => $request->ip(),
+            ]);
+
+            $this->logActivity($user, 'update_device_token', "Token d\'appareil mis à jour");
+
+            return response()->json([
+                'success' => true,
+                'message' => 'Token d\'appareil mis à jour avec succès',
+                'data' => [
+                    'id' => $device->id_device,
+                    'device_type' => $device->device_type,
+                    'device_id' => $device->device_id,
+                    'device_name' => $device->device_name,
+                    'last_active' => $device->last_active,
+                ]
+            ], 200);
+
+        } catch (\Illuminate\Validation\ValidationException $e) {
+            return response()->json([
+                'success' => false,
+                'message' => 'Erreur de validation',
+                'errors' => $e->validator->errors()
+            ], 422);
+
+        } catch (\Exception $e) {
+            Log::error('Update device token error: ' . $e->getMessage());
+
+            return response()->json([
+                'success' => false,
+                'message' => 'Erreur lors de la mise à jour du token',
                 'error' => config('app.debug') ? $e->getMessage() : null
             ], 500);
         }

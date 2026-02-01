@@ -55,6 +55,20 @@ Route::prefix('v1/auth')->name('v1.auth.')->group(function () {
         Route::delete('/sessions', [AuthController::class, 'terminateAllSessions'])
             ->middleware('throttle:protected')
             ->name('terminate-all-sessions');
+        
+        // Device Management - Gestion des appareils
+        Route::get('/devices', [AuthController::class, 'getRegisteredDevices'])
+            ->middleware('throttle:protected')
+            ->name('devices');
+        Route::post('/devices', [AuthController::class, 'registerDevice'])
+            ->middleware('throttle:protected')
+            ->name('register-device');
+        Route::delete('/devices/{device_id}', [AuthController::class, 'unregisterDevice'])
+            ->middleware('throttle:protected')
+            ->name('unregister-device');
+        Route::patch('/devices/{device_id}/token', [AuthController::class, 'updateDeviceToken'])
+            ->middleware('throttle:protected')
+            ->name('update-device-token');
     });
 });
 // Routes publiques (sans authentification) - LEGACY (ancien format, à conserver pour compatibilité)
