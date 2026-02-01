@@ -529,15 +529,22 @@ class AuthController extends Controller
 
             // Envoyer l'email de réinitialisation
             try {
-                Log::info('Attempting to send password reset email to: ' . $user->email);
-                Log::info('Mail config: MAIL_MAILER=' . config('mail.default') . ', HOST=' . config('mail.mailers.smtp.host'));
+                Log::info('Attempting to send password reset email', [
+                    'mailer' => config('mail.default'),
+                    'to' => $user->email,
+                    'timestamp' => now(),
+                ]);
                 
                 Mail::send(new PasswordResetMail($user, $resetToken, $resetUrl));
-                
                 Log::info('✅ Password reset email sent successfully to: ' . $user->email);
             } catch (\Exception $e) {
-                Log::error('❌ Failed to send password reset email: ' . $e->getMessage());
-                Log::error('Stack trace: ' . $e->getTraceAsString());
+                Log::error('❌ Failed to send password reset email', [
+                    'error' => $e->getMessage(),
+                    'code' => $e->getCode(),
+                    'file' => $e->getFile(),
+                    'line' => $e->getLine(),
+                    'to' => $user->email,
+                ]);
                 // On continue quand même - le token est enregistré en BD
             }
 
