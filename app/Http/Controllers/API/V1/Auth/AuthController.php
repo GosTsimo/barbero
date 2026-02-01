@@ -562,8 +562,8 @@ class AuthController extends Controller
                 $debugLogs[] = "🔵 FORGOT PASSWORD: Creating PasswordResetMail instance";
                 $mailInstance = new PasswordResetMail($user, $resetToken, $resetUrl);
                 
-                $debugLogs[] = "🔵 FORGOT PASSWORD: Sending email via Mail::send()";
-                Mail::send($mailInstance);
+                $debugLogs[] = "🔵 FORGOT PASSWORD: Sending email to {$user->email} via Mail::to()->send()";
+                Mail::to($user->email)->send($mailInstance);
                 
                 $msg = "✅ FORGOT PASSWORD: Email sent successfully to {$user->email}";
                 $debugLogs[] = $msg;
