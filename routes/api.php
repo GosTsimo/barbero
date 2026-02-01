@@ -355,7 +355,7 @@ Route::middleware('auth:sanctum')->group(function () {
         });
 
         // Routes pour les rendez-vous du coiffeur et dashboard
-        Route::prefix('barber')->name('barber.')->group(function () {
+        Route::prefix('v1/barber')->name('v1.barber.')->group(function () {
             // Dashboard basique
             Route::get('/dashboard', [\App\Http\Controllers\BarberController::class, 'getDashboard'])
                 ->name('dashboard');
