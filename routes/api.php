@@ -6,6 +6,7 @@ use App\Http\Controllers\API\V1\Auth\AuthController;
 use App\Http\Controllers\API\V1\Client\ProfileController;
 use App\Http\Controllers\API\V1\Client\SalonController;
 use App\Http\Controllers\API\V1\Client\ReservationController;
+use App\Http\Controllers\API\V1\Client\NotificationController;
 use App\Http\Controllers\NewsletterController;
 
 /*
@@ -224,6 +225,28 @@ Route::prefix('v1/client/favorites')->name('v1.client.favorites.')->middleware(\
     Route::delete('/{salonId}', [SalonController::class, 'removeFromFavorites'])
         ->middleware('throttle:protected')
         ->name('remove');
+});
+
+// Routes protégées pour les notifications
+Route::prefix('v1/client/notifications')->name('v1.client.notifications.')->middleware(\App\Http\Middleware\ApiUnauthenticated::class)->group(function () {
+    Route::get('/', [NotificationController::class, 'getNotifications'])
+        ->middleware('throttle:protected')
+        ->name('list');
+    Route::get('/unread-count', [NotificationController::class, 'getUnreadCount'])
+        ->middleware('throttle:protected')
+        ->name('unread-count');
+    Route::put('/{notificationId}/read', [NotificationController::class, 'markAsRead'])
+        ->middleware('throttle:protected')
+        ->name('mark-as-read');
+    Route::put('/mark-all-read', [NotificationController::class, 'markAllAsRead'])
+        ->middleware('throttle:protected')
+        ->name('mark-all-read');
+    Route::delete('/{notificationId}', [NotificationController::class, 'deleteNotification'])
+        ->middleware('throttle:protected')
+        ->name('delete');
+    Route::delete('/', [NotificationController::class, 'clearAllNotifications'])
+        ->middleware('throttle:protected')
+        ->name('clear-all');
 });
 
 // Routes publiques (sans authentification) - LEGACY (ancien format, à conserver pour compatibilité)
