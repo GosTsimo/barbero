@@ -30,10 +30,10 @@ Route::prefix('v1/auth')->name('v1.auth.')->group(function () {
         ->middleware('throttle:login')
         ->name('login');
     Route::post('/forgot-password', [AuthController::class, 'forgotPassword'])
-        ->middleware('throttle:password-reset')
+        ->middleware('throttle:password-reset-request')
         ->name('forgot-password');
     Route::post('/reset-password', [AuthController::class, 'resetPassword'])
-        ->middleware('throttle:password-reset')
+        ->middleware('throttle:password-reset-verify')
         ->name('reset-password');
 
     // Routes protégées (avec authentification Sanctum)
