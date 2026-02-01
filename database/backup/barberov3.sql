@@ -130,6 +130,48 @@ LOCK TABLES `app_versions` WRITE;
 UNLOCK TABLES;
 
 --
+-- Table structure for table `audit_logs`
+--
+
+DROP TABLE IF EXISTS `audit_logs`;
+/*!40101 SET @saved_cs_client     = @@character_set_client */;
+/*!50503 SET character_set_client = utf8mb4 */;
+CREATE TABLE `audit_logs` (
+  `id` bigint unsigned NOT NULL AUTO_INCREMENT,
+  `id_user` bigint unsigned DEFAULT NULL COMMENT 'User who performed the action',
+  `table_name` varchar(255) COLLATE utf8mb4_unicode_ci NOT NULL COMMENT 'Table where action occurred',
+  `record_id` bigint unsigned DEFAULT NULL COMMENT 'ID of the affected record',
+  `action` enum('create','update','delete','restore','export','import') COLLATE utf8mb4_unicode_ci NOT NULL COMMENT 'Type of action performed',
+  `old_values` json DEFAULT NULL COMMENT 'Previous values of the record',
+  `new_values` json DEFAULT NULL COMMENT 'New values of the record',
+  `description` text COLLATE utf8mb4_unicode_ci COMMENT 'Human-readable description of changes',
+  `ip_address` varchar(255) COLLATE utf8mb4_unicode_ci DEFAULT NULL COMMENT 'IP address of the user',
+  `user_agent` text COLLATE utf8mb4_unicode_ci COMMENT 'User agent string',
+  `change_reason` varchar(255) COLLATE utf8mb4_unicode_ci DEFAULT NULL COMMENT 'Reason for the change (if provided)',
+  `additional_metadata` json DEFAULT NULL COMMENT 'Additional context data',
+  `created_at` timestamp NOT NULL DEFAULT CURRENT_TIMESTAMP COMMENT 'When the action occurred',
+  PRIMARY KEY (`id`),
+  KEY `audit_logs_table_name_record_id_index` (`table_name`,`record_id`),
+  KEY `audit_logs_table_name_action_index` (`table_name`,`action`),
+  KEY `audit_logs_id_user_created_at_index` (`id_user`,`created_at`),
+  KEY `audit_logs_table_name_index` (`table_name`),
+  KEY `audit_logs_action_index` (`action`),
+  KEY `audit_logs_ip_address_index` (`ip_address`),
+  KEY `audit_logs_created_at_index` (`created_at`),
+  CONSTRAINT `audit_logs_id_user_foreign` FOREIGN KEY (`id_user`) REFERENCES `users` (`id_user`) ON DELETE SET NULL
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+/*!40101 SET character_set_client = @saved_cs_client */;
+
+--
+-- Dumping data for table `audit_logs`
+--
+
+LOCK TABLES `audit_logs` WRITE;
+/*!40000 ALTER TABLE `audit_logs` DISABLE KEYS */;
+/*!40000 ALTER TABLE `audit_logs` ENABLE KEYS */;
+UNLOCK TABLES;
+
+--
 -- Table structure for table `barber_availabilities`
 --
 
@@ -162,6 +204,46 @@ INSERT INTO `barber_availabilities` VALUES (1,1,1,'08:00:00','18:00:00','2026-01
 UNLOCK TABLES;
 
 --
+-- Table structure for table `barber_bank_accounts`
+--
+
+DROP TABLE IF EXISTS `barber_bank_accounts`;
+/*!40101 SET @saved_cs_client     = @@character_set_client */;
+/*!50503 SET character_set_client = utf8mb4 */;
+CREATE TABLE `barber_bank_accounts` (
+  `id_account` bigint unsigned NOT NULL AUTO_INCREMENT,
+  `barber_id` bigint unsigned NOT NULL,
+  `account_holder_name` varchar(255) COLLATE utf8mb4_unicode_ci NOT NULL,
+  `bank_name` varchar(255) COLLATE utf8mb4_unicode_ci NOT NULL,
+  `account_number` varchar(255) COLLATE utf8mb4_unicode_ci NOT NULL COMMENT 'Numéro de compte chiffré',
+  `iban` varchar(255) COLLATE utf8mb4_unicode_ci DEFAULT NULL COMMENT 'IBAN si applicable',
+  `swift_code` varchar(255) COLLATE utf8mb4_unicode_ci DEFAULT NULL COMMENT 'Code SWIFT',
+  `account_type` enum('checking','savings','business') COLLATE utf8mb4_unicode_ci NOT NULL DEFAULT 'checking',
+  `is_primary` tinyint(1) NOT NULL DEFAULT '1' COMMENT 'Compte principal pour les virements',
+  `is_verified` tinyint(1) NOT NULL DEFAULT '0' COMMENT 'Compte vérifié',
+  `verified_at` timestamp NULL DEFAULT NULL,
+  `deleted_at` timestamp NULL DEFAULT NULL,
+  `created_at` timestamp NULL DEFAULT NULL,
+  `updated_at` timestamp NULL DEFAULT NULL,
+  PRIMARY KEY (`id_account`),
+  KEY `barber_bank_accounts_barber_id_index` (`barber_id`),
+  KEY `barber_bank_accounts_is_primary_index` (`is_primary`),
+  CONSTRAINT `barber_bank_accounts_barber_id_foreign` FOREIGN KEY (`barber_id`) REFERENCES `barbers` (`id_barber`) ON DELETE CASCADE,
+  CONSTRAINT `chk_barber_bank_accounts_is_primary` CHECK ((`is_primary` in (0,1))),
+  CONSTRAINT `chk_barber_bank_accounts_is_verified` CHECK ((`is_verified` in (0,1)))
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+/*!40101 SET character_set_client = @saved_cs_client */;
+
+--
+-- Dumping data for table `barber_bank_accounts`
+--
+
+LOCK TABLES `barber_bank_accounts` WRITE;
+/*!40000 ALTER TABLE `barber_bank_accounts` DISABLE KEYS */;
+/*!40000 ALTER TABLE `barber_bank_accounts` ENABLE KEYS */;
+UNLOCK TABLES;
+
+--
 -- Table structure for table `barber_earnings`
 --
 
@@ -172,20 +254,26 @@ CREATE TABLE `barber_earnings` (
   `id_earnings` bigint unsigned NOT NULL AUTO_INCREMENT,
   `id_barber` bigint unsigned NOT NULL,
   `id_res_service` bigint unsigned NOT NULL,
+  `payment_id` bigint unsigned DEFAULT NULL COMMENT 'Lien vers le paiement effectué',
   `commission_rate` decimal(5,2) NOT NULL,
   `amount_earned` decimal(10,2) NOT NULL,
   `status` enum('pending','paid','cancelled') COLLATE utf8mb4_unicode_ci NOT NULL DEFAULT 'pending',
   `payment_date` date DEFAULT NULL,
+  `processed_at` timestamp NULL DEFAULT NULL COMMENT 'Date du traitement du paiement',
   `created_at` timestamp NOT NULL DEFAULT CURRENT_TIMESTAMP,
   `updated_at` timestamp NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
+  `deleted_at` timestamp NULL DEFAULT NULL,
   PRIMARY KEY (`id_earnings`),
   UNIQUE KEY `id_earnings_UNIQUE` (`id_earnings`),
   KEY `fk_barber_earnings_barbers_idx` (`id_barber`),
   KEY `fk_barber_earnings_reservation_services_idx` (`id_res_service`),
   KEY `idx_status` (`status`),
   KEY `idx_payment_date` (`payment_date`),
+  KEY `barber_earnings_payment_id_index` (`payment_id`),
+  KEY `barber_earnings_processed_at_index` (`processed_at`),
+  CONSTRAINT `barber_earnings_payment_id_foreign` FOREIGN KEY (`payment_id`) REFERENCES `payments` (`id`) ON DELETE SET NULL,
   CONSTRAINT `fk_barber_earnings_barbers` FOREIGN KEY (`id_barber`) REFERENCES `barbers` (`id_barber`) ON DELETE CASCADE ON UPDATE CASCADE,
-  CONSTRAINT `fk_barber_earnings_reservation_services` FOREIGN KEY (`id_res_service`) REFERENCES `reservation_services` (`id_res_service`) ON DELETE CASCADE ON UPDATE CASCADE
+  CONSTRAINT `fk_barber_earnings_reservation_services` FOREIGN KEY (`id_res_service`) REFERENCES `reservation_service_items` (`id_res_service`) ON DELETE CASCADE ON UPDATE CASCADE
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
 /*!40101 SET character_set_client = @saved_cs_client */;
 
@@ -269,6 +357,44 @@ INSERT INTO `barber_services` VALUES (1,1,NULL,0,0,'regular','2026-01-21 11:43:1
 UNLOCK TABLES;
 
 --
+-- Table structure for table `barber_specializations`
+--
+
+DROP TABLE IF EXISTS `barber_specializations`;
+/*!40101 SET @saved_cs_client     = @@character_set_client */;
+/*!50503 SET character_set_client = utf8mb4 */;
+CREATE TABLE `barber_specializations` (
+  `id` bigint unsigned NOT NULL AUTO_INCREMENT,
+  `barber_id` bigint unsigned NOT NULL,
+  `name` varchar(255) COLLATE utf8mb4_unicode_ci NOT NULL COMMENT 'Nom de la spécialité',
+  `description` text COLLATE utf8mb4_unicode_ci,
+  `experience_years` int DEFAULT NULL COMMENT 'Années d''expérience dans cette spécialité',
+  `is_certified` tinyint(1) NOT NULL DEFAULT '0' COMMENT 'Certification ou formation suivie',
+  `certification_number` varchar(255) COLLATE utf8mb4_unicode_ci DEFAULT NULL,
+  `certification_date` date DEFAULT NULL,
+  `is_featured` tinyint(1) NOT NULL DEFAULT '0' COMMENT 'À afficher en évidence',
+  `display_order` int NOT NULL DEFAULT '0',
+  `is_active` tinyint(1) NOT NULL DEFAULT '1',
+  `created_at` timestamp NULL DEFAULT NULL,
+  `updated_at` timestamp NULL DEFAULT NULL,
+  PRIMARY KEY (`id`),
+  KEY `barber_specializations_barber_id_index` (`barber_id`),
+  KEY `barber_specializations_is_featured_index` (`is_featured`),
+  KEY `barber_specializations_is_active_index` (`is_active`),
+  CONSTRAINT `barber_specializations_barber_id_foreign` FOREIGN KEY (`barber_id`) REFERENCES `barbers` (`id_barber`) ON DELETE CASCADE
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+/*!40101 SET character_set_client = @saved_cs_client */;
+
+--
+-- Dumping data for table `barber_specializations`
+--
+
+LOCK TABLES `barber_specializations` WRITE;
+/*!40000 ALTER TABLE `barber_specializations` DISABLE KEYS */;
+/*!40000 ALTER TABLE `barber_specializations` ENABLE KEYS */;
+UNLOCK TABLES;
+
+--
 -- Table structure for table `barbers`
 --
 
@@ -294,6 +420,7 @@ CREATE TABLE `barbers` (
   `daily_objective_amount` decimal(10,2) NOT NULL DEFAULT '2000.00' COMMENT 'Daily revenue objective for the barber',
   `created_at` timestamp NOT NULL DEFAULT CURRENT_TIMESTAMP,
   `updated_at` timestamp NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
+  `deleted_at` timestamp NULL DEFAULT NULL,
   PRIMARY KEY (`id_barber`),
   UNIQUE KEY `id_barber_UNIQUE` (`id_barber`),
   UNIQUE KEY `id_user_UNIQUE` (`id_user`),
@@ -302,7 +429,14 @@ CREATE TABLE `barbers` (
   KEY `idx_status` (`status`),
   KEY `idx_salon_status` (`id_salon`,`status`),
   CONSTRAINT `fk_barbers_salons` FOREIGN KEY (`id_salon`) REFERENCES `salons` (`id_salon`) ON DELETE CASCADE ON UPDATE CASCADE,
-  CONSTRAINT `fk_barbers_users` FOREIGN KEY (`id_user`) REFERENCES `users` (`id_user`) ON DELETE CASCADE ON UPDATE CASCADE
+  CONSTRAINT `fk_barbers_users` FOREIGN KEY (`id_user`) REFERENCES `users` (`id_user`) ON DELETE CASCADE ON UPDATE CASCADE,
+  CONSTRAINT `chk_barbers_booking_delay` CHECK ((`min_booking_delay_hours` >= 0)),
+  CONSTRAINT `chk_barbers_commission` CHECK (((`commission_rate` > 0) and (`commission_rate` <= 100))),
+  CONSTRAINT `chk_barbers_daily_objective` CHECK ((`daily_objective_amount` >= 0)),
+  CONSTRAINT `chk_barbers_experience` CHECK ((`years_of_experience` >= 0)),
+  CONSTRAINT `chk_barbers_max_daily` CHECK ((`max_daily_appointments` > 0)),
+  CONSTRAINT `chk_barbers_rating` CHECK (((`average_rating` >= 0) and (`average_rating` <= 5))),
+  CONSTRAINT `chk_barbers_reviews` CHECK ((`number_of_reviews` >= 0))
 ) ENGINE=InnoDB AUTO_INCREMENT=5 DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
 /*!40101 SET character_set_client = @saved_cs_client */;
 
@@ -312,7 +446,7 @@ CREATE TABLE `barbers` (
 
 LOCK TABLES `barbers` WRITE;
 /*!40000 ALTER TABLE `barbers` DISABLE KEYS */;
-INSERT INTO `barbers` VALUES (1,2,1,15,'Expert en coupe classique et barbe traditionnelle. 12 ans d\'expérience.','Coupe Classique, Barbe Traditionnelle, Coupe Classique',4.90,45,'inactive',0,NULL,70.00,12,24,1,2000.00,'2026-01-15 18:16:21','2026-01-20 11:24:49'),(2,3,1,8,'Spécialiste en coupe moderne et design. 8 ans d\'expérience.','Coupe Moderne, Design Créatif',4.70,38,'active',0,NULL,70.00,10,24,0,2000.00,'2026-01-15 18:16:22','2026-01-15 18:16:22'),(3,7,1,5,NULL,NULL,0.00,0,'active',0,NULL,70.00,10,24,0,2000.00,'2026-01-27 21:23:02','2026-01-27 21:23:02'),(4,8,2,2,NULL,NULL,0.00,0,'active',0,NULL,70.00,10,24,0,2000.00,'2026-01-28 22:25:57','2026-01-28 22:25:57');
+INSERT INTO `barbers` VALUES (1,2,1,15,'Expert en coupe classique et barbe traditionnelle. 12 ans d\'expérience.','Coupe Classique, Barbe Traditionnelle, Coupe Classique',4.90,45,'inactive',0,NULL,70.00,12,24,1,2000.00,'2026-01-15 18:16:21','2026-01-20 11:24:49',NULL),(2,3,1,8,'Spécialiste en coupe moderne et design. 8 ans d\'expérience.','Coupe Moderne, Design Créatif',4.70,38,'active',0,NULL,70.00,10,24,0,2000.00,'2026-01-15 18:16:22','2026-01-15 18:16:22',NULL),(3,7,1,5,NULL,NULL,0.00,0,'active',0,NULL,70.00,10,24,0,2000.00,'2026-01-27 21:23:02','2026-01-27 21:23:02',NULL),(4,8,2,2,NULL,NULL,0.00,0,'active',0,NULL,70.00,10,24,0,2000.00,'2026-01-28 22:25:57','2026-01-28 22:25:57',NULL);
 /*!40000 ALTER TABLE `barbers` ENABLE KEYS */;
 UNLOCK TABLES;
 
@@ -348,6 +482,57 @@ CREATE TABLE `blocked_times` (
 LOCK TABLES `blocked_times` WRITE;
 /*!40000 ALTER TABLE `blocked_times` DISABLE KEYS */;
 /*!40000 ALTER TABLE `blocked_times` ENABLE KEYS */;
+UNLOCK TABLES;
+
+--
+-- Table structure for table `business_metrics`
+--
+
+DROP TABLE IF EXISTS `business_metrics`;
+/*!40101 SET @saved_cs_client     = @@character_set_client */;
+/*!50503 SET character_set_client = utf8mb4 */;
+CREATE TABLE `business_metrics` (
+  `id` bigint unsigned NOT NULL AUTO_INCREMENT,
+  `id_salon` bigint unsigned NOT NULL COMMENT 'Reference to salon',
+  `metric_type` varchar(255) COLLATE utf8mb4_unicode_ci NOT NULL COMMENT 'Type of metric: revenue, bookings, clients, services, ratings, etc.',
+  `period` varchar(255) COLLATE utf8mb4_unicode_ci NOT NULL COMMENT 'Period: daily, weekly, monthly, yearly',
+  `period_start` date NOT NULL COMMENT 'Start date of the period',
+  `period_end` date NOT NULL COMMENT 'End date of the period',
+  `metric_value` decimal(15,2) NOT NULL COMMENT 'The metric value',
+  `previous_period_value` decimal(15,2) DEFAULT NULL COMMENT 'Value from previous period for comparison',
+  `percentage_change` decimal(8,2) DEFAULT NULL COMMENT 'Percentage change from previous period',
+  `booking_count` int DEFAULT NULL COMMENT 'Number of bookings',
+  `completed_count` int DEFAULT NULL COMMENT 'Number of completed bookings',
+  `cancelled_count` int DEFAULT NULL COMMENT 'Number of cancelled bookings',
+  `no_show_count` int DEFAULT NULL COMMENT 'Number of no-shows',
+  `unique_clients` int DEFAULT NULL COMMENT 'Number of unique clients',
+  `average_booking_value` decimal(10,2) DEFAULT NULL COMMENT 'Average booking value',
+  `average_rating` decimal(3,2) DEFAULT NULL COMMENT 'Average rating',
+  `total_reviews` int DEFAULT NULL COMMENT 'Total reviews count',
+  `top_services` json DEFAULT NULL COMMENT 'Top 5 most booked services',
+  `top_barbers` json DEFAULT NULL COMMENT 'Top 5 barbers by bookings',
+  `additional_metrics` json DEFAULT NULL COMMENT 'Additional custom metrics in JSON format',
+  `notes` text COLLATE utf8mb4_unicode_ci,
+  `created_at` timestamp NULL DEFAULT NULL,
+  `updated_at` timestamp NULL DEFAULT NULL,
+  `deleted_at` timestamp NULL DEFAULT NULL,
+  PRIMARY KEY (`id`),
+  KEY `business_metrics_id_salon_metric_type_index` (`id_salon`,`metric_type`),
+  KEY `business_metrics_id_salon_period_period_start_index` (`id_salon`,`period`,`period_start`),
+  KEY `business_metrics_metric_type_index` (`metric_type`),
+  KEY `business_metrics_period_start_index` (`period_start`),
+  KEY `business_metrics_created_at_index` (`created_at`),
+  CONSTRAINT `business_metrics_id_salon_foreign` FOREIGN KEY (`id_salon`) REFERENCES `salons` (`id_salon`) ON DELETE CASCADE
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+/*!40101 SET character_set_client = @saved_cs_client */;
+
+--
+-- Dumping data for table `business_metrics`
+--
+
+LOCK TABLES `business_metrics` WRITE;
+/*!40000 ALTER TABLE `business_metrics` DISABLE KEYS */;
+/*!40000 ALTER TABLE `business_metrics` ENABLE KEYS */;
 UNLOCK TABLES;
 
 --
@@ -449,6 +634,52 @@ LOCK TABLES `client_gallery` WRITE;
 UNLOCK TABLES;
 
 --
+-- Table structure for table `client_subscriptions`
+--
+
+DROP TABLE IF EXISTS `client_subscriptions`;
+/*!40101 SET @saved_cs_client     = @@character_set_client */;
+/*!50503 SET character_set_client = utf8mb4 */;
+CREATE TABLE `client_subscriptions` (
+  `id` bigint unsigned NOT NULL AUTO_INCREMENT,
+  `id_user` bigint unsigned NOT NULL COMMENT 'Reference to user/client',
+  `id_salon` bigint unsigned NOT NULL COMMENT 'Reference to salon',
+  `subscription_type` varchar(255) COLLATE utf8mb4_unicode_ci NOT NULL COMMENT 'Type of subscription: basic, premium, vip, unlimited',
+  `status` enum('active','paused','cancelled','expired','pending') COLLATE utf8mb4_unicode_ci NOT NULL DEFAULT 'active',
+  `price_per_month` decimal(10,2) NOT NULL COMMENT 'Monthly subscription price',
+  `included_services` int NOT NULL DEFAULT '0' COMMENT 'Number of included services per month',
+  `used_services` int NOT NULL DEFAULT '0' COMMENT 'Number of services used so far',
+  `discount_percentage` decimal(5,2) NOT NULL DEFAULT '0.00' COMMENT 'Discount percentage applied',
+  `start_date` date NOT NULL COMMENT 'Subscription start date',
+  `end_date` date DEFAULT NULL COMMENT 'Subscription end date',
+  `next_billing_date` date DEFAULT NULL COMMENT 'Next billing date',
+  `auto_renew` tinyint(1) NOT NULL DEFAULT '1' COMMENT 'Auto-renew subscription',
+  `notes` text COLLATE utf8mb4_unicode_ci,
+  `created_at` timestamp NULL DEFAULT NULL,
+  `updated_at` timestamp NULL DEFAULT NULL,
+  `deleted_at` timestamp NULL DEFAULT NULL,
+  PRIMARY KEY (`id`),
+  KEY `client_subscriptions_id_user_status_index` (`id_user`,`status`),
+  KEY `client_subscriptions_id_salon_status_index` (`id_salon`,`status`),
+  KEY `client_subscriptions_next_billing_date_index` (`next_billing_date`),
+  KEY `client_subscriptions_created_at_index` (`created_at`),
+  KEY `client_subscriptions_subscription_type_index` (`subscription_type`),
+  KEY `client_subscriptions_status_index` (`status`),
+  CONSTRAINT `client_subscriptions_id_salon_foreign` FOREIGN KEY (`id_salon`) REFERENCES `salons` (`id_salon`) ON DELETE CASCADE,
+  CONSTRAINT `client_subscriptions_id_user_foreign` FOREIGN KEY (`id_user`) REFERENCES `users` (`id_user`) ON DELETE CASCADE
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+/*!40101 SET character_set_client = @saved_cs_client */;
+
+--
+-- Dumping data for table `client_subscriptions`
+--
+
+LOCK TABLES `client_subscriptions` WRITE;
+/*!40000 ALTER TABLE `client_subscriptions` DISABLE KEYS */;
+/*!40000 ALTER TABLE `client_subscriptions` ENABLE KEYS */;
+UNLOCK TABLES;
+
+--
 -- Table structure for table `clients`
 --
 
@@ -530,6 +761,49 @@ CREATE TABLE `conversations` (
 LOCK TABLES `conversations` WRITE;
 /*!40000 ALTER TABLE `conversations` DISABLE KEYS */;
 /*!40000 ALTER TABLE `conversations` ENABLE KEYS */;
+UNLOCK TABLES;
+
+--
+-- Table structure for table `data_retention_policies`
+--
+
+DROP TABLE IF EXISTS `data_retention_policies`;
+/*!40101 SET @saved_cs_client     = @@character_set_client */;
+/*!50503 SET character_set_client = utf8mb4 */;
+CREATE TABLE `data_retention_policies` (
+  `id` bigint unsigned NOT NULL AUTO_INCREMENT,
+  `id_salon` bigint unsigned DEFAULT NULL COMMENT 'Salon this policy applies to (null = global)',
+  `entity_type` varchar(255) COLLATE utf8mb4_unicode_ci NOT NULL COMMENT 'Type of entity: users, clients, reservations, payments, reviews, logs, etc.',
+  `retention_period_days` varchar(255) COLLATE utf8mb4_unicode_ci NOT NULL COMMENT 'Number of days to retain data (null = indefinite)',
+  `deletion_method` enum('soft_delete','hard_delete','anonymize','archive') COLLATE utf8mb4_unicode_ci NOT NULL DEFAULT 'soft_delete' COMMENT 'How to handle expired data',
+  `trigger_event` enum('last_activity','created_date','end_date','manual') COLLATE utf8mb4_unicode_ci NOT NULL DEFAULT 'last_activity' COMMENT 'When to start counting retention period',
+  `exception_criteria` json DEFAULT NULL COMMENT 'Conditions where retention does not apply (e.g., legal hold)',
+  `anonymization_rules` text COLLATE utf8mb4_unicode_ci COMMENT 'SQL-like rules for anonymization if deletion_method is anonymize',
+  `is_active` tinyint(1) NOT NULL DEFAULT '1',
+  `created_by` bigint unsigned DEFAULT NULL COMMENT 'User who created this policy',
+  `notes` text COLLATE utf8mb4_unicode_ci COMMENT 'Notes about compliance rationale',
+  `created_at` timestamp NULL DEFAULT NULL,
+  `updated_at` timestamp NULL DEFAULT NULL,
+  `deleted_at` timestamp NULL DEFAULT NULL,
+  PRIMARY KEY (`id`),
+  UNIQUE KEY `data_retention_policies_id_salon_entity_type_unique` (`id_salon`,`entity_type`),
+  KEY `data_retention_policies_created_by_foreign` (`created_by`),
+  KEY `data_retention_policies_id_salon_entity_type_index` (`id_salon`,`entity_type`),
+  KEY `data_retention_policies_is_active_entity_type_index` (`is_active`,`entity_type`),
+  KEY `data_retention_policies_entity_type_index` (`entity_type`),
+  KEY `data_retention_policies_is_active_index` (`is_active`),
+  CONSTRAINT `data_retention_policies_created_by_foreign` FOREIGN KEY (`created_by`) REFERENCES `users` (`id_user`) ON DELETE SET NULL,
+  CONSTRAINT `data_retention_policies_id_salon_foreign` FOREIGN KEY (`id_salon`) REFERENCES `salons` (`id_salon`) ON DELETE CASCADE
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+/*!40101 SET character_set_client = @saved_cs_client */;
+
+--
+-- Dumping data for table `data_retention_policies`
+--
+
+LOCK TABLES `data_retention_policies` WRITE;
+/*!40000 ALTER TABLE `data_retention_policies` DISABLE KEYS */;
+/*!40000 ALTER TABLE `data_retention_policies` ENABLE KEYS */;
 UNLOCK TABLES;
 
 --
@@ -632,6 +906,62 @@ CREATE TABLE `inventory_orders` (
 LOCK TABLES `inventory_orders` WRITE;
 /*!40000 ALTER TABLE `inventory_orders` DISABLE KEYS */;
 /*!40000 ALTER TABLE `inventory_orders` ENABLE KEYS */;
+UNLOCK TABLES;
+
+--
+-- Table structure for table `invoices`
+--
+
+DROP TABLE IF EXISTS `invoices`;
+/*!40101 SET @saved_cs_client     = @@character_set_client */;
+/*!50503 SET character_set_client = utf8mb4 */;
+CREATE TABLE `invoices` (
+  `id` bigint unsigned NOT NULL AUTO_INCREMENT,
+  `invoice_number` varchar(255) COLLATE utf8mb4_unicode_ci NOT NULL COMMENT 'Numéro de facture',
+  `reservation_id` bigint unsigned DEFAULT NULL,
+  `user_id` bigint unsigned NOT NULL,
+  `salon_id` bigint unsigned NOT NULL,
+  `barber_id` bigint unsigned DEFAULT NULL,
+  `subtotal` decimal(10,2) NOT NULL COMMENT 'Sous-total avant taxes',
+  `tax_amount` decimal(10,2) NOT NULL DEFAULT '0.00',
+  `discount_amount` decimal(10,2) NOT NULL DEFAULT '0.00',
+  `total_amount` decimal(10,2) NOT NULL COMMENT 'Montant total',
+  `currency` varchar(3) COLLATE utf8mb4_unicode_ci NOT NULL DEFAULT 'EUR',
+  `status` enum('draft','issued','paid','partial','overdue','cancelled') COLLATE utf8mb4_unicode_ci NOT NULL DEFAULT 'draft',
+  `description` text COLLATE utf8mb4_unicode_ci,
+  `notes` text COLLATE utf8mb4_unicode_ci,
+  `issue_date` date NOT NULL,
+  `due_date` date DEFAULT NULL,
+  `paid_at` timestamp NULL DEFAULT NULL,
+  `created_at` timestamp NULL DEFAULT NULL,
+  `updated_at` timestamp NULL DEFAULT NULL,
+  `deleted_at` timestamp NULL DEFAULT NULL,
+  PRIMARY KEY (`id`),
+  UNIQUE KEY `invoices_invoice_number_unique` (`invoice_number`),
+  KEY `invoices_reservation_id_foreign` (`reservation_id`),
+  KEY `invoices_barber_id_foreign` (`barber_id`),
+  KEY `invoices_salon_id_index` (`salon_id`),
+  KEY `invoices_user_id_index` (`user_id`),
+  KEY `invoices_status_index` (`status`),
+  KEY `invoices_issue_date_index` (`issue_date`),
+  CONSTRAINT `invoices_barber_id_foreign` FOREIGN KEY (`barber_id`) REFERENCES `barbers` (`id_barber`) ON DELETE SET NULL,
+  CONSTRAINT `invoices_reservation_id_foreign` FOREIGN KEY (`reservation_id`) REFERENCES `reservations` (`id_reservation`) ON DELETE SET NULL,
+  CONSTRAINT `invoices_salon_id_foreign` FOREIGN KEY (`salon_id`) REFERENCES `salons` (`id_salon`) ON DELETE CASCADE,
+  CONSTRAINT `invoices_user_id_foreign` FOREIGN KEY (`user_id`) REFERENCES `users` (`id_user`) ON DELETE CASCADE,
+  CONSTRAINT `chk_invoices_discount` CHECK ((`discount_amount` >= 0)),
+  CONSTRAINT `chk_invoices_subtotal` CHECK ((`subtotal` >= 0)),
+  CONSTRAINT `chk_invoices_tax` CHECK ((`tax_amount` >= 0)),
+  CONSTRAINT `chk_invoices_total` CHECK ((`total_amount` >= 0))
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+/*!40101 SET character_set_client = @saved_cs_client */;
+
+--
+-- Dumping data for table `invoices`
+--
+
+LOCK TABLES `invoices` WRITE;
+/*!40000 ALTER TABLE `invoices` DISABLE KEYS */;
+/*!40000 ALTER TABLE `invoices` ENABLE KEYS */;
 UNLOCK TABLES;
 
 --
@@ -759,7 +1089,7 @@ CREATE TABLE `migrations` (
   `migration` varchar(255) COLLATE utf8mb4_unicode_ci NOT NULL,
   `batch` int NOT NULL,
   PRIMARY KEY (`id`)
-) ENGINE=InnoDB AUTO_INCREMENT=21 DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+) ENGINE=InnoDB AUTO_INCREMENT=48 DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
 /*!40101 SET character_set_client = @saved_cs_client */;
 
 --
@@ -768,7 +1098,7 @@ CREATE TABLE `migrations` (
 
 LOCK TABLES `migrations` WRITE;
 /*!40000 ALTER TABLE `migrations` DISABLE KEYS */;
-INSERT INTO `migrations` VALUES (1,'2026_01_13_000001_create_suppliers_table',1),(2,'2026_01_17_create_portfolio_tables',2),(3,'2026_01_17_add_soft_deletes_to_portfolios',3),(4,'2026_01_17_000000_create_portfolio_tables',4),(5,'2026_01_17_000001_add_soft_deletes_to_portfolios',4),(6,'2026_01_17_000002_create_portfolio_likes_table',5),(7,'2026_01_17_000003_create_portfolio_saves_table',6),(8,'2026_01_17_000004_create_portfolio_style_categories_table',7),(9,'2026_01_18_000000_add_cloudinary_fields_to_portfolio_images',8),(10,'2026_01_19_create_barber_holidays_table',9),(11,'2026_01_19_121504_create_barber_holidays_table',10),(12,'2026_01_19_121505_create_notification_preferences_table',11),(13,'2026_01_19_121506_add_booking_settings_to_barbers',12),(14,'2026_01_19_121507_add_reminder_time_to_notification_preferences',12),(15,'2026_01_19_121508_create_security_settings_table',13),(16,'2026_01_19_121509_create_user_sessions_table',14),(17,'2026_01_19_121510_fix_activity_logs_status_column',15),(18,'2026_01_19_121511_make_system_logs_action_type_nullable',16),(19,'2026_01_20_000001_create_salon_images_table',17),(20,'2026_01_31_195053_add_daily_objective_amount_to_barbers_table',18);
+INSERT INTO `migrations` VALUES (1,'2026_01_13_000001_create_suppliers_table',1),(2,'2026_01_17_create_portfolio_tables',2),(3,'2026_01_17_add_soft_deletes_to_portfolios',3),(4,'2026_01_17_000000_create_portfolio_tables',4),(5,'2026_01_17_000001_add_soft_deletes_to_portfolios',4),(6,'2026_01_17_000002_create_portfolio_likes_table',5),(7,'2026_01_17_000003_create_portfolio_saves_table',6),(8,'2026_01_17_000004_create_portfolio_style_categories_table',7),(9,'2026_01_18_000000_add_cloudinary_fields_to_portfolio_images',8),(10,'2026_01_19_create_barber_holidays_table',9),(11,'2026_01_19_121504_create_barber_holidays_table',10),(12,'2026_01_19_121505_create_notification_preferences_table',11),(13,'2026_01_19_121506_add_booking_settings_to_barbers',12),(14,'2026_01_19_121507_add_reminder_time_to_notification_preferences',12),(15,'2026_01_19_121508_create_security_settings_table',13),(16,'2026_01_19_121509_create_user_sessions_table',14),(17,'2026_01_19_121510_fix_activity_logs_status_column',15),(18,'2026_01_19_121511_make_system_logs_action_type_nullable',16),(19,'2026_01_20_000001_create_salon_images_table',17),(20,'2026_01_31_195053_add_daily_objective_amount_to_barbers_table',18),(21,'2026_02_01_000001_create_payment_methods_table',19),(22,'2026_02_01_000002_create_payments_table',20),(23,'2026_02_01_000003_create_invoices_table',20),(24,'2026_02_01_000004_create_subscriptions_table',20),(25,'2026_02_01_000005_create_salon_staff_table',20),(26,'2026_02_01_000006_create_service_variants_table',20),(27,'2026_02_01_000007_create_opening_hours_exceptions_table',20),(28,'2026_02_01_000008_create_waitlist_table',20),(29,'2026_02_01_000009_create_barber_specializations_table',20),(30,'2026_02_01_000010_create_roles_table',21),(31,'2026_02_01_000011_create_role_user_table',21),(32,'2026_02_01_000012_create_service_features_table',21),(33,'2026_02_01_000013_create_barber_bank_accounts_table',21),(34,'2026_02_01_000014_rename_reservation_services_table',21),(35,'2026_02_01_000015_add_payment_link_to_barber_earnings',21),(36,'2026_02_01_000016_add_soft_deletes_to_tables',22),(37,'2026_02_01_000017_add_payment_columns_to_reservations',23),(38,'2026_02_01_000018_add_verification_columns_to_users',24),(39,'2026_02_01_000019_add_booking_columns_to_salons',24),(40,'2026_02_01_000020_add_check_constraints',25),(41,'2026_02_01_000021_create_user_recommendations_table',26),(42,'2026_02_01_000022_create_service_price_history_table',26),(46,'2026_02_01_000024_create_service_packages_table',27),(47,'2026_02_01_000025_create_scheduled_reminders_table',28);
 /*!40000 ALTER TABLE `migrations` ENABLE KEYS */;
 UNLOCK TABLES;
 
@@ -866,6 +1196,43 @@ LOCK TABLES `notifications` WRITE;
 UNLOCK TABLES;
 
 --
+-- Table structure for table `opening_hours_exceptions`
+--
+
+DROP TABLE IF EXISTS `opening_hours_exceptions`;
+/*!40101 SET @saved_cs_client     = @@character_set_client */;
+/*!50503 SET character_set_client = utf8mb4 */;
+CREATE TABLE `opening_hours_exceptions` (
+  `id` bigint unsigned NOT NULL AUTO_INCREMENT,
+  `salon_id` bigint unsigned NOT NULL,
+  `date` date NOT NULL COMMENT 'Date de l''exception',
+  `type` enum('closed','holiday','special_hours','reduced_hours') COLLATE utf8mb4_unicode_ci NOT NULL COMMENT 'Type d''exception',
+  `opening_time` time DEFAULT NULL COMMENT 'Heure d''ouverture (si spéciale)',
+  `closing_time` time DEFAULT NULL COMMENT 'Heure de fermeture (si spéciale)',
+  `reason` varchar(255) COLLATE utf8mb4_unicode_ci DEFAULT NULL COMMENT 'Raison de l''exception (ex: Vacances, Événement)',
+  `description` text COLLATE utf8mb4_unicode_ci,
+  `affects_all_staff` tinyint(1) NOT NULL DEFAULT '1',
+  `created_at` timestamp NULL DEFAULT NULL,
+  `updated_at` timestamp NULL DEFAULT NULL,
+  PRIMARY KEY (`id`),
+  UNIQUE KEY `opening_hours_exceptions_salon_id_date_unique` (`salon_id`,`date`),
+  KEY `opening_hours_exceptions_salon_id_index` (`salon_id`),
+  KEY `opening_hours_exceptions_date_index` (`date`),
+  KEY `opening_hours_exceptions_type_index` (`type`),
+  CONSTRAINT `opening_hours_exceptions_salon_id_foreign` FOREIGN KEY (`salon_id`) REFERENCES `salons` (`id_salon`) ON DELETE CASCADE
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+/*!40101 SET character_set_client = @saved_cs_client */;
+
+--
+-- Dumping data for table `opening_hours_exceptions`
+--
+
+LOCK TABLES `opening_hours_exceptions` WRITE;
+/*!40000 ALTER TABLE `opening_hours_exceptions` DISABLE KEYS */;
+/*!40000 ALTER TABLE `opening_hours_exceptions` ENABLE KEYS */;
+UNLOCK TABLES;
+
+--
 -- Table structure for table `order_items`
 --
 
@@ -896,6 +1263,84 @@ CREATE TABLE `order_items` (
 LOCK TABLES `order_items` WRITE;
 /*!40000 ALTER TABLE `order_items` DISABLE KEYS */;
 /*!40000 ALTER TABLE `order_items` ENABLE KEYS */;
+UNLOCK TABLES;
+
+--
+-- Table structure for table `payment_methods`
+--
+
+DROP TABLE IF EXISTS `payment_methods`;
+/*!40101 SET @saved_cs_client     = @@character_set_client */;
+/*!50503 SET character_set_client = utf8mb4 */;
+CREATE TABLE `payment_methods` (
+  `id` bigint unsigned NOT NULL AUTO_INCREMENT,
+  `name` varchar(255) COLLATE utf8mb4_unicode_ci NOT NULL COMMENT 'Nom du moyen de paiement (Carte, Espèces, etc.)',
+  `code` varchar(255) COLLATE utf8mb4_unicode_ci NOT NULL COMMENT 'Code unique (card, cash, check, transfer, etc.)',
+  `description` text COLLATE utf8mb4_unicode_ci,
+  `is_active` tinyint(1) NOT NULL DEFAULT '1',
+  `display_order` int NOT NULL DEFAULT '0' COMMENT 'Ordre d''affichage',
+  `created_at` timestamp NULL DEFAULT NULL,
+  `updated_at` timestamp NULL DEFAULT NULL,
+  PRIMARY KEY (`id`),
+  UNIQUE KEY `payment_methods_code_unique` (`code`)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+/*!40101 SET character_set_client = @saved_cs_client */;
+
+--
+-- Dumping data for table `payment_methods`
+--
+
+LOCK TABLES `payment_methods` WRITE;
+/*!40000 ALTER TABLE `payment_methods` DISABLE KEYS */;
+/*!40000 ALTER TABLE `payment_methods` ENABLE KEYS */;
+UNLOCK TABLES;
+
+--
+-- Table structure for table `payments`
+--
+
+DROP TABLE IF EXISTS `payments`;
+/*!40101 SET @saved_cs_client     = @@character_set_client */;
+/*!50503 SET character_set_client = utf8mb4 */;
+CREATE TABLE `payments` (
+  `id` bigint unsigned NOT NULL AUTO_INCREMENT,
+  `reservation_id` bigint unsigned DEFAULT NULL,
+  `user_id` bigint unsigned NOT NULL,
+  `salon_id` bigint unsigned NOT NULL,
+  `payment_method_id` bigint unsigned NOT NULL,
+  `amount` decimal(10,2) NOT NULL COMMENT 'Montant du paiement',
+  `currency` varchar(3) COLLATE utf8mb4_unicode_ci NOT NULL DEFAULT 'EUR',
+  `status` enum('pending','completed','failed','refunded','cancelled') COLLATE utf8mb4_unicode_ci NOT NULL DEFAULT 'pending',
+  `transaction_id` varchar(255) COLLATE utf8mb4_unicode_ci DEFAULT NULL COMMENT 'ID de transaction du prestataire',
+  `response_data` text COLLATE utf8mb4_unicode_ci COMMENT 'Réponse brute du prestataire',
+  `notes` text COLLATE utf8mb4_unicode_ci,
+  `paid_at` timestamp NULL DEFAULT NULL,
+  `created_at` timestamp NULL DEFAULT NULL,
+  `updated_at` timestamp NULL DEFAULT NULL,
+  `deleted_at` timestamp NULL DEFAULT NULL,
+  PRIMARY KEY (`id`),
+  UNIQUE KEY `payments_transaction_id_unique` (`transaction_id`),
+  KEY `payments_payment_method_id_foreign` (`payment_method_id`),
+  KEY `payments_reservation_id_index` (`reservation_id`),
+  KEY `payments_user_id_index` (`user_id`),
+  KEY `payments_salon_id_index` (`salon_id`),
+  KEY `payments_status_index` (`status`),
+  KEY `payments_created_at_index` (`created_at`),
+  CONSTRAINT `payments_payment_method_id_foreign` FOREIGN KEY (`payment_method_id`) REFERENCES `payment_methods` (`id`) ON DELETE RESTRICT,
+  CONSTRAINT `payments_reservation_id_foreign` FOREIGN KEY (`reservation_id`) REFERENCES `reservations` (`id_reservation`) ON DELETE SET NULL,
+  CONSTRAINT `payments_salon_id_foreign` FOREIGN KEY (`salon_id`) REFERENCES `salons` (`id_salon`) ON DELETE CASCADE,
+  CONSTRAINT `payments_user_id_foreign` FOREIGN KEY (`user_id`) REFERENCES `users` (`id_user`) ON DELETE CASCADE,
+  CONSTRAINT `chk_payments_amount` CHECK ((`amount` >= 0))
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+/*!40101 SET character_set_client = @saved_cs_client */;
+
+--
+-- Dumping data for table `payments`
+--
+
+LOCK TABLES `payments` WRITE;
+/*!40000 ALTER TABLE `payments` DISABLE KEYS */;
+/*!40000 ALTER TABLE `payments` ENABLE KEYS */;
 UNLOCK TABLES;
 
 --
@@ -1413,7 +1858,7 @@ CREATE TABLE `reservation_products` (
   KEY `fk_reservation_products_products_idx` (`id_product`),
   KEY `fk_reservation_products_reservation_services_idx` (`id_res_service`),
   CONSTRAINT `fk_reservation_products_products` FOREIGN KEY (`id_product`) REFERENCES `products` (`id_product`) ON DELETE RESTRICT ON UPDATE CASCADE,
-  CONSTRAINT `fk_reservation_products_reservation_services` FOREIGN KEY (`id_res_service`) REFERENCES `reservation_services` (`id_res_service`) ON DELETE CASCADE ON UPDATE CASCADE
+  CONSTRAINT `fk_reservation_products_reservation_services` FOREIGN KEY (`id_res_service`) REFERENCES `reservation_service_items` (`id_res_service`) ON DELETE CASCADE ON UPDATE CASCADE
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
 /*!40101 SET character_set_client = @saved_cs_client */;
 
@@ -1427,13 +1872,13 @@ LOCK TABLES `reservation_products` WRITE;
 UNLOCK TABLES;
 
 --
--- Table structure for table `reservation_services`
+-- Table structure for table `reservation_service_items`
 --
 
-DROP TABLE IF EXISTS `reservation_services`;
+DROP TABLE IF EXISTS `reservation_service_items`;
 /*!40101 SET @saved_cs_client     = @@character_set_client */;
 /*!50503 SET character_set_client = utf8mb4 */;
-CREATE TABLE `reservation_services` (
+CREATE TABLE `reservation_service_items` (
   `id_res_service` bigint unsigned NOT NULL AUTO_INCREMENT,
   `id_reservation` bigint unsigned NOT NULL,
   `id_service` bigint unsigned NOT NULL,
@@ -1463,13 +1908,13 @@ CREATE TABLE `reservation_services` (
 /*!40101 SET character_set_client = @saved_cs_client */;
 
 --
--- Dumping data for table `reservation_services`
+-- Dumping data for table `reservation_service_items`
 --
 
-LOCK TABLES `reservation_services` WRITE;
-/*!40000 ALTER TABLE `reservation_services` DISABLE KEYS */;
-INSERT INTO `reservation_services` VALUES (1,1,1,1,NULL,45.00,NULL,45,0,'pending','10:00:00',NULL,'2026-01-15 18:16:25','2026-01-15 18:16:25'),(2,2,2,2,NULL,25.00,NULL,30,0,'pending','14:30:00',NULL,'2026-01-15 18:16:25','2026-01-15 18:16:25'),(3,3,3,1,NULL,65.00,NULL,70,0,'completed','11:00:00',NULL,'2026-01-15 18:16:26','2026-01-15 18:16:26'),(4,4,3,2,NULL,65.00,NULL,70,0,'pending','15:00:00',NULL,'2026-01-15 18:16:29','2026-01-15 18:16:29'),(5,5,1,1,NULL,45.00,NULL,45,0,'completed','10:30:00',NULL,'2026-01-15 18:16:29','2026-01-15 18:16:29'),(6,6,1,2,NULL,45.00,NULL,45,0,'pending','11:30:00',NULL,'2026-01-15 18:16:32','2026-01-15 18:16:32'),(7,7,3,1,NULL,65.00,NULL,70,0,'completed','14:00:00',NULL,'2026-01-15 18:16:33','2026-01-15 18:16:33'),(8,8,1,1,NULL,45.00,NULL,45,0,'pending','09:00:00',NULL,'2026-01-15 18:16:34','2026-01-17 10:13:12'),(9,9,1,1,NULL,45.00,NULL,45,0,'pending','10:00:00',NULL,'2026-01-21 11:58:24','2026-01-21 11:58:24'),(10,10,2,2,NULL,25.00,NULL,30,0,'pending','14:30:00',NULL,'2026-01-21 11:58:25','2026-01-21 11:58:25'),(11,11,3,1,NULL,65.00,NULL,70,0,'completed','11:00:00',NULL,'2026-01-21 11:58:25','2026-01-21 11:58:25'),(12,12,3,2,NULL,65.00,NULL,70,0,'pending','15:00:00',NULL,'2026-01-21 11:58:26','2026-01-21 11:58:26'),(13,13,1,1,NULL,45.00,NULL,45,0,'completed','10:30:00',NULL,'2026-01-21 11:58:27','2026-01-21 11:58:27'),(14,14,1,2,NULL,45.00,NULL,45,0,'pending','11:30:00',NULL,'2026-01-21 11:58:28','2026-01-21 11:58:28'),(15,15,3,1,NULL,65.00,NULL,70,0,'completed','14:00:00',NULL,'2026-01-21 11:58:28','2026-01-21 11:58:28'),(16,16,1,1,NULL,45.00,NULL,45,0,'completed','09:00:00',NULL,'2026-01-21 11:58:29','2026-01-21 11:58:29'),(17,17,5,4,NULL,15.00,NULL,30,0,'pending',NULL,NULL,'2026-01-29 14:08:39','2026-01-29 14:08:39'),(18,17,6,4,NULL,25.00,NULL,45,1,'pending',NULL,NULL,'2026-01-29 14:08:39','2026-01-29 14:08:39'),(19,18,5,4,NULL,15.00,NULL,30,0,'pending',NULL,NULL,'2026-01-29 16:11:36','2026-01-29 16:11:36'),(20,19,1,1,NULL,45.00,NULL,45,0,'pending',NULL,NULL,'2026-01-31 18:09:34','2026-01-31 18:09:34'),(21,20,5,4,NULL,15.00,NULL,30,0,'pending',NULL,NULL,'2026-01-31 18:29:33','2026-01-31 18:29:33'),(22,21,6,4,NULL,25.00,NULL,45,0,'',NULL,NULL,'2026-01-31 18:30:00','2026-01-31 19:12:55'),(23,22,1,1,NULL,45.00,NULL,45,0,'pending',NULL,NULL,'2026-01-31 23:06:55','2026-01-31 23:06:55');
-/*!40000 ALTER TABLE `reservation_services` ENABLE KEYS */;
+LOCK TABLES `reservation_service_items` WRITE;
+/*!40000 ALTER TABLE `reservation_service_items` DISABLE KEYS */;
+INSERT INTO `reservation_service_items` VALUES (1,1,1,1,NULL,45.00,NULL,45,0,'pending','10:00:00',NULL,'2026-01-15 18:16:25','2026-01-15 18:16:25'),(2,2,2,2,NULL,25.00,NULL,30,0,'pending','14:30:00',NULL,'2026-01-15 18:16:25','2026-01-15 18:16:25'),(3,3,3,1,NULL,65.00,NULL,70,0,'completed','11:00:00',NULL,'2026-01-15 18:16:26','2026-01-15 18:16:26'),(4,4,3,2,NULL,65.00,NULL,70,0,'pending','15:00:00',NULL,'2026-01-15 18:16:29','2026-01-15 18:16:29'),(5,5,1,1,NULL,45.00,NULL,45,0,'completed','10:30:00',NULL,'2026-01-15 18:16:29','2026-01-15 18:16:29'),(6,6,1,2,NULL,45.00,NULL,45,0,'pending','11:30:00',NULL,'2026-01-15 18:16:32','2026-01-15 18:16:32'),(7,7,3,1,NULL,65.00,NULL,70,0,'completed','14:00:00',NULL,'2026-01-15 18:16:33','2026-01-15 18:16:33'),(8,8,1,1,NULL,45.00,NULL,45,0,'pending','09:00:00',NULL,'2026-01-15 18:16:34','2026-01-17 10:13:12'),(9,9,1,1,NULL,45.00,NULL,45,0,'pending','10:00:00',NULL,'2026-01-21 11:58:24','2026-01-21 11:58:24'),(10,10,2,2,NULL,25.00,NULL,30,0,'pending','14:30:00',NULL,'2026-01-21 11:58:25','2026-01-21 11:58:25'),(11,11,3,1,NULL,65.00,NULL,70,0,'completed','11:00:00',NULL,'2026-01-21 11:58:25','2026-01-21 11:58:25'),(12,12,3,2,NULL,65.00,NULL,70,0,'pending','15:00:00',NULL,'2026-01-21 11:58:26','2026-01-21 11:58:26'),(13,13,1,1,NULL,45.00,NULL,45,0,'completed','10:30:00',NULL,'2026-01-21 11:58:27','2026-01-21 11:58:27'),(14,14,1,2,NULL,45.00,NULL,45,0,'pending','11:30:00',NULL,'2026-01-21 11:58:28','2026-01-21 11:58:28'),(15,15,3,1,NULL,65.00,NULL,70,0,'completed','14:00:00',NULL,'2026-01-21 11:58:28','2026-01-21 11:58:28'),(16,16,1,1,NULL,45.00,NULL,45,0,'completed','09:00:00',NULL,'2026-01-21 11:58:29','2026-01-21 11:58:29'),(17,17,5,4,NULL,15.00,NULL,30,0,'pending',NULL,NULL,'2026-01-29 14:08:39','2026-01-29 14:08:39'),(18,17,6,4,NULL,25.00,NULL,45,1,'pending',NULL,NULL,'2026-01-29 14:08:39','2026-01-29 14:08:39'),(19,18,5,4,NULL,15.00,NULL,30,0,'pending',NULL,NULL,'2026-01-29 16:11:36','2026-01-29 16:11:36'),(20,19,1,1,NULL,45.00,NULL,45,0,'pending',NULL,NULL,'2026-01-31 18:09:34','2026-01-31 18:09:34'),(21,20,5,4,NULL,15.00,NULL,30,0,'pending',NULL,NULL,'2026-01-31 18:29:33','2026-01-31 18:29:33'),(22,21,6,4,NULL,25.00,NULL,45,0,'',NULL,NULL,'2026-01-31 18:30:00','2026-01-31 19:12:55'),(23,22,1,1,NULL,45.00,NULL,45,0,'pending',NULL,NULL,'2026-01-31 23:06:55','2026-01-31 23:06:55');
+/*!40000 ALTER TABLE `reservation_service_items` ENABLE KEYS */;
 UNLOCK TABLES;
 
 --
@@ -1487,9 +1932,13 @@ CREATE TABLE `reservations` (
   `start_time` time NOT NULL,
   `end_time` time NOT NULL,
   `total_price` decimal(10,2) NOT NULL,
+  `deposit_amount` decimal(10,2) DEFAULT '0.00' COMMENT 'Acompte versé',
+  `payment_status` enum('pending','partial','paid') COLLATE utf8mb4_unicode_ci NOT NULL DEFAULT 'pending' COMMENT 'Statut de paiement (en attente, partiel, payé)',
   `status` enum('PENDING','CONFIRMED','CANCELLED','REJECTED','COMPLETED','NO_SHOW','RESCHEDULED') COLLATE utf8mb4_unicode_ci NOT NULL DEFAULT 'PENDING',
   `id_reason` int unsigned DEFAULT NULL,
   `status_notes` text COLLATE utf8mb4_unicode_ci,
+  `cancellation_reason` text COLLATE utf8mb4_unicode_ci COMMENT 'Raison de l''annulation',
+  `no_show` tinyint(1) NOT NULL DEFAULT '0' COMMENT 'Client absent',
   `is_walk_in` tinyint(1) NOT NULL DEFAULT '0',
   `source` enum('mobile_app','web','phone','walk_in') COLLATE utf8mb4_unicode_ci NOT NULL DEFAULT 'mobile_app',
   `google_event_id` varchar(255) COLLATE utf8mb4_unicode_ci DEFAULT NULL,
@@ -1498,6 +1947,7 @@ CREATE TABLE `reservations` (
   `external_sync_last_at` timestamp NULL DEFAULT NULL,
   `created_at` timestamp NOT NULL DEFAULT CURRENT_TIMESTAMP,
   `updated_at` timestamp NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
+  `deleted_at` timestamp NULL DEFAULT NULL,
   PRIMARY KEY (`id_reservation`),
   UNIQUE KEY `id_reservation_UNIQUE` (`id_reservation`),
   KEY `fk_reservations_clients_idx` (`id_client`),
@@ -1505,9 +1955,14 @@ CREATE TABLE `reservations` (
   KEY `fk_reservations_reason_codes_idx` (`id_reason`),
   KEY `idx_reservation_datetime` (`reservation_date`,`start_time`),
   KEY `idx_status` (`status`),
+  KEY `reservations_payment_status_index` (`payment_status`),
+  KEY `reservations_no_show_index` (`no_show`),
   CONSTRAINT `fk_reservations_clients` FOREIGN KEY (`id_client`) REFERENCES `clients` (`id_clients`) ON DELETE CASCADE ON UPDATE CASCADE,
   CONSTRAINT `fk_reservations_reason_codes` FOREIGN KEY (`id_reason`) REFERENCES `reason_codes` (`id_reason`) ON DELETE SET NULL ON UPDATE CASCADE,
-  CONSTRAINT `fk_reservations_salons` FOREIGN KEY (`id_salon`) REFERENCES `salons` (`id_salon`) ON DELETE CASCADE ON UPDATE CASCADE
+  CONSTRAINT `fk_reservations_salons` FOREIGN KEY (`id_salon`) REFERENCES `salons` (`id_salon`) ON DELETE CASCADE ON UPDATE CASCADE,
+  CONSTRAINT `chk_reservations_deposit` CHECK ((`deposit_amount` >= 0)),
+  CONSTRAINT `chk_reservations_deposit_vs_total` CHECK ((`deposit_amount` <= `total_price`)),
+  CONSTRAINT `chk_reservations_price` CHECK ((`total_price` >= 0))
 ) ENGINE=InnoDB AUTO_INCREMENT=23 DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
 /*!40101 SET character_set_client = @saved_cs_client */;
 
@@ -1517,7 +1972,7 @@ CREATE TABLE `reservations` (
 
 LOCK TABLES `reservations` WRITE;
 /*!40000 ALTER TABLE `reservations` DISABLE KEYS */;
-INSERT INTO `reservations` VALUES (1,1,1,'2026-01-15','10:00:00','10:45:00',45.00,'NO_SHOW',NULL,NULL,0,'mobile_app',NULL,NULL,NULL,NULL,'2026-01-15 18:16:24','2026-01-17 11:35:31'),(2,1,1,'2026-01-16','14:30:00','15:15:00',25.00,'PENDING',NULL,NULL,0,'mobile_app',NULL,NULL,NULL,NULL,'2026-01-15 18:16:25','2026-01-15 18:16:25'),(3,1,1,'2026-01-12','11:00:00','12:10:00',65.00,'COMPLETED',NULL,NULL,0,'mobile_app',NULL,NULL,NULL,NULL,'2026-01-15 18:16:26','2026-01-15 18:16:26'),(4,2,1,'2026-01-15','15:00:00','16:10:00',65.00,'CONFIRMED',NULL,NULL,0,'mobile_app',NULL,NULL,NULL,NULL,'2026-01-15 18:16:28','2026-01-15 18:16:28'),(5,2,1,'2026-01-10','10:30:00','11:15:00',45.00,'COMPLETED',NULL,NULL,0,'web',NULL,NULL,NULL,NULL,'2026-01-15 18:16:29','2026-01-15 18:16:29'),(6,3,1,'2026-01-15','11:30:00','12:15:00',45.00,'CONFIRMED',NULL,NULL,0,'mobile_app',NULL,NULL,NULL,NULL,'2026-01-15 18:16:31','2026-01-15 18:16:31'),(7,3,1,'2026-01-13','14:00:00','15:10:00',65.00,'COMPLETED',NULL,NULL,0,'mobile_app',NULL,NULL,NULL,NULL,'2026-01-15 18:16:32','2026-01-15 18:16:32'),(8,3,1,'2026-01-17','09:00:00','09:45:00',45.00,'COMPLETED',NULL,NULL,0,'web',NULL,NULL,NULL,NULL,'2026-01-15 18:16:34','2026-01-17 11:34:17'),(9,1,1,'2026-01-21','10:00:00','10:45:00',45.00,'CONFIRMED',NULL,NULL,0,'mobile_app',NULL,NULL,NULL,NULL,'2026-01-21 11:58:24','2026-01-21 11:58:24'),(10,1,1,'2026-01-22','14:30:00','15:15:00',25.00,'PENDING',NULL,NULL,0,'mobile_app',NULL,NULL,NULL,NULL,'2026-01-21 11:58:25','2026-01-21 11:58:25'),(11,1,1,'2026-01-18','11:00:00','12:10:00',65.00,'COMPLETED',NULL,NULL,0,'mobile_app',NULL,NULL,NULL,NULL,'2026-01-21 11:58:25','2026-01-21 11:58:25'),(12,2,1,'2026-01-21','15:00:00','16:10:00',65.00,'CONFIRMED',NULL,NULL,0,'mobile_app',NULL,NULL,NULL,NULL,'2026-01-21 11:58:26','2026-01-21 11:58:26'),(13,2,1,'2026-01-16','10:30:00','11:15:00',45.00,'COMPLETED',NULL,NULL,0,'web',NULL,NULL,NULL,NULL,'2026-01-21 11:58:26','2026-01-21 11:58:26'),(14,3,1,'2026-01-21','11:30:00','12:15:00',45.00,'CONFIRMED',NULL,NULL,0,'mobile_app',NULL,NULL,NULL,NULL,'2026-01-21 11:58:27','2026-01-21 11:58:27'),(15,3,1,'2026-01-19','14:00:00','15:10:00',65.00,'COMPLETED',NULL,NULL,0,'mobile_app',NULL,NULL,NULL,NULL,'2026-01-21 11:58:28','2026-01-21 11:58:28'),(16,3,1,'2026-01-14','09:00:00','09:45:00',45.00,'COMPLETED',NULL,NULL,0,'web',NULL,NULL,NULL,NULL,'2026-01-21 11:58:28','2026-01-21 11:58:28'),(17,6,2,'2026-01-30','14:00:00','15:30:00',40.00,'CONFIRMED',NULL,'Client important',1,'walk_in',NULL,NULL,NULL,NULL,'2026-01-29 14:08:39','2026-01-29 14:08:39'),(18,7,2,'2026-01-30','18:00:00','18:30:00',15.00,'CONFIRMED',NULL,NULL,1,'walk_in',NULL,NULL,NULL,NULL,'2026-01-29 16:11:36','2026-01-29 16:11:36'),(19,5,1,'2026-02-02','09:00:00','09:45:00',45.00,'CANCELLED',NULL,'Hahahaha',0,'mobile_app',NULL,NULL,NULL,NULL,'2026-01-31 18:09:34','2026-01-31 18:28:27'),(20,8,2,'2026-01-31','09:30:00','10:00:00',15.00,'CANCELLED',NULL,NULL,1,'walk_in',NULL,NULL,NULL,NULL,'2026-01-31 18:29:33','2026-01-31 19:18:48'),(21,9,2,'2026-01-31','10:30:00','11:00:00',25.00,'COMPLETED',NULL,NULL,1,'walk_in',NULL,NULL,NULL,NULL,'2026-01-31 18:30:00','2026-01-31 19:28:09'),(22,5,1,'2026-01-31','09:00:00','09:45:00',45.00,'PENDING',NULL,NULL,0,'mobile_app',NULL,NULL,NULL,NULL,'2026-01-31 23:06:55','2026-01-31 23:06:55');
+INSERT INTO `reservations` VALUES (1,1,1,'2026-01-15','10:00:00','10:45:00',45.00,0.00,'pending','NO_SHOW',NULL,NULL,NULL,0,0,'mobile_app',NULL,NULL,NULL,NULL,'2026-01-15 18:16:24','2026-01-17 11:35:31',NULL),(2,1,1,'2026-01-16','14:30:00','15:15:00',25.00,0.00,'pending','PENDING',NULL,NULL,NULL,0,0,'mobile_app',NULL,NULL,NULL,NULL,'2026-01-15 18:16:25','2026-01-15 18:16:25',NULL),(3,1,1,'2026-01-12','11:00:00','12:10:00',65.00,0.00,'pending','COMPLETED',NULL,NULL,NULL,0,0,'mobile_app',NULL,NULL,NULL,NULL,'2026-01-15 18:16:26','2026-01-15 18:16:26',NULL),(4,2,1,'2026-01-15','15:00:00','16:10:00',65.00,0.00,'pending','CONFIRMED',NULL,NULL,NULL,0,0,'mobile_app',NULL,NULL,NULL,NULL,'2026-01-15 18:16:28','2026-01-15 18:16:28',NULL),(5,2,1,'2026-01-10','10:30:00','11:15:00',45.00,0.00,'pending','COMPLETED',NULL,NULL,NULL,0,0,'web',NULL,NULL,NULL,NULL,'2026-01-15 18:16:29','2026-01-15 18:16:29',NULL),(6,3,1,'2026-01-15','11:30:00','12:15:00',45.00,0.00,'pending','CONFIRMED',NULL,NULL,NULL,0,0,'mobile_app',NULL,NULL,NULL,NULL,'2026-01-15 18:16:31','2026-01-15 18:16:31',NULL),(7,3,1,'2026-01-13','14:00:00','15:10:00',65.00,0.00,'pending','COMPLETED',NULL,NULL,NULL,0,0,'mobile_app',NULL,NULL,NULL,NULL,'2026-01-15 18:16:32','2026-01-15 18:16:32',NULL),(8,3,1,'2026-01-17','09:00:00','09:45:00',45.00,0.00,'pending','COMPLETED',NULL,NULL,NULL,0,0,'web',NULL,NULL,NULL,NULL,'2026-01-15 18:16:34','2026-01-17 11:34:17',NULL),(9,1,1,'2026-01-21','10:00:00','10:45:00',45.00,0.00,'pending','CONFIRMED',NULL,NULL,NULL,0,0,'mobile_app',NULL,NULL,NULL,NULL,'2026-01-21 11:58:24','2026-01-21 11:58:24',NULL),(10,1,1,'2026-01-22','14:30:00','15:15:00',25.00,0.00,'pending','PENDING',NULL,NULL,NULL,0,0,'mobile_app',NULL,NULL,NULL,NULL,'2026-01-21 11:58:25','2026-01-21 11:58:25',NULL),(11,1,1,'2026-01-18','11:00:00','12:10:00',65.00,0.00,'pending','COMPLETED',NULL,NULL,NULL,0,0,'mobile_app',NULL,NULL,NULL,NULL,'2026-01-21 11:58:25','2026-01-21 11:58:25',NULL),(12,2,1,'2026-01-21','15:00:00','16:10:00',65.00,0.00,'pending','CONFIRMED',NULL,NULL,NULL,0,0,'mobile_app',NULL,NULL,NULL,NULL,'2026-01-21 11:58:26','2026-01-21 11:58:26',NULL),(13,2,1,'2026-01-16','10:30:00','11:15:00',45.00,0.00,'pending','COMPLETED',NULL,NULL,NULL,0,0,'web',NULL,NULL,NULL,NULL,'2026-01-21 11:58:26','2026-01-21 11:58:26',NULL),(14,3,1,'2026-01-21','11:30:00','12:15:00',45.00,0.00,'pending','CONFIRMED',NULL,NULL,NULL,0,0,'mobile_app',NULL,NULL,NULL,NULL,'2026-01-21 11:58:27','2026-01-21 11:58:27',NULL),(15,3,1,'2026-01-19','14:00:00','15:10:00',65.00,0.00,'pending','COMPLETED',NULL,NULL,NULL,0,0,'mobile_app',NULL,NULL,NULL,NULL,'2026-01-21 11:58:28','2026-01-21 11:58:28',NULL),(16,3,1,'2026-01-14','09:00:00','09:45:00',45.00,0.00,'pending','COMPLETED',NULL,NULL,NULL,0,0,'web',NULL,NULL,NULL,NULL,'2026-01-21 11:58:28','2026-01-21 11:58:28',NULL),(17,6,2,'2026-01-30','14:00:00','15:30:00',40.00,0.00,'pending','CONFIRMED',NULL,'Client important',NULL,0,1,'walk_in',NULL,NULL,NULL,NULL,'2026-01-29 14:08:39','2026-01-29 14:08:39',NULL),(18,7,2,'2026-01-30','18:00:00','18:30:00',15.00,0.00,'pending','CONFIRMED',NULL,NULL,NULL,0,1,'walk_in',NULL,NULL,NULL,NULL,'2026-01-29 16:11:36','2026-01-29 16:11:36',NULL),(19,5,1,'2026-02-02','09:00:00','09:45:00',45.00,0.00,'pending','CANCELLED',NULL,'Hahahaha',NULL,0,0,'mobile_app',NULL,NULL,NULL,NULL,'2026-01-31 18:09:34','2026-01-31 18:28:27',NULL),(20,8,2,'2026-01-31','09:30:00','10:00:00',15.00,0.00,'pending','CANCELLED',NULL,NULL,NULL,0,1,'walk_in',NULL,NULL,NULL,NULL,'2026-01-31 18:29:33','2026-01-31 19:18:48',NULL),(21,9,2,'2026-01-31','10:30:00','11:00:00',25.00,0.00,'pending','COMPLETED',NULL,NULL,NULL,0,1,'walk_in',NULL,NULL,NULL,NULL,'2026-01-31 18:30:00','2026-01-31 19:28:09',NULL),(22,5,1,'2026-01-31','09:00:00','09:45:00',45.00,0.00,'pending','PENDING',NULL,NULL,NULL,0,0,'mobile_app',NULL,NULL,NULL,NULL,'2026-01-31 23:06:55','2026-01-31 23:06:55',NULL);
 /*!40000 ALTER TABLE `reservations` ENABLE KEYS */;
 UNLOCK TABLES;
 
@@ -1601,6 +2056,69 @@ CREATE TABLE `reviews` (
 LOCK TABLES `reviews` WRITE;
 /*!40000 ALTER TABLE `reviews` DISABLE KEYS */;
 /*!40000 ALTER TABLE `reviews` ENABLE KEYS */;
+UNLOCK TABLES;
+
+--
+-- Table structure for table `role_user`
+--
+
+DROP TABLE IF EXISTS `role_user`;
+/*!40101 SET @saved_cs_client     = @@character_set_client */;
+/*!50503 SET character_set_client = utf8mb4 */;
+CREATE TABLE `role_user` (
+  `id` bigint unsigned NOT NULL AUTO_INCREMENT,
+  `user_id` bigint unsigned NOT NULL,
+  `role_id` bigint unsigned NOT NULL,
+  `created_at` timestamp NULL DEFAULT NULL,
+  `updated_at` timestamp NULL DEFAULT NULL,
+  PRIMARY KEY (`id`),
+  UNIQUE KEY `role_user_user_id_role_id_unique` (`user_id`,`role_id`),
+  KEY `role_user_user_id_index` (`user_id`),
+  KEY `role_user_role_id_index` (`role_id`),
+  CONSTRAINT `role_user_role_id_foreign` FOREIGN KEY (`role_id`) REFERENCES `roles` (`id_role`) ON DELETE CASCADE,
+  CONSTRAINT `role_user_user_id_foreign` FOREIGN KEY (`user_id`) REFERENCES `users` (`id_user`) ON DELETE CASCADE
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+/*!40101 SET character_set_client = @saved_cs_client */;
+
+--
+-- Dumping data for table `role_user`
+--
+
+LOCK TABLES `role_user` WRITE;
+/*!40000 ALTER TABLE `role_user` DISABLE KEYS */;
+/*!40000 ALTER TABLE `role_user` ENABLE KEYS */;
+UNLOCK TABLES;
+
+--
+-- Table structure for table `roles`
+--
+
+DROP TABLE IF EXISTS `roles`;
+/*!40101 SET @saved_cs_client     = @@character_set_client */;
+/*!50503 SET character_set_client = utf8mb4 */;
+CREATE TABLE `roles` (
+  `id_role` bigint unsigned NOT NULL AUTO_INCREMENT,
+  `name` varchar(255) COLLATE utf8mb4_unicode_ci NOT NULL COMMENT 'Nom du rôle (admin, salon_owner, barber, client)',
+  `slug` varchar(255) COLLATE utf8mb4_unicode_ci NOT NULL COMMENT 'Slug pour identification en code',
+  `description` text COLLATE utf8mb4_unicode_ci COMMENT 'Description du rôle',
+  `permissions` json DEFAULT NULL COMMENT 'Permissions associées en JSON',
+  `created_at` timestamp NULL DEFAULT NULL,
+  `updated_at` timestamp NULL DEFAULT NULL,
+  PRIMARY KEY (`id_role`),
+  UNIQUE KEY `roles_name_unique` (`name`),
+  UNIQUE KEY `roles_slug_unique` (`slug`),
+  KEY `roles_name_index` (`name`),
+  KEY `roles_slug_index` (`slug`)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+/*!40101 SET character_set_client = @saved_cs_client */;
+
+--
+-- Dumping data for table `roles`
+--
+
+LOCK TABLES `roles` WRITE;
+/*!40000 ALTER TABLE `roles` DISABLE KEYS */;
+/*!40000 ALTER TABLE `roles` ENABLE KEYS */;
 UNLOCK TABLES;
 
 --
@@ -1767,6 +2285,47 @@ INSERT INTO `salon_owners` VALUES (1,1,'Barbero Premium SARL',1,'2026-01-15 18:1
 UNLOCK TABLES;
 
 --
+-- Table structure for table `salon_staff`
+--
+
+DROP TABLE IF EXISTS `salon_staff`;
+/*!40101 SET @saved_cs_client     = @@character_set_client */;
+/*!50503 SET character_set_client = utf8mb4 */;
+CREATE TABLE `salon_staff` (
+  `id` bigint unsigned NOT NULL AUTO_INCREMENT,
+  `salon_id` bigint unsigned NOT NULL,
+  `user_id` bigint unsigned NOT NULL,
+  `role` enum('manager','barber','receptionist','accountant','admin') COLLATE utf8mb4_unicode_ci NOT NULL COMMENT 'Rôle du personnel dans le salon',
+  `status` enum('active','inactive','on_leave','terminated') COLLATE utf8mb4_unicode_ci NOT NULL DEFAULT 'active',
+  `start_date` date NOT NULL COMMENT 'Date d''embauche',
+  `end_date` date DEFAULT NULL COMMENT 'Date de fin (si applicable)',
+  `commission_percentage` decimal(5,2) DEFAULT NULL COMMENT 'Pourcentage de commission',
+  `fixed_salary` decimal(10,2) DEFAULT NULL COMMENT 'Salaire fixe',
+  `notes` text COLLATE utf8mb4_unicode_ci,
+  `created_at` timestamp NULL DEFAULT NULL,
+  `updated_at` timestamp NULL DEFAULT NULL,
+  PRIMARY KEY (`id`),
+  UNIQUE KEY `salon_staff_salon_id_user_id_unique` (`salon_id`,`user_id`),
+  KEY `salon_staff_salon_id_index` (`salon_id`),
+  KEY `salon_staff_user_id_index` (`user_id`),
+  KEY `salon_staff_role_index` (`role`),
+  KEY `salon_staff_status_index` (`status`),
+  CONSTRAINT `salon_staff_salon_id_foreign` FOREIGN KEY (`salon_id`) REFERENCES `salons` (`id_salon`) ON DELETE CASCADE,
+  CONSTRAINT `salon_staff_user_id_foreign` FOREIGN KEY (`user_id`) REFERENCES `users` (`id_user`) ON DELETE CASCADE,
+  CONSTRAINT `chk_salon_staff_commission` CHECK (((`commission_percentage` >= 0) and (`commission_percentage` <= 100)))
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+/*!40101 SET character_set_client = @saved_cs_client */;
+
+--
+-- Dumping data for table `salon_staff`
+--
+
+LOCK TABLES `salon_staff` WRITE;
+/*!40000 ALTER TABLE `salon_staff` DISABLE KEYS */;
+/*!40000 ALTER TABLE `salon_staff` ENABLE KEYS */;
+UNLOCK TABLES;
+
+--
 -- Table structure for table `salon_status_history`
 --
 
@@ -1820,6 +2379,9 @@ CREATE TABLE `salons` (
   `longitude` decimal(11,8) DEFAULT NULL,
   `phone` varchar(20) COLLATE utf8mb4_unicode_ci NOT NULL,
   `email` varchar(255) COLLATE utf8mb4_unicode_ci NOT NULL,
+  `timezone` varchar(255) COLLATE utf8mb4_unicode_ci NOT NULL DEFAULT 'Europe/Paris' COMMENT 'Fuseau horaire du salon (ex: Europe/Paris)',
+  `booking_lead_time_hours` int NOT NULL DEFAULT '24' COMMENT 'Délai minimum (heures) avant une réservation',
+  `auto_confirm_bookings` tinyint(1) NOT NULL DEFAULT '0' COMMENT 'Confirmer automatiquement les réservations',
   `website` varchar(255) COLLATE utf8mb4_unicode_ci DEFAULT NULL,
   `currency` varchar(3) COLLATE utf8mb4_unicode_ci NOT NULL DEFAULT 'EUR',
   `cancellation_window_hours` int NOT NULL DEFAULT '24',
@@ -1831,6 +2393,7 @@ CREATE TABLE `salons` (
   `capacity` int DEFAULT NULL,
   `created_at` timestamp NOT NULL DEFAULT CURRENT_TIMESTAMP,
   `updated_at` timestamp NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
+  `deleted_at` timestamp NULL DEFAULT NULL,
   PRIMARY KEY (`id_salon`),
   UNIQUE KEY `id_salon_UNIQUE` (`id_salon`),
   KEY `fk_salons_salon_owners_idx` (`id_owner`),
@@ -1838,7 +2401,14 @@ CREATE TABLE `salons` (
   KEY `idx_city` (`city`),
   KEY `idx_location` (`latitude`,`longitude`),
   KEY `idx_rating` (`rating` DESC),
-  CONSTRAINT `fk_salons_salon_owners` FOREIGN KEY (`id_owner`) REFERENCES `salon_owners` (`id_owner`) ON DELETE CASCADE ON UPDATE CASCADE
+  KEY `salons_timezone_index` (`timezone`),
+  KEY `salons_auto_confirm_bookings_index` (`auto_confirm_bookings`),
+  CONSTRAINT `fk_salons_salon_owners` FOREIGN KEY (`id_owner`) REFERENCES `salon_owners` (`id_owner`) ON DELETE CASCADE ON UPDATE CASCADE,
+  CONSTRAINT `chk_salons_booking_lead_time` CHECK ((`booking_lead_time_hours` >= 0)),
+  CONSTRAINT `chk_salons_cancellation_window` CHECK ((`cancellation_window_hours` >= 0)),
+  CONSTRAINT `chk_salons_capacity` CHECK ((`capacity` > 0)),
+  CONSTRAINT `chk_salons_rating` CHECK (((`rating` >= 0) and (`rating` <= 5))),
+  CONSTRAINT `chk_salons_reviews` CHECK ((`total_reviews` >= 0))
 ) ENGINE=InnoDB AUTO_INCREMENT=8 DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
 /*!40101 SET character_set_client = @saved_cs_client */;
 
@@ -1848,8 +2418,56 @@ CREATE TABLE `salons` (
 
 LOCK TABLES `salons` WRITE;
 /*!40000 ALTER TABLE `salons` DISABLE KEYS */;
-INSERT INTO `salons` VALUES (1,1,'Barbero Premium Paris','Salon haut de gamme au cœur de Paris avec 3 coiffeurs professionnels','https://res.cloudinary.com/darvldqfs/image/upload/v1768921029/barbero/salons/1/wfo8llesuqovfls4gbyk.jpg','123 Avenue des Champs-Élysées','Paris','75008',48.86990000,2.30770000,'+33123456001','contact.salon1@barbero.com','https://barbero-paris.com','EUR',24,1,'APPROVED',4.80,25,'premium',8,'2026-01-15 18:16:20','2026-01-20 14:57:10'),(2,3,'Wahda','Dcsvsvvsvs',NULL,'Elmadhar','Béni Mellal',NULL,32.34953969,-6.33927561,'0600093437','medmed.oundir@gmail.com',NULL,'MAD',24,1,'PENDING',0.00,0,'premium',2,'2026-01-28 20:04:48','2026-01-28 20:04:48'),(3,3,'Wahdaaa','Dcsvsvvsvs',NULL,'Elmadhar','Béni Mellal',NULL,32.34908764,-6.33939698,'0600093436','medmed.oudir@gmail.com',NULL,'MAD',24,1,'PENDING',0.00,0,'premium',2,'2026-01-28 20:07:49','2026-01-28 20:07:49'),(4,3,'Hsjdjjsjjd','Hdhdh',NULL,'Hdhdh','Casablanca',NULL,33.58673889,-7.57783290,'0600093437','medm.oundir@gmail.com',NULL,'MAD',24,1,'PENDING',0.00,0,'mid',2,'2026-01-28 20:53:09','2026-01-28 20:53:09'),(5,3,'Hsjdjjsjjdbb','Hdhdbbh',NULL,'Hdhdh','Casablanca',NULL,33.58860097,-7.57580850,'0600093436','medm.oundir@gmail.com',NULL,'MAD',24,1,'PENDING',0.00,0,'mid',2,'2026-01-28 20:54:31','2026-01-28 20:54:31'),(6,3,'Hsjdjjsjjdbb','Hdhdbbh','https://res.cloudinary.com/darvldqfs/image/upload/v1769633744/barbero/salons/6/l4pzfpl9ysugk1wphp8f.jpg','Hdhdh','Casablanca',NULL,33.58860097,-7.57580850,'0600093436','medm.oundir@gmail.com',NULL,'MAD',24,1,'PENDING',0.00,0,'mid',2,'2026-01-28 20:55:43','2026-01-28 20:55:45'),(7,3,'Hsjdjjsjjdbb','Hdhdbbh','https://res.cloudinary.com/darvldqfs/image/upload/v1769634108/barbero/salons/7/n6vgvdpom8bar5fjhnwz.jpg','Hdhdh','Casablanca',NULL,33.58860097,-7.57580850,'0600093436','medm.oundir@gmail.com',NULL,'MAD',24,1,'PENDING',0.00,0,'mid',2,'2026-01-28 21:01:48','2026-01-28 21:01:49');
+INSERT INTO `salons` VALUES (1,1,'Barbero Premium Paris','Salon haut de gamme au cœur de Paris avec 3 coiffeurs professionnels','https://res.cloudinary.com/darvldqfs/image/upload/v1768921029/barbero/salons/1/wfo8llesuqovfls4gbyk.jpg','123 Avenue des Champs-Élysées','Paris','75008',48.86990000,2.30770000,'+33123456001','contact.salon1@barbero.com','Europe/Paris',24,0,'https://barbero-paris.com','EUR',24,1,'APPROVED',4.80,25,'premium',8,'2026-01-15 18:16:20','2026-01-20 14:57:10',NULL),(2,3,'Wahda','Dcsvsvvsvs',NULL,'Elmadhar','Béni Mellal',NULL,32.34953969,-6.33927561,'0600093437','medmed.oundir@gmail.com','Europe/Paris',24,0,NULL,'MAD',24,1,'PENDING',0.00,0,'premium',2,'2026-01-28 20:04:48','2026-01-28 20:04:48',NULL),(3,3,'Wahdaaa','Dcsvsvvsvs',NULL,'Elmadhar','Béni Mellal',NULL,32.34908764,-6.33939698,'0600093436','medmed.oudir@gmail.com','Europe/Paris',24,0,NULL,'MAD',24,1,'PENDING',0.00,0,'premium',2,'2026-01-28 20:07:49','2026-01-28 20:07:49',NULL),(4,3,'Hsjdjjsjjd','Hdhdh',NULL,'Hdhdh','Casablanca',NULL,33.58673889,-7.57783290,'0600093437','medm.oundir@gmail.com','Europe/Paris',24,0,NULL,'MAD',24,1,'PENDING',0.00,0,'mid',2,'2026-01-28 20:53:09','2026-01-28 20:53:09',NULL),(5,3,'Hsjdjjsjjdbb','Hdhdbbh',NULL,'Hdhdh','Casablanca',NULL,33.58860097,-7.57580850,'0600093436','medm.oundir@gmail.com','Europe/Paris',24,0,NULL,'MAD',24,1,'PENDING',0.00,0,'mid',2,'2026-01-28 20:54:31','2026-01-28 20:54:31',NULL),(6,3,'Hsjdjjsjjdbb','Hdhdbbh','https://res.cloudinary.com/darvldqfs/image/upload/v1769633744/barbero/salons/6/l4pzfpl9ysugk1wphp8f.jpg','Hdhdh','Casablanca',NULL,33.58860097,-7.57580850,'0600093436','medm.oundir@gmail.com','Europe/Paris',24,0,NULL,'MAD',24,1,'PENDING',0.00,0,'mid',2,'2026-01-28 20:55:43','2026-01-28 20:55:45',NULL),(7,3,'Hsjdjjsjjdbb','Hdhdbbh','https://res.cloudinary.com/darvldqfs/image/upload/v1769634108/barbero/salons/7/n6vgvdpom8bar5fjhnwz.jpg','Hdhdh','Casablanca',NULL,33.58860097,-7.57580850,'0600093436','medm.oundir@gmail.com','Europe/Paris',24,0,NULL,'MAD',24,1,'PENDING',0.00,0,'mid',2,'2026-01-28 21:01:48','2026-01-28 21:01:49',NULL);
 /*!40000 ALTER TABLE `salons` ENABLE KEYS */;
+UNLOCK TABLES;
+
+--
+-- Table structure for table `scheduled_reminders`
+--
+
+DROP TABLE IF EXISTS `scheduled_reminders`;
+/*!40101 SET @saved_cs_client     = @@character_set_client */;
+/*!50503 SET character_set_client = utf8mb4 */;
+CREATE TABLE `scheduled_reminders` (
+  `id` bigint unsigned NOT NULL AUTO_INCREMENT,
+  `id_reservation` bigint unsigned NOT NULL COMMENT 'Reference to reservation',
+  `id_user` bigint unsigned NOT NULL COMMENT 'User to receive reminder',
+  `reminder_type` enum('sms','email','push_notification','in_app') COLLATE utf8mb4_unicode_ci NOT NULL COMMENT 'Type of reminder',
+  `trigger_type` enum('fixed_time','before_appointment','custom') COLLATE utf8mb4_unicode_ci NOT NULL DEFAULT 'before_appointment' COMMENT 'When reminder is triggered',
+  `minutes_before` int DEFAULT NULL COMMENT 'Minutes before appointment',
+  `scheduled_at` timestamp NOT NULL COMMENT 'When reminder should be sent',
+  `sent_at` timestamp NULL DEFAULT NULL COMMENT 'When reminder was actually sent',
+  `status` enum('pending','sent','failed','skipped','cancelled') COLLATE utf8mb4_unicode_ci NOT NULL DEFAULT 'pending',
+  `subject` varchar(255) COLLATE utf8mb4_unicode_ci DEFAULT NULL COMMENT 'Reminder subject',
+  `message` text COLLATE utf8mb4_unicode_ci COMMENT 'Reminder message content',
+  `metadata` json DEFAULT NULL COMMENT 'Additional metadata about reminder',
+  `retry_count` int NOT NULL DEFAULT '0' COMMENT 'Number of retry attempts',
+  `error_message` text COLLATE utf8mb4_unicode_ci COMMENT 'Error message if failed',
+  `notes` text COLLATE utf8mb4_unicode_ci,
+  `created_at` timestamp NULL DEFAULT NULL,
+  `updated_at` timestamp NULL DEFAULT NULL,
+  `deleted_at` timestamp NULL DEFAULT NULL,
+  PRIMARY KEY (`id`),
+  KEY `scheduled_reminders_id_user_foreign` (`id_user`),
+  KEY `scheduled_reminders_id_reservation_reminder_type_index` (`id_reservation`,`reminder_type`),
+  KEY `scheduled_reminders_status_scheduled_at_index` (`status`,`scheduled_at`),
+  KEY `scheduled_reminders_created_at_index` (`created_at`),
+  KEY `scheduled_reminders_reminder_type_index` (`reminder_type`),
+  KEY `scheduled_reminders_scheduled_at_index` (`scheduled_at`),
+  KEY `scheduled_reminders_status_index` (`status`),
+  CONSTRAINT `scheduled_reminders_id_reservation_foreign` FOREIGN KEY (`id_reservation`) REFERENCES `reservations` (`id_reservation`) ON DELETE CASCADE,
+  CONSTRAINT `scheduled_reminders_id_user_foreign` FOREIGN KEY (`id_user`) REFERENCES `users` (`id_user`) ON DELETE CASCADE
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+/*!40101 SET character_set_client = @saved_cs_client */;
+
+--
+-- Dumping data for table `scheduled_reminders`
+--
+
+LOCK TABLES `scheduled_reminders` WRITE;
+/*!40000 ALTER TABLE `scheduled_reminders` DISABLE KEYS */;
+/*!40000 ALTER TABLE `scheduled_reminders` ENABLE KEYS */;
 UNLOCK TABLES;
 
 --
@@ -1920,6 +2538,161 @@ INSERT INTO `service_categories` VALUES (1,'Coiffure','Services de coiffure',NUL
 UNLOCK TABLES;
 
 --
+-- Table structure for table `service_features`
+--
+
+DROP TABLE IF EXISTS `service_features`;
+/*!40101 SET @saved_cs_client     = @@character_set_client */;
+/*!50503 SET character_set_client = utf8mb4 */;
+CREATE TABLE `service_features` (
+  `id_feature` bigint unsigned NOT NULL AUTO_INCREMENT,
+  `service_id` bigint unsigned NOT NULL,
+  `feature_name` varchar(255) COLLATE utf8mb4_unicode_ci NOT NULL COMMENT 'Nom de la fonctionnalité (ex: includes_styling, hot_towel, etc)',
+  `feature_value` text COLLATE utf8mb4_unicode_ci COMMENT 'Valeur de la fonctionnalité',
+  `created_at` timestamp NULL DEFAULT NULL,
+  `updated_at` timestamp NULL DEFAULT NULL,
+  PRIMARY KEY (`id_feature`),
+  KEY `service_features_service_id_index` (`service_id`),
+  KEY `service_features_feature_name_index` (`feature_name`),
+  CONSTRAINT `service_features_service_id_foreign` FOREIGN KEY (`service_id`) REFERENCES `services` (`id_service`) ON DELETE CASCADE
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+/*!40101 SET character_set_client = @saved_cs_client */;
+
+--
+-- Dumping data for table `service_features`
+--
+
+LOCK TABLES `service_features` WRITE;
+/*!40000 ALTER TABLE `service_features` DISABLE KEYS */;
+/*!40000 ALTER TABLE `service_features` ENABLE KEYS */;
+UNLOCK TABLES;
+
+--
+-- Table structure for table `service_packages`
+--
+
+DROP TABLE IF EXISTS `service_packages`;
+/*!40101 SET @saved_cs_client     = @@character_set_client */;
+/*!50503 SET character_set_client = utf8mb4 */;
+CREATE TABLE `service_packages` (
+  `id` bigint unsigned NOT NULL AUTO_INCREMENT,
+  `id_salon` bigint unsigned NOT NULL COMMENT 'Reference to salon',
+  `name` varchar(255) COLLATE utf8mb4_unicode_ci NOT NULL COMMENT 'Package name',
+  `description` text COLLATE utf8mb4_unicode_ci COMMENT 'Package description',
+  `price` decimal(10,2) NOT NULL COMMENT 'Package price',
+  `regular_price` decimal(10,2) DEFAULT NULL COMMENT 'Regular price without discount',
+  `discount_percentage` decimal(5,2) NOT NULL DEFAULT '0.00' COMMENT 'Discount percentage',
+  `total_duration_minutes` int NOT NULL DEFAULT '0' COMMENT 'Total duration of all services in minutes',
+  `service_count` int NOT NULL DEFAULT '0' COMMENT 'Number of services in package',
+  `service_ids` json DEFAULT NULL COMMENT 'Array of included service IDs',
+  `service_variants` json DEFAULT NULL COMMENT 'Service variant specifications',
+  `validity_days` int DEFAULT NULL COMMENT 'How many days the package is valid for',
+  `max_bookings_per_month` int DEFAULT NULL COMMENT 'Maximum bookings per month',
+  `is_active` tinyint(1) NOT NULL DEFAULT '1',
+  `is_seasonal` tinyint(1) NOT NULL DEFAULT '0' COMMENT 'Is this a seasonal package',
+  `season_start` date DEFAULT NULL COMMENT 'Season start date',
+  `season_end` date DEFAULT NULL COMMENT 'Season end date',
+  `popularity_score` int NOT NULL DEFAULT '0' COMMENT 'Popularity ranking',
+  `notes` text COLLATE utf8mb4_unicode_ci,
+  `created_at` timestamp NULL DEFAULT NULL,
+  `updated_at` timestamp NULL DEFAULT NULL,
+  `deleted_at` timestamp NULL DEFAULT NULL,
+  PRIMARY KEY (`id`),
+  KEY `service_packages_id_salon_is_active_index` (`id_salon`,`is_active`),
+  KEY `service_packages_is_seasonal_season_start_season_end_index` (`is_seasonal`,`season_start`,`season_end`),
+  KEY `service_packages_popularity_score_index` (`popularity_score`),
+  KEY `service_packages_created_at_index` (`created_at`),
+  KEY `service_packages_name_index` (`name`),
+  KEY `service_packages_is_active_index` (`is_active`),
+  CONSTRAINT `service_packages_id_salon_foreign` FOREIGN KEY (`id_salon`) REFERENCES `salons` (`id_salon`) ON DELETE CASCADE
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+/*!40101 SET character_set_client = @saved_cs_client */;
+
+--
+-- Dumping data for table `service_packages`
+--
+
+LOCK TABLES `service_packages` WRITE;
+/*!40000 ALTER TABLE `service_packages` DISABLE KEYS */;
+/*!40000 ALTER TABLE `service_packages` ENABLE KEYS */;
+UNLOCK TABLES;
+
+--
+-- Table structure for table `service_price_history`
+--
+
+DROP TABLE IF EXISTS `service_price_history`;
+/*!40101 SET @saved_cs_client     = @@character_set_client */;
+/*!50503 SET character_set_client = utf8mb4 */;
+CREATE TABLE `service_price_history` (
+  `id` bigint unsigned NOT NULL AUTO_INCREMENT,
+  `id_service` bigint unsigned NOT NULL COMMENT 'Reference to service',
+  `id_salon` bigint unsigned NOT NULL COMMENT 'Reference to salon',
+  `old_price` decimal(10,2) DEFAULT NULL COMMENT 'Previous price',
+  `new_price` decimal(10,2) NOT NULL COMMENT 'New price',
+  `percentage_change` decimal(5,2) DEFAULT NULL COMMENT 'Percentage change from old to new price',
+  `changed_by` bigint unsigned DEFAULT NULL COMMENT 'User who made the change',
+  `change_reason` varchar(255) COLLATE utf8mb4_unicode_ci DEFAULT NULL COMMENT 'Reason for price change',
+  `notes` text COLLATE utf8mb4_unicode_ci COMMENT 'Additional notes about the change',
+  `effective_date` timestamp NOT NULL COMMENT 'When the price change is/was effective',
+  `created_at` timestamp NOT NULL DEFAULT CURRENT_TIMESTAMP COMMENT 'When the record was created',
+  PRIMARY KEY (`id`),
+  KEY `service_price_history_changed_by_foreign` (`changed_by`),
+  KEY `service_price_history_id_service_effective_date_index` (`id_service`,`effective_date`),
+  KEY `service_price_history_id_salon_effective_date_index` (`id_salon`,`effective_date`),
+  KEY `service_price_history_created_at_index` (`created_at`),
+  KEY `service_price_history_effective_date_index` (`effective_date`),
+  CONSTRAINT `service_price_history_changed_by_foreign` FOREIGN KEY (`changed_by`) REFERENCES `users` (`id_user`) ON DELETE SET NULL,
+  CONSTRAINT `service_price_history_id_salon_foreign` FOREIGN KEY (`id_salon`) REFERENCES `salons` (`id_salon`) ON DELETE CASCADE,
+  CONSTRAINT `service_price_history_id_service_foreign` FOREIGN KEY (`id_service`) REFERENCES `services` (`id_service`) ON DELETE CASCADE
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+/*!40101 SET character_set_client = @saved_cs_client */;
+
+--
+-- Dumping data for table `service_price_history`
+--
+
+LOCK TABLES `service_price_history` WRITE;
+/*!40000 ALTER TABLE `service_price_history` DISABLE KEYS */;
+/*!40000 ALTER TABLE `service_price_history` ENABLE KEYS */;
+UNLOCK TABLES;
+
+--
+-- Table structure for table `service_variants`
+--
+
+DROP TABLE IF EXISTS `service_variants`;
+/*!40101 SET @saved_cs_client     = @@character_set_client */;
+/*!50503 SET character_set_client = utf8mb4 */;
+CREATE TABLE `service_variants` (
+  `id` bigint unsigned NOT NULL AUTO_INCREMENT,
+  `service_id` bigint unsigned NOT NULL,
+  `name` varchar(255) COLLATE utf8mb4_unicode_ci NOT NULL COMMENT 'Nom de la variante (ex: Coupe seule, Coupe + Barbe)',
+  `description` text COLLATE utf8mb4_unicode_ci,
+  `price` decimal(10,2) NOT NULL COMMENT 'Prix de la variante',
+  `duration_minutes` int NOT NULL COMMENT 'Durée en minutes',
+  `display_order` int NOT NULL DEFAULT '0',
+  `is_active` tinyint(1) NOT NULL DEFAULT '1',
+  `created_at` timestamp NULL DEFAULT NULL,
+  `updated_at` timestamp NULL DEFAULT NULL,
+  PRIMARY KEY (`id`),
+  KEY `service_variants_service_id_index` (`service_id`),
+  KEY `service_variants_is_active_index` (`is_active`),
+  CONSTRAINT `service_variants_service_id_foreign` FOREIGN KEY (`service_id`) REFERENCES `services` (`id_service`) ON DELETE CASCADE,
+  CONSTRAINT `chk_service_variants_price` CHECK ((`price` >= 0))
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+/*!40101 SET character_set_client = @saved_cs_client */;
+
+--
+-- Dumping data for table `service_variants`
+--
+
+LOCK TABLES `service_variants` WRITE;
+/*!40000 ALTER TABLE `service_variants` DISABLE KEYS */;
+/*!40000 ALTER TABLE `service_variants` ENABLE KEYS */;
+UNLOCK TABLES;
+
+--
 -- Table structure for table `services`
 --
 
@@ -1942,6 +2715,7 @@ CREATE TABLE `services` (
   `popularity_score` int NOT NULL DEFAULT '0',
   `created_at` timestamp NOT NULL DEFAULT CURRENT_TIMESTAMP,
   `updated_at` timestamp NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
+  `deleted_at` timestamp NULL DEFAULT NULL,
   PRIMARY KEY (`id_service`),
   UNIQUE KEY `id_service_UNIQUE` (`id_service`),
   KEY `fk_services_salons_idx` (`id_salon`),
@@ -1949,7 +2723,12 @@ CREATE TABLE `services` (
   KEY `idx_salon_active` (`id_salon`,`is_active`),
   KEY `idx_popularity` (`popularity_score` DESC),
   CONSTRAINT `fk_services_salons` FOREIGN KEY (`id_salon`) REFERENCES `salons` (`id_salon`) ON DELETE CASCADE ON UPDATE CASCADE,
-  CONSTRAINT `fk_services_service_categories` FOREIGN KEY (`id_category`) REFERENCES `service_categories` (`id_category`) ON DELETE RESTRICT ON UPDATE CASCADE
+  CONSTRAINT `fk_services_service_categories` FOREIGN KEY (`id_category`) REFERENCES `service_categories` (`id_category`) ON DELETE RESTRICT ON UPDATE CASCADE,
+  CONSTRAINT `chk_services_buffer_after` CHECK ((`buffer_after_minutes` >= 0)),
+  CONSTRAINT `chk_services_buffer_before` CHECK ((`buffer_before_minutes` >= 0)),
+  CONSTRAINT `chk_services_duration` CHECK ((`duration` > 0)),
+  CONSTRAINT `chk_services_popularity` CHECK ((`popularity_score` >= 0)),
+  CONSTRAINT `chk_services_price` CHECK ((`price` >= 0))
 ) ENGINE=InnoDB AUTO_INCREMENT=20 DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
 /*!40101 SET character_set_client = @saved_cs_client */;
 
@@ -1959,7 +2738,7 @@ CREATE TABLE `services` (
 
 LOCK TABLES `services` WRITE;
 /*!40000 ALTER TABLE `services` DISABLE KEYS */;
-INSERT INTO `services` VALUES (1,1,'Coupe Premium','Coupe de cheveux premium avec consultation personnalisée',45,45.00,1,'male','regular',0,0,1,95,'2026-01-15 18:16:22','2026-01-15 18:16:22'),(2,1,'Taille de Barbe','Taille et entretien professionnel de la barbe',30,25.00,2,'male','regular',0,0,1,88,'2026-01-15 18:16:22','2026-01-15 18:16:22'),(3,1,'Coupe + Barbe','Forfait complet coupe et barbe',70,65.00,1,'male','regular',0,0,1,92,'2026-01-15 18:16:23','2026-01-15 18:16:23'),(4,1,'tkri3a','dfgbn',30,50.00,1,'male','regular',0,0,1,0,'2026-01-20 21:32:15','2026-01-20 21:32:15'),(5,2,'Coupe homme','Dcsvsvvsvs',30,15.00,1,'male','regular',5,5,1,0,'2026-01-28 20:07:50','2026-01-29 14:04:07'),(6,2,'Coupe + Barbe','Dcsvsvvsvs',45,25.00,2,'male','regular',5,5,1,0,'2026-01-28 20:07:50','2026-01-29 14:04:07'),(7,2,'Taille de barbe','Dcsvsvvsvs',20,10.00,1,'male','regular',5,5,1,0,'2026-01-28 20:07:52','2026-01-29 14:04:07'),(8,4,'Coupe homme','Hdhdh',30,15.00,1,'male','regular',5,5,1,0,'2026-01-28 20:53:09','2026-01-28 20:53:09'),(9,4,'Coupe + Barbe','Hdhdh',45,25.00,2,'male','regular',5,5,1,0,'2026-01-28 20:53:09','2026-01-28 20:53:09'),(10,4,'Taille de barbe','Hdhdh',20,10.00,1,'male','regular',5,5,1,0,'2026-01-28 20:53:09','2026-01-28 20:53:09'),(11,5,'Coupe homme','Hdhdbbh',30,15.00,1,'male','regular',5,5,1,0,'2026-01-28 20:54:31','2026-01-28 20:54:31'),(12,5,'Coupe + Barbe','Hdhdbbh',45,25.00,2,'male','regular',5,5,1,0,'2026-01-28 20:54:31','2026-01-28 20:54:31'),(13,5,'Taille de barbe','Hdhdbbh',20,10.00,1,'male','regular',5,5,1,0,'2026-01-28 20:54:31','2026-01-28 20:54:31'),(14,6,'Coupe homme','Hdhdbbh',30,15.00,1,'male','regular',5,5,1,0,'2026-01-28 20:55:51','2026-01-28 20:55:51'),(15,6,'Coupe + Barbe','Hdhdbbh',45,25.00,2,'male','regular',5,5,1,0,'2026-01-28 20:55:51','2026-01-28 20:55:51'),(16,6,'Taille de barbe','Hdhdbbh',20,10.00,1,'male','regular',5,5,1,0,'2026-01-28 20:55:51','2026-01-28 20:55:51'),(17,7,'Coupe homme','Hdhdbbh',30,15.00,1,'male','regular',5,5,1,0,'2026-01-28 21:01:55','2026-01-28 21:01:55'),(18,7,'Coupe + Barbe','Hdhdbbh',45,25.00,2,'male','regular',5,5,1,0,'2026-01-28 21:01:55','2026-01-28 21:01:55'),(19,7,'Taille de barbe','Hdhdbbh',20,10.00,1,'male','regular',5,5,1,0,'2026-01-28 21:01:55','2026-01-28 21:01:55');
+INSERT INTO `services` VALUES (1,1,'Coupe Premium','Coupe de cheveux premium avec consultation personnalisée',45,45.00,1,'male','regular',0,0,1,95,'2026-01-15 18:16:22','2026-01-15 18:16:22',NULL),(2,1,'Taille de Barbe','Taille et entretien professionnel de la barbe',30,25.00,2,'male','regular',0,0,1,88,'2026-01-15 18:16:22','2026-01-15 18:16:22',NULL),(3,1,'Coupe + Barbe','Forfait complet coupe et barbe',70,65.00,1,'male','regular',0,0,1,92,'2026-01-15 18:16:23','2026-01-15 18:16:23',NULL),(4,1,'tkri3a','dfgbn',30,50.00,1,'male','regular',0,0,1,0,'2026-01-20 21:32:15','2026-01-20 21:32:15',NULL),(5,2,'Coupe homme','Dcsvsvvsvs',30,15.00,1,'male','regular',5,5,1,0,'2026-01-28 20:07:50','2026-01-29 14:04:07',NULL),(6,2,'Coupe + Barbe','Dcsvsvvsvs',45,25.00,2,'male','regular',5,5,1,0,'2026-01-28 20:07:50','2026-01-29 14:04:07',NULL),(7,2,'Taille de barbe','Dcsvsvvsvs',20,10.00,1,'male','regular',5,5,1,0,'2026-01-28 20:07:52','2026-01-29 14:04:07',NULL),(8,4,'Coupe homme','Hdhdh',30,15.00,1,'male','regular',5,5,1,0,'2026-01-28 20:53:09','2026-01-28 20:53:09',NULL),(9,4,'Coupe + Barbe','Hdhdh',45,25.00,2,'male','regular',5,5,1,0,'2026-01-28 20:53:09','2026-01-28 20:53:09',NULL),(10,4,'Taille de barbe','Hdhdh',20,10.00,1,'male','regular',5,5,1,0,'2026-01-28 20:53:09','2026-01-28 20:53:09',NULL),(11,5,'Coupe homme','Hdhdbbh',30,15.00,1,'male','regular',5,5,1,0,'2026-01-28 20:54:31','2026-01-28 20:54:31',NULL),(12,5,'Coupe + Barbe','Hdhdbbh',45,25.00,2,'male','regular',5,5,1,0,'2026-01-28 20:54:31','2026-01-28 20:54:31',NULL),(13,5,'Taille de barbe','Hdhdbbh',20,10.00,1,'male','regular',5,5,1,0,'2026-01-28 20:54:31','2026-01-28 20:54:31',NULL),(14,6,'Coupe homme','Hdhdbbh',30,15.00,1,'male','regular',5,5,1,0,'2026-01-28 20:55:51','2026-01-28 20:55:51',NULL),(15,6,'Coupe + Barbe','Hdhdbbh',45,25.00,2,'male','regular',5,5,1,0,'2026-01-28 20:55:51','2026-01-28 20:55:51',NULL),(16,6,'Taille de barbe','Hdhdbbh',20,10.00,1,'male','regular',5,5,1,0,'2026-01-28 20:55:51','2026-01-28 20:55:51',NULL),(17,7,'Coupe homme','Hdhdbbh',30,15.00,1,'male','regular',5,5,1,0,'2026-01-28 21:01:55','2026-01-28 21:01:55',NULL),(18,7,'Coupe + Barbe','Hdhdbbh',45,25.00,2,'male','regular',5,5,1,0,'2026-01-28 21:01:55','2026-01-28 21:01:55',NULL),(19,7,'Taille de barbe','Hdhdbbh',20,10.00,1,'male','regular',5,5,1,0,'2026-01-28 21:01:55','2026-01-28 21:01:55',NULL);
 /*!40000 ALTER TABLE `services` ENABLE KEYS */;
 UNLOCK TABLES;
 
@@ -2070,6 +2849,49 @@ LOCK TABLES `stock_reports` WRITE;
 UNLOCK TABLES;
 
 --
+-- Table structure for table `subscriptions`
+--
+
+DROP TABLE IF EXISTS `subscriptions`;
+/*!40101 SET @saved_cs_client     = @@character_set_client */;
+/*!50503 SET character_set_client = utf8mb4 */;
+CREATE TABLE `subscriptions` (
+  `id` bigint unsigned NOT NULL AUTO_INCREMENT,
+  `salon_id` bigint unsigned DEFAULT NULL,
+  `user_id` bigint unsigned DEFAULT NULL,
+  `plan_name` varchar(255) COLLATE utf8mb4_unicode_ci NOT NULL COMMENT 'Nom du plan (Basic, Pro, Premium, etc.)',
+  `billing_cycle` enum('monthly','quarterly','yearly') COLLATE utf8mb4_unicode_ci NOT NULL DEFAULT 'monthly',
+  `amount` decimal(10,2) NOT NULL COMMENT 'Montant par cycle',
+  `currency` varchar(3) COLLATE utf8mb4_unicode_ci NOT NULL DEFAULT 'EUR',
+  `status` enum('active','inactive','paused','cancelled','expired') COLLATE utf8mb4_unicode_ci NOT NULL DEFAULT 'active',
+  `start_date` date NOT NULL,
+  `end_date` date DEFAULT NULL,
+  `next_billing_date` timestamp NULL DEFAULT NULL,
+  `cancelled_at` timestamp NULL DEFAULT NULL,
+  `features` text COLLATE utf8mb4_unicode_ci COMMENT 'Features JSON',
+  `notes` text COLLATE utf8mb4_unicode_ci,
+  `created_at` timestamp NULL DEFAULT NULL,
+  `updated_at` timestamp NULL DEFAULT NULL,
+  PRIMARY KEY (`id`),
+  KEY `subscriptions_salon_id_index` (`salon_id`),
+  KEY `subscriptions_user_id_index` (`user_id`),
+  KEY `subscriptions_status_index` (`status`),
+  KEY `subscriptions_next_billing_date_index` (`next_billing_date`),
+  CONSTRAINT `subscriptions_salon_id_foreign` FOREIGN KEY (`salon_id`) REFERENCES `salons` (`id_salon`) ON DELETE CASCADE,
+  CONSTRAINT `subscriptions_user_id_foreign` FOREIGN KEY (`user_id`) REFERENCES `users` (`id_user`) ON DELETE CASCADE
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+/*!40101 SET character_set_client = @saved_cs_client */;
+
+--
+-- Dumping data for table `subscriptions`
+--
+
+LOCK TABLES `subscriptions` WRITE;
+/*!40000 ALTER TABLE `subscriptions` DISABLE KEYS */;
+/*!40000 ALTER TABLE `subscriptions` ENABLE KEYS */;
+UNLOCK TABLES;
+
+--
 -- Table structure for table `suppliers`
 --
 
@@ -2163,6 +2985,57 @@ SET @saved_cs_client     = @@character_set_client;
  1 AS `service_end_time`,
  1 AS `service_status`*/;
 SET character_set_client = @saved_cs_client;
+
+--
+-- Table structure for table `user_consents`
+--
+
+DROP TABLE IF EXISTS `user_consents`;
+/*!40101 SET @saved_cs_client     = @@character_set_client */;
+/*!50503 SET character_set_client = utf8mb4 */;
+CREATE TABLE `user_consents` (
+  `id` bigint unsigned NOT NULL AUTO_INCREMENT,
+  `id_user` bigint unsigned NOT NULL COMMENT 'User who gave/revoked consent',
+  `id_salon` bigint unsigned DEFAULT NULL COMMENT 'Salon context (if applicable)',
+  `consent_type` varchar(255) COLLATE utf8mb4_unicode_ci NOT NULL COMMENT 'Type: marketing, analytics, cookies, data_processing, third_party, sms, email, push_notifications',
+  `consent_description` text COLLATE utf8mb4_unicode_ci COMMENT 'Description of what consent covers',
+  `status` enum('accepted','declined','revoked','pending') COLLATE utf8mb4_unicode_ci NOT NULL DEFAULT 'pending',
+  `consent_date` timestamp NULL DEFAULT NULL COMMENT 'When consent was given/declined',
+  `revoked_date` timestamp NULL DEFAULT NULL COMMENT 'When consent was revoked (if applicable)',
+  `version` varchar(255) COLLATE utf8mb4_unicode_ci DEFAULT NULL COMMENT 'Version of terms/policy consented to (for audit trail)',
+  `ip_address` varchar(255) COLLATE utf8mb4_unicode_ci DEFAULT NULL COMMENT 'IP address when consent was given',
+  `user_agent` text COLLATE utf8mb4_unicode_ci COMMENT 'User agent when consent was given',
+  `channel` varchar(255) COLLATE utf8mb4_unicode_ci NOT NULL DEFAULT 'mobile_app' COMMENT 'Channel: mobile_app, web, email, in_person, sms',
+  `revocation_reason` text COLLATE utf8mb4_unicode_ci COMMENT 'Reason for revocation if applicable',
+  `is_explicit` tinyint(1) NOT NULL DEFAULT '1' COMMENT 'Whether this was explicit consent or inferred',
+  `metadata` json DEFAULT NULL COMMENT 'Additional metadata (e.g., campaign source, device info)',
+  `notes` text COLLATE utf8mb4_unicode_ci,
+  `created_at` timestamp NULL DEFAULT NULL,
+  `updated_at` timestamp NULL DEFAULT NULL,
+  `deleted_at` timestamp NULL DEFAULT NULL,
+  PRIMARY KEY (`id`),
+  UNIQUE KEY `unique_user_salon_consent` (`id_user`,`id_salon`,`consent_type`),
+  KEY `user_consents_id_salon_foreign` (`id_salon`),
+  KEY `user_consents_id_user_consent_type_index` (`id_user`,`consent_type`),
+  KEY `user_consents_id_user_status_index` (`id_user`,`status`),
+  KEY `user_consents_consent_type_status_index` (`consent_type`,`status`),
+  KEY `user_consents_consent_date_index` (`consent_date`),
+  KEY `user_consents_revoked_date_index` (`revoked_date`),
+  KEY `user_consents_consent_type_index` (`consent_type`),
+  KEY `user_consents_status_index` (`status`),
+  CONSTRAINT `user_consents_id_salon_foreign` FOREIGN KEY (`id_salon`) REFERENCES `salons` (`id_salon`) ON DELETE SET NULL,
+  CONSTRAINT `user_consents_id_user_foreign` FOREIGN KEY (`id_user`) REFERENCES `users` (`id_user`) ON DELETE CASCADE
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+/*!40101 SET character_set_client = @saved_cs_client */;
+
+--
+-- Dumping data for table `user_consents`
+--
+
+LOCK TABLES `user_consents` WRITE;
+/*!40000 ALTER TABLE `user_consents` DISABLE KEYS */;
+/*!40000 ALTER TABLE `user_consents` ENABLE KEYS */;
+UNLOCK TABLES;
 
 --
 -- Table structure for table `user_devices`
@@ -2314,6 +3187,50 @@ INSERT INTO `user_preferences` VALUES (1,2,1,1,1,0,'light','Africa/Casablanca','
 UNLOCK TABLES;
 
 --
+-- Table structure for table `user_recommendations`
+--
+
+DROP TABLE IF EXISTS `user_recommendations`;
+/*!40101 SET @saved_cs_client     = @@character_set_client */;
+/*!50503 SET character_set_client = utf8mb4 */;
+CREATE TABLE `user_recommendations` (
+  `id` bigint unsigned NOT NULL AUTO_INCREMENT,
+  `id_user` bigint unsigned NOT NULL COMMENT 'Reference to user',
+  `id_service` bigint unsigned DEFAULT NULL COMMENT 'Recommended service',
+  `id_barber` bigint unsigned DEFAULT NULL COMMENT 'Recommended barber',
+  `recommendation_type` varchar(255) COLLATE utf8mb4_unicode_ci NOT NULL COMMENT 'Type: based_on_history, popular, trending, personalized',
+  `reason` text COLLATE utf8mb4_unicode_ci COMMENT 'Why this recommendation was made',
+  `score` decimal(5,2) NOT NULL DEFAULT '0.00' COMMENT 'Recommendation confidence score 0-100',
+  `click_count` int NOT NULL DEFAULT '0' COMMENT 'Number of times user clicked',
+  `impression_count` int NOT NULL DEFAULT '0' COMMENT 'Number of times shown to user',
+  `clicked_at` timestamp NULL DEFAULT NULL COMMENT 'When user clicked',
+  `expires_at` timestamp NULL DEFAULT NULL COMMENT 'When recommendation expires',
+  `created_at` timestamp NULL DEFAULT NULL,
+  `updated_at` timestamp NULL DEFAULT NULL,
+  `deleted_at` timestamp NULL DEFAULT NULL,
+  PRIMARY KEY (`id`),
+  KEY `user_recommendations_id_service_foreign` (`id_service`),
+  KEY `user_recommendations_id_barber_foreign` (`id_barber`),
+  KEY `user_recommendations_id_user_recommendation_type_index` (`id_user`,`recommendation_type`),
+  KEY `user_recommendations_score_index` (`score`),
+  KEY `user_recommendations_created_at_index` (`created_at`),
+  KEY `user_recommendations_recommendation_type_index` (`recommendation_type`),
+  CONSTRAINT `user_recommendations_id_barber_foreign` FOREIGN KEY (`id_barber`) REFERENCES `barbers` (`id_barber`) ON DELETE SET NULL,
+  CONSTRAINT `user_recommendations_id_service_foreign` FOREIGN KEY (`id_service`) REFERENCES `services` (`id_service`) ON DELETE SET NULL,
+  CONSTRAINT `user_recommendations_id_user_foreign` FOREIGN KEY (`id_user`) REFERENCES `users` (`id_user`) ON DELETE CASCADE
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+/*!40101 SET character_set_client = @saved_cs_client */;
+
+--
+-- Dumping data for table `user_recommendations`
+--
+
+LOCK TABLES `user_recommendations` WRITE;
+/*!40000 ALTER TABLE `user_recommendations` DISABLE KEYS */;
+/*!40000 ALTER TABLE `user_recommendations` ENABLE KEYS */;
+UNLOCK TABLES;
+
+--
 -- Table structure for table `user_sessions`
 --
 
@@ -2361,8 +3278,11 @@ DROP TABLE IF EXISTS `users`;
 CREATE TABLE `users` (
   `id_user` bigint unsigned NOT NULL AUTO_INCREMENT,
   `email` varchar(255) COLLATE utf8mb4_unicode_ci DEFAULT NULL,
+  `email_verified_at` timestamp NULL DEFAULT NULL COMMENT 'Date de vérification de l''email',
   `phone_number` varchar(20) COLLATE utf8mb4_unicode_ci DEFAULT NULL,
+  `phone_verified_at` timestamp NULL DEFAULT NULL COMMENT 'Date de vérification du téléphone',
   `password_hash` varchar(255) COLLATE utf8mb4_unicode_ci NOT NULL,
+  `password_changed_at` timestamp NULL DEFAULT NULL COMMENT 'Date du dernier changement de mot de passe',
   `primary_role` enum('client','barber','salon_owner','admin') COLLATE utf8mb4_unicode_ci NOT NULL DEFAULT 'client',
   `name` varchar(100) COLLATE utf8mb4_unicode_ci NOT NULL,
   `profile_picture_url` varchar(512) COLLATE utf8mb4_unicode_ci DEFAULT NULL,
@@ -2373,13 +3293,16 @@ CREATE TABLE `users` (
   `language` varchar(5) COLLATE utf8mb4_unicode_ci NOT NULL DEFAULT 'FR',
   `created_at` timestamp NOT NULL DEFAULT CURRENT_TIMESTAMP,
   `updated_at` timestamp NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
+  `deleted_at` timestamp NULL DEFAULT NULL,
   `last_login` timestamp NULL DEFAULT NULL,
   PRIMARY KEY (`id_user`),
   UNIQUE KEY `email_UNIQUE` (`email`),
   UNIQUE KEY `phone_number_UNIQUE` (`phone_number`),
   UNIQUE KEY `phone_number` (`phone_number`),
   KEY `idx_is_active` (`is_active`),
-  KEY `idx_primary_role` (`primary_role`)
+  KEY `idx_primary_role` (`primary_role`),
+  KEY `users_email_verified_at_index` (`email_verified_at`),
+  KEY `users_phone_verified_at_index` (`phone_verified_at`)
 ) ENGINE=InnoDB AUTO_INCREMENT=9 DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
 /*!40101 SET character_set_client = @saved_cs_client */;
 
@@ -2389,8 +3312,52 @@ CREATE TABLE `users` (
 
 LOCK TABLES `users` WRITE;
 /*!40000 ALTER TABLE `users` DISABLE KEYS */;
-INSERT INTO `users` VALUES (1,'ali.owner@barbero.com','+33612345001','$2y$12$leusYOgaLPJPW2YqPUsx/eHAlJ4EkhAaE/jdq4tHB2v1fFVj807w.','salon_owner','Ali Mohamed',NULL,'[\"salon_owner\"]',NULL,1,0,'FR','2026-01-15 18:15:48','2026-01-20 13:59:56','2026-01-20 13:59:56'),(2,'mohammed.barber@barbero.com','+33612345101','$2y$12$5yVyIdw01TM.kjUOuzSd9.uvzZ.cqj7M/s8/yVdH/Gay3Be80ye2.','barber','Mohammed Hassan',NULL,'[\"barber\", \"salon_owner\"]',NULL,1,0,'FR','2026-01-15 18:16:21','2026-01-27 21:20:12','2026-01-27 21:20:12'),(3,'hassan.barber@barbero.com','+33612345102','$2y$12$JFevo8lNaQerNaFigZzvdeYLie.i.tj.Ka/n3br3amwsoGRdEeh0G','barber','Hassan Al-Rashid',NULL,'[\"barber\"]',NULL,1,0,'FR','2026-01-15 18:16:21','2026-01-15 18:16:21',NULL),(4,'kylian.mbappe@client.com','+33612345201','$2y$12$S.JI/lwUEGjZcnJ/NodAYOMvxz6BKar7lWeomLmh1s2LATqueznly','client','Kylian Mbappé',NULL,'[\"client\"]',NULL,1,0,'FR','2026-01-15 18:16:24','2026-01-15 18:16:24',NULL),(5,'omar.sy@client.com','+33612345202','$2y$12$wnGDbISbF0mdNGHK2fQhU.G6zDH.PBLeBr3fPPuck4xK2ly0KeLs6','client','Omar Sy',NULL,'[\"client\"]',NULL,1,0,'FR','2026-01-15 18:16:27','2026-01-15 18:16:27',NULL),(6,'zinedine.zidane@client.com','+33612345203','$2y$12$jET2EhoaeQY60ENa8Qh7M.fe40YZf2w7Ufo00YALs1k511l4295/.','client','Zinedine Zidane',NULL,'[\"client\"]',NULL,1,0,'FR','2026-01-15 18:16:30','2026-01-15 18:16:30',NULL),(7,'client@gmail.com','0600093434','$2y$12$CGKYd2posjHpBLPY2JH6iewaHYzTU.llB4jzDIqnYhd6renCF6BaW','client','Nanan',NULL,'[\"client\", \"barber\"]',NULL,1,0,'EN','2026-01-23 21:49:04','2026-01-27 21:23:02','2026-01-27 21:21:02'),(8,NULL,'0600093437','$2y$12$k/aCHHXQM5bPTcg0QHo8gO91wUtdBa2XGdgBo3dt1IgQgSUpt3yNu','client','Simo',NULL,'[\"client\", \"barber\"]',NULL,1,0,'fr','2026-01-28 20:03:10','2026-01-31 23:06:07','2026-01-31 23:06:07');
+INSERT INTO `users` VALUES (1,'ali.owner@barbero.com',NULL,'+33612345001',NULL,'$2y$12$leusYOgaLPJPW2YqPUsx/eHAlJ4EkhAaE/jdq4tHB2v1fFVj807w.',NULL,'salon_owner','Ali Mohamed',NULL,'[\"salon_owner\"]',NULL,1,0,'FR','2026-01-15 18:15:48','2026-01-20 13:59:56',NULL,'2026-01-20 13:59:56'),(2,'mohammed.barber@barbero.com',NULL,'+33612345101',NULL,'$2y$12$5yVyIdw01TM.kjUOuzSd9.uvzZ.cqj7M/s8/yVdH/Gay3Be80ye2.',NULL,'barber','Mohammed Hassan',NULL,'[\"barber\", \"salon_owner\"]',NULL,1,0,'FR','2026-01-15 18:16:21','2026-01-27 21:20:12',NULL,'2026-01-27 21:20:12'),(3,'hassan.barber@barbero.com',NULL,'+33612345102',NULL,'$2y$12$JFevo8lNaQerNaFigZzvdeYLie.i.tj.Ka/n3br3amwsoGRdEeh0G',NULL,'barber','Hassan Al-Rashid',NULL,'[\"barber\"]',NULL,1,0,'FR','2026-01-15 18:16:21','2026-01-15 18:16:21',NULL,NULL),(4,'kylian.mbappe@client.com',NULL,'+33612345201',NULL,'$2y$12$S.JI/lwUEGjZcnJ/NodAYOMvxz6BKar7lWeomLmh1s2LATqueznly',NULL,'client','Kylian Mbappé',NULL,'[\"client\"]',NULL,1,0,'FR','2026-01-15 18:16:24','2026-01-15 18:16:24',NULL,NULL),(5,'omar.sy@client.com',NULL,'+33612345202',NULL,'$2y$12$wnGDbISbF0mdNGHK2fQhU.G6zDH.PBLeBr3fPPuck4xK2ly0KeLs6',NULL,'client','Omar Sy',NULL,'[\"client\"]',NULL,1,0,'FR','2026-01-15 18:16:27','2026-01-15 18:16:27',NULL,NULL),(6,'zinedine.zidane@client.com',NULL,'+33612345203',NULL,'$2y$12$jET2EhoaeQY60ENa8Qh7M.fe40YZf2w7Ufo00YALs1k511l4295/.',NULL,'client','Zinedine Zidane',NULL,'[\"client\"]',NULL,1,0,'FR','2026-01-15 18:16:30','2026-01-15 18:16:30',NULL,NULL),(7,'client@gmail.com',NULL,'0600093434',NULL,'$2y$12$CGKYd2posjHpBLPY2JH6iewaHYzTU.llB4jzDIqnYhd6renCF6BaW',NULL,'client','Nanan',NULL,'[\"client\", \"barber\"]',NULL,1,0,'EN','2026-01-23 21:49:04','2026-01-27 21:23:02',NULL,'2026-01-27 21:21:02'),(8,NULL,NULL,'0600093437',NULL,'$2y$12$k/aCHHXQM5bPTcg0QHo8gO91wUtdBa2XGdgBo3dt1IgQgSUpt3yNu',NULL,'client','Simo',NULL,'[\"client\", \"barber\"]',NULL,1,0,'fr','2026-01-28 20:03:10','2026-01-31 23:06:07',NULL,'2026-01-31 23:06:07');
 /*!40000 ALTER TABLE `users` ENABLE KEYS */;
+UNLOCK TABLES;
+
+--
+-- Table structure for table `waitlist`
+--
+
+DROP TABLE IF EXISTS `waitlist`;
+/*!40101 SET @saved_cs_client     = @@character_set_client */;
+/*!50503 SET character_set_client = utf8mb4 */;
+CREATE TABLE `waitlist` (
+  `id` bigint unsigned NOT NULL AUTO_INCREMENT,
+  `user_id` bigint unsigned NOT NULL,
+  `salon_id` bigint unsigned NOT NULL,
+  `barber_id` bigint unsigned DEFAULT NULL,
+  `service_id` bigint unsigned DEFAULT NULL,
+  `preferred_datetime` datetime NOT NULL COMMENT 'Horaire préféré souhaité',
+  `position` int NOT NULL COMMENT 'Position dans la liste d''attente',
+  `status` enum('waiting','notified','confirmed','cancelled','expired') COLLATE utf8mb4_unicode_ci NOT NULL DEFAULT 'waiting',
+  `notified_at` timestamp NULL DEFAULT NULL,
+  `expires_at` timestamp NULL DEFAULT NULL COMMENT 'Expiration de la notification',
+  `notes` text COLLATE utf8mb4_unicode_ci,
+  `created_at` timestamp NULL DEFAULT NULL,
+  `updated_at` timestamp NULL DEFAULT NULL,
+  PRIMARY KEY (`id`),
+  KEY `waitlist_user_id_index` (`user_id`),
+  KEY `waitlist_salon_id_index` (`salon_id`),
+  KEY `waitlist_barber_id_index` (`barber_id`),
+  KEY `waitlist_service_id_index` (`service_id`),
+  KEY `waitlist_status_index` (`status`),
+  KEY `waitlist_preferred_datetime_index` (`preferred_datetime`),
+  CONSTRAINT `waitlist_barber_id_foreign` FOREIGN KEY (`barber_id`) REFERENCES `barbers` (`id_barber`) ON DELETE SET NULL,
+  CONSTRAINT `waitlist_salon_id_foreign` FOREIGN KEY (`salon_id`) REFERENCES `salons` (`id_salon`) ON DELETE CASCADE,
+  CONSTRAINT `waitlist_service_id_foreign` FOREIGN KEY (`service_id`) REFERENCES `services` (`id_service`) ON DELETE SET NULL,
+  CONSTRAINT `waitlist_user_id_foreign` FOREIGN KEY (`user_id`) REFERENCES `users` (`id_user`) ON DELETE CASCADE
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+/*!40101 SET character_set_client = @saved_cs_client */;
+
+--
+-- Dumping data for table `waitlist`
+--
+
+LOCK TABLES `waitlist` WRITE;
+/*!40000 ALTER TABLE `waitlist` DISABLE KEYS */;
+/*!40000 ALTER TABLE `waitlist` ENABLE KEYS */;
 UNLOCK TABLES;
 
 --
@@ -2421,10 +3388,10 @@ UNLOCK TABLES;
 /*!50001 SET @saved_col_connection     = @@collation_connection */;
 /*!50001 SET character_set_client      = utf8mb4 */;
 /*!50001 SET character_set_results     = utf8mb4 */;
-/*!50001 SET collation_connection      = utf8mb4_0900_ai_ci */;
+/*!50001 SET collation_connection      = utf8mb4_unicode_ci */;
 /*!50001 CREATE ALGORITHM=UNDEFINED */
 /*!50013 DEFINER=`yabnhl29nfl1d5xs`@`%` SQL SECURITY DEFINER */
-/*!50001 VIEW `todays_reservations` AS select `r`.`id_reservation` AS `id_reservation`,`r`.`id_client` AS `id_client`,`r`.`id_salon` AS `id_salon`,`r`.`reservation_date` AS `reservation_date`,`r`.`start_time` AS `start_time`,`r`.`end_time` AS `end_time`,`r`.`total_price` AS `total_price`,`r`.`status` AS `status`,`c`.`id_user` AS `client_user_id`,`u`.`name` AS `client_name`,`u`.`phone_number` AS `client_phone`,`s`.`name` AS `salon_name`,`ub`.`name` AS `barber_name`,`sv`.`name` AS `service_name`,`rs`.`start_time` AS `service_start_time`,`rs`.`end_time` AS `service_end_time`,`rs`.`status` AS `service_status` from (((((((`reservations` `r` join `clients` `c` on((`r`.`id_client` = `c`.`id_clients`))) join `users` `u` on((`c`.`id_user` = `u`.`id_user`))) join `salons` `s` on((`r`.`id_salon` = `s`.`id_salon`))) join `reservation_services` `rs` on((`r`.`id_reservation` = `rs`.`id_reservation`))) join `services` `sv` on((`rs`.`id_service` = `sv`.`id_service`))) join `barbers` `b` on((`rs`.`id_barber` = `b`.`id_barber`))) join `users` `ub` on((`b`.`id_user` = `ub`.`id_user`))) where (`r`.`reservation_date` = curdate()) order by `r`.`start_time`,`rs`.`order_index` */;
+/*!50001 VIEW `todays_reservations` AS select `r`.`id_reservation` AS `id_reservation`,`r`.`id_client` AS `id_client`,`r`.`id_salon` AS `id_salon`,`r`.`reservation_date` AS `reservation_date`,`r`.`start_time` AS `start_time`,`r`.`end_time` AS `end_time`,`r`.`total_price` AS `total_price`,`r`.`status` AS `status`,`c`.`id_user` AS `client_user_id`,`u`.`name` AS `client_name`,`u`.`phone_number` AS `client_phone`,`s`.`name` AS `salon_name`,`ub`.`name` AS `barber_name`,`sv`.`name` AS `service_name`,`rs`.`start_time` AS `service_start_time`,`rs`.`end_time` AS `service_end_time`,`rs`.`status` AS `service_status` from (((((((`reservations` `r` join `clients` `c` on((`r`.`id_client` = `c`.`id_clients`))) join `users` `u` on((`c`.`id_user` = `u`.`id_user`))) join `salons` `s` on((`r`.`id_salon` = `s`.`id_salon`))) join `reservation_service_items` `rs` on((`r`.`id_reservation` = `rs`.`id_reservation`))) join `services` `sv` on((`rs`.`id_service` = `sv`.`id_service`))) join `barbers` `b` on((`rs`.`id_barber` = `b`.`id_barber`))) join `users` `ub` on((`b`.`id_user` = `ub`.`id_user`))) where (cast(`r`.`reservation_date` as date) = curdate()) order by `r`.`start_time`,`rs`.`order_index` */;
 /*!50001 SET character_set_client      = @saved_cs_client */;
 /*!50001 SET character_set_results     = @saved_cs_results */;
 /*!50001 SET collation_connection      = @saved_col_connection */;
@@ -2439,4 +3406,4 @@ SET @@SESSION.SQL_LOG_BIN = @MYSQLDUMP_TEMP_LOG_BIN;
 /*!40101 SET COLLATION_CONNECTION=@OLD_COLLATION_CONNECTION */;
 /*!40111 SET SQL_NOTES=@OLD_SQL_NOTES */;
 
--- Dump completed on 2026-02-01 11:57:07
+-- Dump completed on 2026-02-01 12:43:27
