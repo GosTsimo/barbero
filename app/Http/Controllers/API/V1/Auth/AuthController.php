@@ -12,6 +12,7 @@ use App\Models\Role;
 use App\Models\UserPreference;
 use App\Models\SecuritySetting;
 use App\Models\PasswordResetToken;
+use App\Mail\PasswordResetMail;
 use App\Http\Requests\API\V1\RegisterRequest;
 use App\Http\Requests\API\V1\LoginRequest;
 use App\Http\Requests\API\V1\ForgotPasswordRequest;
@@ -20,6 +21,7 @@ use App\Http\Requests\API\V1\ChangePasswordRequest;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Hash;
 use Illuminate\Support\Facades\Log;
+use Illuminate\Support\Facades\Mail;
 use Illuminate\Support\Str;
 use Illuminate\Auth\Events\PasswordReset;
 
@@ -522,13 +524,22 @@ class AuthController extends Controller
                 'created_at' => now(),
             ]);
 
-            // TODO: Envoyer email avec lien de réinitialisation
-            // Mail::send('emails.reset-password', [
-            //     'user' => $user,
-            //     'resetToken' => $resetToken,
-            // ], function($message) use ($user) {
-            //     $message->to($user->email)->subject('Réinitialiser votre mot de passe');
-            // });
+            // Construire l'URL de réinitialisation
+            $resetUrl = url('/password-reset?token=' . $resetToken . '&email=' . urlencode($user->email));
+
+            // Envoyer l'email de réinitialisation
+            try {
+                Log::info('Attempting to send password reset email to: ' . $user->email);
+                Log::info('Mail config: MAIL_MAILER=' . config('mail.default') . ', HOST=' . config('mail.mailers.smtp.host'));
+                
+                Mail::send(new PasswordResetMail($user, $resetToken, $resetUrl));
+                
+                Log::info('✅ Password reset email sent successfully to: ' . $user->email);
+            } catch (\Exception $e) {
+                Log::error('❌ Failed to send password reset email: ' . $e->getMessage());
+                Log::error('Stack trace: ' . $e->getTraceAsString());
+                // On continue quand même - le token est enregistré en BD
+            }
 
             $this->logAuditTrail($user, 'create', 'Password reset requested', [
                 'email' => $user->email,
@@ -538,9 +549,7 @@ class AuthController extends Controller
             return response()->json([
                 'success' => true,
                 'message' => 'Un email de réinitialisation a été envoyé',
-                'data' => [
-                    'reset_token' => $resetToken, // ⚠️ À RETIRER EN PRODUCTION
-                ]
+                'data' => []
             ], 200);
 
         } catch (\Exception $e) {
