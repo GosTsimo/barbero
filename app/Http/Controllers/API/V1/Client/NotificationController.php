@@ -454,6 +454,7 @@ class NotificationController extends Controller
                 'success' => false,
                 'message' => 'Erreur lors de la création de la notification.',
                 'error' => $e->getMessage(),
+                'debug' => config('app.debug') ? $e->getTraceAsString() : null,
             ], 500);
         }
     }
