@@ -668,11 +668,38 @@ class ProfileController extends Controller
 
             $notifPreferences = NotificationPreference::where('id_user', $user->id_user)->first();
 
+            // Si aucune préférence existe, créer les préférences par défaut
             if (!$notifPreferences) {
-                return response()->json([
-                    'success' => false,
-                    'message' => 'Aucune préférence de notification trouvée'
-                ], 404);
+                $notifPreferences = NotificationPreference::create([
+                    'id_user' => $user->id_user,
+                    'email_enabled' => true,
+                    'email_new_booking' => true,
+                    'email_booking_cancelled' => true,
+                    'email_booking_rescheduled' => true,
+                    'email_reminder_before' => true,
+                    'email_client_message' => true,
+                    'email_promotions' => true,
+                    'sms_enabled' => false,
+                    'sms_new_booking' => false,
+                    'sms_booking_cancelled' => false,
+                    'sms_booking_rescheduled' => false,
+                    'sms_reminder_before' => false,
+                    'sms_client_message' => false,
+                    'sms_promotions' => false,
+                    'push_enabled' => true,
+                    'push_new_booking' => true,
+                    'push_booking_cancelled' => true,
+                    'push_booking_rescheduled' => true,
+                    'push_reminder_before' => true,
+                    'push_client_message' => true,
+                    'push_promotions' => true,
+                    'in_app_enabled' => true,
+                    'in_app_sound_enabled' => true,
+                    'in_app_vibration_enabled' => true,
+                    'quiet_hours_enabled' => false,
+                    'quiet_hours_start_time' => null,
+                    'quiet_hours_end_time' => null,
+                ]);
             }
 
             return response()->json([
