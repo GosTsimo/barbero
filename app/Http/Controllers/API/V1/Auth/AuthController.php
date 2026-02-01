@@ -8,6 +8,7 @@ use App\Models\Client;
 use App\Models\AuditLog;
 use App\Models\UserConsent;
 use App\Models\ActivityLog;
+use App\Models\Role;
 use App\Http\Requests\API\V1\RegisterRequest;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Hash;
@@ -17,6 +18,7 @@ class AuthController extends Controller
 {
     /**
      * Enregistrer un nouvel utilisateur
+     * Remplit TOUTES les tables associées
      * 
      * @param RegisterRequest $request
      * @return \Illuminate\Http\JsonResponse
@@ -26,22 +28,34 @@ class AuthController extends Controller
         try {
             DB::beginTransaction();
 
-            // 1. Créer l'utilisateur
+            // 1️⃣ Créer l'utilisateur dans la table 'users'
             $user = $this->createUser($request);
 
-            // 2. Créer le profil client associé
+            // 2️⃣ Créer le profil client dans la table 'clients'
             $client = $this->createClientProfile($user, $request);
 
-            // 3. Enregistrer les consentements RGPD
+            // 3️⃣ Assigner le rôle 'client' via la table pivot 'role_user'
+            $this->assignClientRole($user);
+
+            // 4️⃣ Créer les préférences utilisateur
+            $this->createUserPreferences($user, $request);
+
+            // 5️⃣ Créer les paramètres de sécurité
+            $this->createSecuritySettings($user);
+
+            // 6️⃣ Enregistrer les consentements RGPD
             $this->recordUserConsents($user, $request);
 
-            // 4. Enregistrer dans l'audit trail
-            $this->logAuditTrail($user, 'create', 'User registration');
+            // 7️⃣ Enregistrer dans l'audit trail
+            $this->logAuditTrail($user, 'create', 'User registration', [
+                'email' => $user->email,
+                'phone_number' => $user->phone_number,
+            ]);
 
-            // 5. Enregistrer l'activité
-            $this->logActivity($user, 'registration', 'Nouvel utilisateur inscrit');
+            // 8️⃣ Enregistrer l'activité
+            $this->logActivity($user, 'register', 'Nouvel utilisateur inscrit');
 
-            // 6. Sauvegarder le device token si fourni
+            // 9️⃣ Sauvegarder le device token si fourni
             if ($request->has('device_token') && $request->filled('device_token')) {
                 $user->userDevices()->create([
                     'device_type' => $request->input('device_type', 'mobile'),
@@ -75,7 +89,7 @@ class AuthController extends Controller
             DB::rollBack();
             
             $this->logAuditTrail(null, 'create', 'User registration validation failed', [
-                'errors' => $e->validator->errors(),
+                'errors' => $e->validator->errors()->toArray(),
                 'ip_address' => $request->ip(),
             ]);
 
@@ -108,7 +122,7 @@ class AuthController extends Controller
     }
 
     /**
-     * Créer un nouvel utilisateur
+     * Créer un nouvel utilisateur dans la table 'users'
      * 
      * @param RegisterRequest $request
      * @return User
@@ -116,12 +130,11 @@ class AuthController extends Controller
     private function createUser(RegisterRequest $request): User
     {
         return User::create([
-            'email' => $request->email,
+            'email' => $request->input('email'),
             'phone_number' => $request->phone_number,
             'password_hash' => Hash::make($request->password),
             'name' => $request->name,
             'primary_role' => 'client', // Rôle par défaut
-            'active_roles' => json_encode(['client']),
             'is_active' => true,
             'is_deleted' => false,
             'language' => $request->input('language', 'FR'),
@@ -129,7 +142,7 @@ class AuthController extends Controller
     }
 
     /**
-     * Créer le profil client associé
+     * Créer le profil client dans la table 'clients'
      * 
      * @param User $user
      * @param RegisterRequest $request
@@ -137,6 +150,12 @@ class AuthController extends Controller
      */
     private function createClientProfile(User $user, RegisterRequest $request): Client
     {
+        $preferences = [
+            'language' => $request->input('language', 'FR'),
+            'hair_type' => $request->input('hair_type'),
+            'beard_type' => $request->input('beard_type'),
+        ];
+
         return Client::create([
             'id_user' => $user->id_user,
             'phone_number' => $request->phone_number,
@@ -144,17 +163,82 @@ class AuthController extends Controller
             'date_of_birth' => $request->input('date_of_birth'),
             'preferred_service' => $request->input('preferred_service'),
             'referral_code' => $this->generateReferralCode(),
-            'referrals_count' => 0,
-            'total_spent' => 0,
-            'preferred_barber_id' => null,
-            'preferred_salon_id' => null,
-            'is_active' => true,
-            'is_deleted' => false,
+            'preferences' => json_encode($preferences),
+            'is_guest' => 0,
+            'is_active' => 1,
+            'is_deleted' => 0,
         ]);
     }
 
     /**
-     * Enregistrer les consentements RGPD
+     * Assigner le rôle 'client' à l'utilisateur via la table pivot 'role_user'
+     * 
+     * @param User $user
+     * @return void
+     */
+    private function assignClientRole(User $user): void
+    {
+        $clientRole = Role::where('name', 'client')->first();
+        
+        if ($clientRole) {
+            $user->roles()->attach($clientRole->id, [
+                'assigned_at' => now(),
+                'assigned_by' => null, // Système
+                'is_active' => 1,
+            ]);
+        } else {
+            Log::warning('Client role not found in roles table');
+        }
+    }
+
+    /**
+     * Créer les préférences utilisateur dans la table 'user_preferences'
+     * 
+     * @param User $user
+     * @param RegisterRequest $request
+     * @return void
+     */
+    private function createUserPreferences(User $user, RegisterRequest $request): void
+    {
+        try {
+            $user->preferences()->create([
+                'notifications' => 1,
+                'email_updates' => 1,
+                'sms_updates' => 0,
+                'push_notifications' => 1,
+                'theme_mode' => 'light',
+                'timezone' => $request->input('timezone', 'Africa/Casablanca'),
+                'language' => $request->input('language', 'FR'),
+            ]);
+        } catch (\Exception $e) {
+            Log::warning('Failed to create user preferences: ' . $e->getMessage());
+        }
+    }
+
+    /**
+     * Créer les paramètres de sécurité dans la table 'security_settings'
+     * 
+     * @param User $user
+     * @return void
+     */
+    private function createSecuritySettings(User $user): void
+    {
+        try {
+            $user->securitySettings()->create([
+                'two_factor_enabled' => 0,
+                'two_factor_method' => null,
+                'login_notifications' => 1,
+                'profile_public' => 0,
+                'allow_messages_from_all' => 1,
+                'session_timeout_minutes' => 30,
+            ]);
+        } catch (\Exception $e) {
+            Log::warning('Failed to create security settings: ' . $e->getMessage());
+        }
+    }
+
+    /**
+     * Enregistrer les consentements RGPD dans la table 'user_consents'
      * 
      * @param User $user
      * @param RegisterRequest $request
@@ -176,19 +260,20 @@ class AuthController extends Controller
                 'id_user' => $user->id_user,
                 'id_salon' => null,
                 'consent_type' => $type,
+                'consent_description' => "Consentement $type à l'inscription",
                 'status' => $accepted ? 'accepted' : 'declined',
                 'consent_date' => now(),
-                'is_explicit' => true,
+                'is_explicit' => 1,
                 'ip_address' => request()->ip(),
                 'user_agent' => request()->userAgent(),
                 'channel' => 'mobile_app',
-                'version' => config('app.terms_version', '1.0'),
+                'version' => 1,
             ]);
         }
     }
 
     /**
-     * Enregistrer dans l'audit trail
+     * Enregistrer dans l'audit trail dans la table 'audit_logs'
      * 
      * @param User|null $user
      * @param string $action
@@ -215,7 +300,7 @@ class AuthController extends Controller
     }
 
     /**
-     * Enregistrer l'activité utilisateur
+     * Enregistrer l'activité utilisateur dans la table 'activity_logs'
      * 
      * @param User $user
      * @param string $action
@@ -227,14 +312,17 @@ class AuthController extends Controller
         try {
             ActivityLog::create([
                 'log_name' => 'auth',
-                'action' => $action,
                 'description' => $description,
                 'causer_type' => User::class,
                 'causer_id' => $user->id_user,
                 'subject_type' => User::class,
                 'subject_id' => $user->id_user,
                 'ip_address' => request()->ip(),
-                'status' => 'success',
+                'user_agent' => request()->userAgent(),
+                'properties' => json_encode([
+                    'action' => $action,
+                    'timestamp' => now(),
+                ]),
             ]);
         } catch (\Exception $e) {
             Log::warning('Failed to log activity: ' . $e->getMessage());
@@ -264,13 +352,16 @@ class AuthController extends Controller
     public function login(LoginRequest $request)
     {
         try {
-            $user = User::where('email', $request->email)
-                ->where('is_deleted', false)
-                ->first();
+            $user = User::where(function($q) use ($request) {
+                $q->where('email', $request->input('email'))
+                  ->orWhere('phone_number', $request->input('email'));
+            })
+            ->where('is_deleted', false)
+            ->first();
 
             if (!$user || !Hash::check($request->password, $user->password_hash)) {
                 $this->logAuditTrail(null, 'update', 'Failed login attempt', [
-                    'email' => $request->email,
+                    'identifier' => $request->input('email'),
                     'ip_address' => $request->ip(),
                 ]);
 

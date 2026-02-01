@@ -23,7 +23,7 @@ class RegisterRequest extends FormRequest
         return [
             // Données utilisateur obligatoires
             'email' => [
-                'required',
+                'nullable',
                 'email:rfc,dns',
                 'unique:users,email',
                 'max:255'
