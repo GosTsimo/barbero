@@ -199,9 +199,6 @@ class AuthController extends Controller
             DB::table('role_user')->insert([
                 'user_id' => $user->id_user,
                 'role_id' => $clientRole->id_role,
-                'assigned_at' => now(),
-                'assigned_by' => null,
-                'is_active' => 1,
                 'created_at' => now(),
                 'updated_at' => now(),
             ]);

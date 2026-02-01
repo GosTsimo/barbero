@@ -178,7 +178,6 @@ class User extends Model implements Authenticatable
 			'role_id',
 			'id_user',
 			'id_role'
-		)->withPivot('assigned_at', 'assigned_by', 'is_active')
-		->withTimestamps();
+		)->withTimestamps();
 	}
 }
