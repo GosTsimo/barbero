@@ -436,6 +436,38 @@ Route::middleware('auth:sanctum')->group(function () {
                         ->name('update-pricing');
                 });
                 
+                // Reservation Management Routes
+                Route::prefix('reservations')->name('reservations.')->group(function () {
+                    Route::get('/', [\App\Http\Controllers\API\V1\Barber\ReservationController::class, 'getReservations'])
+                        ->name('list');
+                    Route::get('/today', [\App\Http\Controllers\API\V1\Barber\ReservationController::class, 'getTodayReservations'])
+                        ->name('today');
+                    Route::get('/upcoming', [\App\Http\Controllers\API\V1\Barber\ReservationController::class, 'getUpcomingReservations'])
+                        ->name('upcoming');
+                    Route::get('/past', [\App\Http\Controllers\API\V1\Barber\ReservationController::class, 'getPastReservations'])
+                        ->name('past');
+                    Route::get('/{reservationId}', [\App\Http\Controllers\API\V1\Barber\ReservationController::class, 'getReservationDetails'])
+                        ->name('details');
+                    
+                    // Reservation Actions Routes
+                    Route::post('/{reservationId}/accept', [\App\Http\Controllers\API\V1\Barber\ReservationController::class, 'acceptReservation'])
+                        ->name('accept');
+                    Route::post('/{reservationId}/decline', [\App\Http\Controllers\API\V1\Barber\ReservationController::class, 'declineReservation'])
+                        ->name('decline');
+                    Route::post('/{reservationId}/complete', [\App\Http\Controllers\API\V1\Barber\ReservationController::class, 'markAsCompleted'])
+                        ->name('complete');
+                    Route::post('/{reservationId}/no-show', [\App\Http\Controllers\API\V1\Barber\ReservationController::class, 'markAsNoShow'])
+                        ->name('no-show');
+                    Route::put('/{reservationId}/notes', [\App\Http\Controllers\API\V1\Barber\ReservationController::class, 'addNotes'])
+                        ->name('add-notes');
+                    
+                    // Walk-in Routes
+                    Route::post('/walk-in/create', [\App\Http\Controllers\API\V1\Barber\ReservationController::class, 'createWalkIn'])
+                        ->name('walk-in.create');
+                    Route::get('/walk-ins', [\App\Http\Controllers\API\V1\Barber\ReservationController::class, 'getWalkIns'])
+                        ->name('walk-ins.list');
+                });
+                
                 // Weekly Availability Management Routes
                 Route::prefix('availability')->name('availability.')->group(function () {
                     Route::get('/weekly', [\App\Http\Controllers\API\V1\Barber\AvailabilityController::class, 'getWeeklySchedule'])
@@ -470,6 +502,40 @@ Route::middleware('auth:sanctum')->group(function () {
                         ->name('settings.get');
                     Route::put('/settings', [\App\Http\Controllers\API\V1\Barber\AvailabilityController::class, 'updateAvailabilitySettings'])
                         ->name('settings.update');
+                });
+                
+                // Client Management Routes
+                Route::prefix('clients')->name('clients.')->group(function () {
+                    Route::get('/', [\App\Http\Controllers\API\V1\Barber\ClientController::class, 'getClients'])
+                        ->name('list');
+                    Route::get('/{clientId}', [\App\Http\Controllers\API\V1\Barber\ClientController::class, 'getClientDetails'])
+                        ->name('details');
+                    Route::get('/{clientId}/history', [\App\Http\Controllers\API\V1\Barber\ClientController::class, 'getClientHistory'])
+                        ->name('history');
+                    Route::get('/{clientId}/reservations', [\App\Http\Controllers\API\V1\Barber\ClientController::class, 'getClientReservations'])
+                        ->name('reservations');
+                    Route::post('/search', [\App\Http\Controllers\API\V1\Barber\ClientController::class, 'searchClients'])
+                        ->name('search');
+                    
+                    // Client Notes Routes
+                    Route::prefix('{clientId}/notes')->name('notes.')->group(function () {
+                        Route::get('/', [\App\Http\Controllers\API\V1\Barber\ClientController::class, 'getClientNotes'])
+                            ->name('list');
+                        Route::post('/', [\App\Http\Controllers\API\V1\Barber\ClientController::class, 'addClientNote'])
+                            ->name('add');
+                        Route::put('/{noteId}', [\App\Http\Controllers\API\V1\Barber\ClientController::class, 'updateClientNote'])
+                            ->name('update');
+                        Route::delete('/{noteId}', [\App\Http\Controllers\API\V1\Barber\ClientController::class, 'deleteClientNote'])
+                            ->name('delete');
+                    });
+                    
+                    // Client Preferences Routes
+                    Route::prefix('{clientId}/preferences')->name('preferences.')->group(function () {
+                        Route::get('/', [\App\Http\Controllers\API\V1\Barber\ClientController::class, 'getClientPreferences'])
+                            ->name('get');
+                        Route::put('/', [\App\Http\Controllers\API\V1\Barber\ClientController::class, 'updateClientPreferences'])
+                            ->name('update');
+                    });
                 });
             });
             
@@ -668,6 +734,35 @@ Route::middleware('auth:sanctum')->group(function () {
             Route::post('/{portfolioId}/images/base64', [\App\Http\Controllers\PortfolioImageController::class, 'uploadBase64'])->name('images.upload-base64');
             Route::delete('/{portfolioId}/images/{imageId}', [\App\Http\Controllers\PortfolioImageController::class, 'deleteImage'])->name('images.delete');
             Route::put('/{portfolioId}/images/reorder', [\App\Http\Controllers\PortfolioImageController::class, 'reorderImages'])->name('images.reorder');
+        });
+
+        // Routes API V1 - Tableau de bord du propriétaire du salon
+        Route::prefix('v1/salon-owner')->name('v1.salon-owner.')->group(function () {
+            // Dashboard Statistics & Overview
+            Route::prefix('dashboard')->name('dashboard.')->group(function () {
+                Route::get('/stats', [\App\Http\Controllers\API\V1\SalonOwner\DashboardController::class, 'getDashboardStats'])
+                    ->name('stats');
+                Route::get('/revenue', [\App\Http\Controllers\API\V1\SalonOwner\DashboardController::class, 'getRevenueOverview'])
+                    ->name('revenue');
+                Route::get('/bookings', [\App\Http\Controllers\API\V1\SalonOwner\DashboardController::class, 'getBookingOverview'])
+                    ->name('bookings');
+                Route::get('/staff', [\App\Http\Controllers\API\V1\SalonOwner\DashboardController::class, 'getStaffOverview'])
+                    ->name('staff');
+            });
+
+            // Advanced Analytics Routes
+            Route::prefix('analytics')->name('analytics.')->group(function () {
+                Route::get('/revenue', [\App\Http\Controllers\API\V1\SalonOwner\DashboardController::class, 'getRevenueAnalytics'])
+                    ->name('revenue');
+                Route::get('/bookings', [\App\Http\Controllers\API\V1\SalonOwner\DashboardController::class, 'getBookingAnalytics'])
+                    ->name('bookings');
+                Route::get('/clients', [\App\Http\Controllers\API\V1\SalonOwner\DashboardController::class, 'getClientAnalytics'])
+                    ->name('clients');
+                Route::get('/services', [\App\Http\Controllers\API\V1\SalonOwner\DashboardController::class, 'getServiceAnalytics'])
+                    ->name('services');
+                Route::get('/staff-performance', [\App\Http\Controllers\API\V1\SalonOwner\DashboardController::class, 'getStaffPerformance'])
+                    ->name('staff-performance');
+            });
         });
     });
 });
