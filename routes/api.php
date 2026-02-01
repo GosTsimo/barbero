@@ -3,6 +3,7 @@
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Route;
 use App\Http\Controllers\API\V1\Auth\AuthController;
+use App\Http\Controllers\API\V1\Client\ProfileController;
 use App\Http\Controllers\NewsletterController;
 
 /*
@@ -71,6 +72,27 @@ Route::prefix('v1/auth')->name('v1.auth.')->group(function () {
             ->name('update-device-token');
     });
 });
+
+// Routes API V1 - Profil client
+Route::prefix('v1/client')->name('v1.client.')->middleware(\App\Http\Middleware\ApiUnauthenticated::class)->group(function () {
+    // Profile Management - Gestion du profil
+    Route::get('/profile', [ProfileController::class, 'getProfile'])
+        ->middleware('throttle:protected')
+        ->name('profile');
+    Route::patch('/profile', [ProfileController::class, 'updateProfile'])
+        ->middleware('throttle:protected')
+        ->name('update-profile');
+    Route::post('/profile-picture', [ProfileController::class, 'updateProfilePicture'])
+        ->middleware('throttle:protected')
+        ->name('update-profile-picture');
+    Route::delete('/profile-picture', [ProfileController::class, 'deleteProfilePicture'])
+        ->middleware('throttle:protected')
+        ->name('delete-profile-picture');
+    Route::delete('/account', [ProfileController::class, 'deleteAccount'])
+        ->middleware('throttle:protected')
+        ->name('delete-account');
+});
+
 // Routes publiques (sans authentification) - LEGACY (ancien format, à conserver pour compatibilité)
 Route::post('/auth/register', [AuthController::class, 'register'])
     ->middleware('throttle:register');
