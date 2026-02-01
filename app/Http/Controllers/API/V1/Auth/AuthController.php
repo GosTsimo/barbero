@@ -324,6 +324,7 @@ class AuthController extends Controller
             'subject_id' => $user->id_user,
             'ip_address' => request()->ip(),
             'user_agent' => request()->userAgent(),
+            'status' => 'success',
             'properties' => json_encode([
                 'action' => $action,
                 'timestamp' => now(),
