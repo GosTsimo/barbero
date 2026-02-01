@@ -978,4 +978,381 @@ class DashboardController extends Controller
             ], 500);
         }
     }
+
+    /**
+     * Get service analytics with detailed breakdown
+     * 
+     * @param AnalyticsRequest $request
+     * @return JsonResponse
+     */
+    public function getServiceAnalytics(AnalyticsRequest $request): JsonResponse
+    {
+        try {
+            $user = auth('sanctum')->user() ?? $request->user();
+
+            if (!$user) {
+                return response()->json([
+                    'success' => false,
+                    'message' => 'Authentification requise.',
+                    'data' => null
+                ], 401);
+            }
+
+            $barber = Barber::where('id_user', $user->id_user)->first();
+
+            if (!$barber) {
+                return response()->json([
+                    'success' => false,
+                    'message' => 'Profil barbier non trouvé.',
+                    'data' => null
+                ], 404);
+            }
+
+            // Déterminer les dates
+            $period = $request->input('period', 'month');
+            $today = Carbon::today();
+
+            if ($period === 'custom') {
+                $startDate = Carbon::createFromFormat('Y-m-d', $request->input('start_date', $today->format('Y-m-d')));
+                $endDate = Carbon::createFromFormat('Y-m-d', $request->input('end_date', $today->format('Y-m-d')));
+            } else {
+                switch ($period) {
+                    case 'week':
+                        $startDate = $today->copy()->startOfWeek();
+                        $endDate = $today->copy()->endOfWeek();
+                        break;
+                    case 'quarter':
+                        $startDate = $today->copy()->startOfQuarter();
+                        $endDate = $today->copy()->endOfQuarter();
+                        break;
+                    case 'year':
+                        $startDate = $today->copy()->startOfYear();
+                        $endDate = $today->copy()->endOfYear();
+                        break;
+                    case 'month':
+                    default:
+                        $startDate = $today->copy()->startOfMonth();
+                        $endDate = $today->copy()->endOfMonth();
+                }
+            }
+
+            // Récupérer les réservations avec les services
+            $reservations = Reservation::where('id_barber', $barber->id_barber)
+                ->whereBetween('reservation_date', [$startDate, $endDate])
+                ->with('services')
+                ->get();
+
+            // Analyser par service
+            $serviceAnalytics = [];
+            $serviceDetailsMap = [];
+
+            foreach ($reservations as $reservation) {
+                $services = $reservation->services ?? collect();
+                
+                if ($services->isEmpty()) {
+                    // Si pas de services attachés, utiliser le prix total comme service générique
+                    if (!isset($serviceAnalytics['General'])) {
+                        $serviceAnalytics['General'] = [
+                            'service_name' => 'General',
+                            'service_id' => null,
+                            'total_bookings' => 0,
+                            'completed_bookings' => 0,
+                            'cancelled_bookings' => 0,
+                            'total_revenue' => 0,
+                            'average_price' => 0,
+                            'average_duration' => 0,
+                            'satisfaction_rating' => 0,
+                        ];
+                    }
+                    $serviceAnalytics['General']['total_bookings']++;
+                    if ($reservation->status === 'completed') {
+                        $serviceAnalytics['General']['completed_bookings']++;
+                    } else if ($reservation->status === 'cancelled') {
+                        $serviceAnalytics['General']['cancelled_bookings']++;
+                    }
+                    $serviceAnalytics['General']['total_revenue'] += $reservation->total_price;
+                } else {
+                    foreach ($services as $service) {
+                        $serviceKey = $service->id_service;
+                        
+                        if (!isset($serviceAnalytics[$serviceKey])) {
+                            $serviceAnalytics[$serviceKey] = [
+                                'service_name' => $service->name ?? 'Unknown',
+                                'service_id' => $service->id_service,
+                                'total_bookings' => 0,
+                                'completed_bookings' => 0,
+                                'cancelled_bookings' => 0,
+                                'total_revenue' => 0,
+                                'average_price' => $service->price ?? 0,
+                                'average_duration' => $service->duration ?? 0,
+                                'satisfaction_rating' => 0,
+                            ];
+                            $serviceDetailsMap[$serviceKey] = $service;
+                        }
+                        
+                        $serviceAnalytics[$serviceKey]['total_bookings']++;
+                        if ($reservation->status === 'completed') {
+                            $serviceAnalytics[$serviceKey]['completed_bookings']++;
+                        } else if ($reservation->status === 'cancelled') {
+                            $serviceAnalytics[$serviceKey]['cancelled_bookings']++;
+                        }
+                        $serviceAnalytics[$serviceKey]['total_revenue'] += $reservation->total_price;
+                    }
+                }
+            }
+
+            // Calculer les moyennes et taux
+            foreach ($serviceAnalytics as $key => &$service) {
+                $service['total_revenue'] = round($service['total_revenue'], 2);
+                $service['average_price'] = round($service['average_price'], 2);
+                
+                if ($service['total_bookings'] > 0) {
+                    $service['completion_rate'] = round(($service['completed_bookings'] / $service['total_bookings']) * 100, 2) . '%';
+                    $service['cancellation_rate'] = round(($service['cancelled_bookings'] / $service['total_bookings']) * 100, 2) . '%';
+                    
+                    // Satisfaction rating pour ce service
+                    $serviceReviews = Review::where('id_barber', $barber->id_barber);
+                    if ($service['service_id']) {
+                        $serviceReviews = $serviceReviews->whereHas('services', function ($q) use ($service) {
+                            $q->where('id_service', $service['service_id']);
+                        });
+                    }
+                    $serviceReviews = $serviceReviews->get();
+                    $service['satisfaction_rating'] = $serviceReviews->count() > 0 
+                        ? round($serviceReviews->avg('note'), 2)
+                        : 0;
+                } else {
+                    $service['completion_rate'] = '0%';
+                    $service['cancellation_rate'] = '0%';
+                    $service['satisfaction_rating'] = 0;
+                }
+            }
+
+            // Trier par revenu total
+            usort($serviceAnalytics, function ($a, $b) {
+                return $b['total_revenue'] <=> $a['total_revenue'];
+            });
+
+            // Statistiques générales
+            $totalBookings = array_sum(array_column($serviceAnalytics, 'total_bookings'));
+            $totalRevenue = array_sum(array_column($serviceAnalytics, 'total_revenue'));
+            $avgCompletionRate = $totalBookings > 0 
+                ? round(array_sum(array_column($serviceAnalytics, 'completed_bookings')) / $totalBookings * 100, 2)
+                : 0;
+
+            $analytics = [
+                'period' => [
+                    'start_date' => $startDate->format('Y-m-d'),
+                    'end_date' => $endDate->format('Y-m-d'),
+                    'type' => $period,
+                ],
+                'summary' => [
+                    'total_services_offered' => count($serviceAnalytics),
+                    'total_bookings' => $totalBookings,
+                    'total_revenue' => round($totalRevenue, 2),
+                    'average_completion_rate' => $avgCompletionRate . '%',
+                    'most_popular_service' => !empty($serviceAnalytics) ? $serviceAnalytics[0]['service_name'] : null,
+                ],
+                'services' => $serviceAnalytics,
+                'insights' => [
+                    'top_revenue_service' => !empty($serviceAnalytics) ? [
+                        'name' => $serviceAnalytics[0]['service_name'],
+                        'revenue' => $serviceAnalytics[0]['total_revenue'],
+                        'bookings' => $serviceAnalytics[0]['total_bookings'],
+                    ] : null,
+                    'least_popular_service' => !empty($serviceAnalytics) ? [
+                        'name' => end($serviceAnalytics)['service_name'],
+                        'revenue' => end($serviceAnalytics)['total_revenue'],
+                        'bookings' => end($serviceAnalytics)['total_bookings'],
+                    ] : null,
+                ],
+            ];
+
+            return response()->json([
+                'success' => true,
+                'message' => 'Analyses des services récupérées avec succès.',
+                'data' => $analytics,
+                'timestamp' => Carbon::now()->format('Y-m-d H:i:s'),
+            ], 200);
+
+        } catch (\Exception $e) {
+            Log::error('Error fetching service analytics: ' . $e->getMessage(), [
+                'file' => $e->getFile(),
+                'line' => $e->getLine(),
+            ]);
+
+            return response()->json([
+                'success' => false,
+                'message' => 'Erreur lors de la récupération des analyses des services.',
+                'data' => null,
+            ], 500);
+        }
+    }
+
+    /**
+     * Get rating and reviews analytics
+     * 
+     * @param Request $request
+     * @return JsonResponse
+     */
+    public function getRatingAnalytics(Request $request): JsonResponse
+    {
+        try {
+            $user = auth('sanctum')->user() ?? $request->user();
+
+            if (!$user) {
+                return response()->json([
+                    'success' => false,
+                    'message' => 'Authentification requise.',
+                    'data' => null
+                ], 401);
+            }
+
+            $barber = Barber::where('id_user', $user->id_user)->first();
+
+            if (!$barber) {
+                return response()->json([
+                    'success' => false,
+                    'message' => 'Profil barbier non trouvé.',
+                    'data' => null
+                ], 404);
+            }
+
+            // Récupérer toutes les évaluations
+            $reviews = Review::where('id_barber', $barber->id_barber)
+                ->whereNotNull('id_review')
+                ->with('client')
+                ->get();
+
+            // Analyser par note
+            $ratingDistribution = [
+                5 => 0,
+                4 => 0,
+                3 => 0,
+                2 => 0,
+                1 => 0,
+            ];
+
+            $monthlyRatings = [];
+            $averageRating = 0;
+            $totalReviews = $reviews->count();
+
+            if ($totalReviews > 0) {
+                foreach ($reviews as $review) {
+                    $rating = intval($review->note);
+                    if (isset($ratingDistribution[$rating])) {
+                        $ratingDistribution[$rating]++;
+                    }
+
+                    // Grouper par mois
+                    $monthKey = $review->created_at->format('Y-m');
+                    if (!isset($monthlyRatings[$monthKey])) {
+                        $monthlyRatings[$monthKey] = [
+                            'month' => $monthKey,
+                            'average' => 0,
+                            'count' => 0,
+                            'sum' => 0,
+                        ];
+                    }
+                    $monthlyRatings[$monthKey]['count']++;
+                    $monthlyRatings[$monthKey]['sum'] += $review->note;
+                }
+
+                // Calculer les moyennes mensuelles
+                foreach ($monthlyRatings as &$month) {
+                    $month['average'] = round($month['sum'] / $month['count'], 2);
+                }
+                ksort($monthlyRatings);
+
+                $averageRating = round($reviews->avg('note'), 2);
+            }
+
+            // Récent reviews
+            $recentReviews = $reviews->sortByDesc('created_at')
+                ->take(10)
+                ->map(function ($review) {
+                    return [
+                        'id_review' => $review->id_review,
+                        'client_name' => optional($review->client)->prenom . ' ' . optional($review->client)->nom,
+                        'rating' => $review->note,
+                        'comment' => $review->comment,
+                        'created_at' => $review->created_at->format('Y-m-d H:i:s'),
+                    ];
+                })->values();
+
+            // Sentiments
+            $positiveReviews = $reviews->where('note', '>=', 4)->count();
+            $neutralReviews = $reviews->where('note', '==', 3)->count();
+            $negativeReviews = $reviews->where('note', '<', 3)->count();
+
+            $analytics = [
+                'overall_stats' => [
+                    'total_reviews' => $totalReviews,
+                    'average_rating' => $averageRating,
+                    'rating_distribution' => [
+                        '5_stars' => [
+                            'count' => $ratingDistribution[5],
+                            'percentage' => $totalReviews > 0 ? round(($ratingDistribution[5] / $totalReviews) * 100, 2) . '%' : '0%',
+                        ],
+                        '4_stars' => [
+                            'count' => $ratingDistribution[4],
+                            'percentage' => $totalReviews > 0 ? round(($ratingDistribution[4] / $totalReviews) * 100, 2) . '%' : '0%',
+                        ],
+                        '3_stars' => [
+                            'count' => $ratingDistribution[3],
+                            'percentage' => $totalReviews > 0 ? round(($ratingDistribution[3] / $totalReviews) * 100, 2) . '%' : '0%',
+                        ],
+                        '2_stars' => [
+                            'count' => $ratingDistribution[2],
+                            'percentage' => $totalReviews > 0 ? round(($ratingDistribution[2] / $totalReviews) * 100, 2) . '%' : '0%',
+                        ],
+                        '1_star' => [
+                            'count' => $ratingDistribution[1],
+                            'percentage' => $totalReviews > 0 ? round(($ratingDistribution[1] / $totalReviews) * 100, 2) . '%' : '0%',
+                        ],
+                    ],
+                ],
+                'sentiment_analysis' => [
+                    'positive' => [
+                        'count' => $positiveReviews,
+                        'percentage' => $totalReviews > 0 ? round(($positiveReviews / $totalReviews) * 100, 2) . '%' : '0%',
+                    ],
+                    'neutral' => [
+                        'count' => $neutralReviews,
+                        'percentage' => $totalReviews > 0 ? round(($neutralReviews / $totalReviews) * 100, 2) . '%' : '0%',
+                    ],
+                    'negative' => [
+                        'count' => $negativeReviews,
+                        'percentage' => $totalReviews > 0 ? round(($negativeReviews / $totalReviews) * 100, 2) . '%' : '0%',
+                    ],
+                ],
+                'monthly_trend' => array_values($monthlyRatings),
+                'recent_reviews' => $recentReviews,
+                'reputation_score' => [
+                    'score' => round($averageRating * 20, 2), // Score 0-100
+                    'level' => $averageRating >= 4.5 ? 'Excellent' : ($averageRating >= 4 ? 'Très bon' : ($averageRating >= 3 ? 'Bon' : ($averageRating >= 2 ? 'Acceptable' : 'À améliorer'))),
+                    'recommendation' => $totalReviews > 0 ? round(($positiveReviews / $totalReviews) * 100, 2) . '%' : '0%',
+                ],
+            ];
+
+            return response()->json([
+                'success' => true,
+                'message' => 'Analyses des évaluations récupérées avec succès.',
+                'data' => $analytics,
+                'timestamp' => Carbon::now()->format('Y-m-d H:i:s'),
+            ], 200);
+
+        } catch (\Exception $e) {
+            Log::error('Error fetching rating analytics: ' . $e->getMessage(), [
+                'file' => $e->getFile(),
+                'line' => $e->getLine(),
+            ]);
+
+            return response()->json([
+                'success' => false,
+                'message' => 'Erreur lors de la récupération des analyses des évaluations.',
+                'data' => null,
+            ], 500);
+        }
+    }
 }

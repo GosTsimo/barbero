@@ -384,6 +384,12 @@ Route::middleware('auth:sanctum')->group(function () {
             Route::get('/analytics/clients', [\App\Http\Controllers\API\V1\Barber\DashboardController::class, 'getClientAnalytics'])
                 ->name('analytics.clients');
             
+            Route::get('/analytics/services', [\App\Http\Controllers\API\V1\Barber\DashboardController::class, 'getServiceAnalytics'])
+                ->name('analytics.services');
+            
+            Route::get('/analytics/ratings', [\App\Http\Controllers\API\V1\Barber\DashboardController::class, 'getRatingAnalytics'])
+                ->name('analytics.ratings');
+            
             // Services et rendez-vous
             Route::get('/services', [\App\Http\Controllers\BarberController::class, 'getMyServices'])->name('services');
             Route::get('/appointments', [\App\Http\Controllers\BarberController::class, 'getAppointments'])->name('appointments');
