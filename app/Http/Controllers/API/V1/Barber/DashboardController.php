@@ -3,10 +3,12 @@
 namespace App\Http\Controllers\API\V1\Barber;
 
 use App\Http\Controllers\Controller;
+use App\Http\Requests\API\V1\Barber\AnalyticsRequest;
 use App\Models\Barber;
 use App\Models\Reservation;
 use App\Models\BarberEarning;
 use App\Models\Review;
+use App\Models\Service;
 use Carbon\Carbon;
 use Illuminate\Http\Request;
 use Illuminate\Http\JsonResponse;
@@ -639,6 +641,339 @@ class DashboardController extends Controller
             return response()->json([
                 'success' => false,
                 'message' => 'Erreur lors de la récupération des métriques de performance.',
+                'data' => null,
+            ], 500);
+        }
+    }
+
+    /**
+     * Get revenue analytics with detailed breakdown
+     * 
+     * @param AnalyticsRequest $request
+     * @return JsonResponse
+     */
+    public function getRevenueAnalytics(AnalyticsRequest $request): JsonResponse
+    {
+        try {
+            $user = auth('sanctum')->user() ?? $request->user();
+
+            if (!$user) {
+                return response()->json([
+                    'success' => false,
+                    'message' => 'Authentification requise.',
+                    'data' => null
+                ], 401);
+            }
+
+            $barber = Barber::where('id_user', $user->id_user)->first();
+
+            if (!$barber) {
+                return response()->json([
+                    'success' => false,
+                    'message' => 'Profil barbier non trouvé.',
+                    'data' => null
+                ], 404);
+            }
+
+            // Déterminer les dates
+            $period = $request->input('period', 'month');
+            $groupBy = $request->input('group_by', 'day');
+            $today = Carbon::today();
+
+            if ($period === 'custom') {
+                $startDate = Carbon::createFromFormat('Y-m-d', $request->input('start_date', $today->format('Y-m-d')));
+                $endDate = Carbon::createFromFormat('Y-m-d', $request->input('end_date', $today->format('Y-m-d')));
+            } else {
+                switch ($period) {
+                    case 'week':
+                        $startDate = $today->copy()->startOfWeek();
+                        $endDate = $today->copy()->endOfWeek();
+                        break;
+                    case 'quarter':
+                        $startDate = $today->copy()->startOfQuarter();
+                        $endDate = $today->copy()->endOfQuarter();
+                        break;
+                    case 'year':
+                        $startDate = $today->copy()->startOfYear();
+                        $endDate = $today->copy()->endOfYear();
+                        break;
+                    case 'month':
+                    default:
+                        $startDate = $today->copy()->startOfMonth();
+                        $endDate = $today->copy()->endOfMonth();
+                }
+            }
+
+            // Récupérer les réservations
+            $reservations = Reservation::where('id_barber', $barber->id_barber)
+                ->whereBetween('reservation_date', [$startDate, $endDate])
+                ->get();
+
+            // Analyser par service
+            $revenueByService = [];
+            foreach ($reservations as $reservation) {
+                $services = $reservation->services ?? collect();
+                foreach ($services as $service) {
+                    $serviceName = $service->name ?? 'Unknown';
+                    if (!isset($revenueByService[$serviceName])) {
+                        $revenueByService[$serviceName] = [
+                            'service_name' => $serviceName,
+                            'total_revenue' => 0,
+                            'count' => 0,
+                            'average_price' => 0,
+                        ];
+                    }
+                    $revenueByService[$serviceName]['total_revenue'] += $reservation->total_price;
+                    $revenueByService[$serviceName]['count']++;
+                }
+            }
+
+            // Calculer moyennes
+            foreach ($revenueByService as &$service) {
+                $service['total_revenue'] = round($service['total_revenue'], 2);
+                $service['average_price'] = $service['count'] > 0 
+                    ? round($service['total_revenue'] / $service['count'], 2)
+                    : 0;
+            }
+
+            // Analyser par période (jour, semaine, mois)
+            $revenueByPeriod = [];
+            
+            if ($groupBy === 'day') {
+                $currentDate = $startDate->copy();
+                while ($currentDate <= $endDate) {
+                    $dayReservations = $reservations->filter(function ($res) use ($currentDate) {
+                        return $res->reservation_date->format('Y-m-d') === $currentDate->format('Y-m-d');
+                    });
+
+                    $revenueByPeriod[] = [
+                        'period' => $currentDate->format('Y-m-d'),
+                        'day_name' => $currentDate->format('l'),
+                        'revenue' => round($dayReservations->sum('total_price'), 2),
+                        'reservations' => $dayReservations->count(),
+                        'completed' => $dayReservations->where('status', 'completed')->count(),
+                    ];
+
+                    $currentDate->addDay();
+                }
+            }
+
+            // Totaux généraux
+            $totalRevenue = $reservations->sum('total_price');
+            $completedRevenue = $reservations->where('status', 'completed')->sum('total_price');
+            $cancelledRevenue = $reservations->where('status', 'cancelled')->sum('total_price');
+
+            $analytics = [
+                'period' => [
+                    'start_date' => $startDate->format('Y-m-d'),
+                    'end_date' => $endDate->format('Y-m-d'),
+                    'type' => $period,
+                    'group_by' => $groupBy,
+                ],
+                'summary' => [
+                    'total_revenue' => round($totalRevenue, 2),
+                    'completed_revenue' => round($completedRevenue, 2),
+                    'cancelled_revenue' => round($cancelledRevenue, 2),
+                    'total_reservations' => $reservations->count(),
+                    'completed_reservations' => $reservations->where('status', 'completed')->count(),
+                    'average_transaction' => $reservations->count() > 0
+                        ? round($totalRevenue / $reservations->count(), 2)
+                        : 0,
+                ],
+                'by_service' => array_values($revenueByService),
+                'by_period' => $revenueByPeriod,
+                'trend' => [
+                    'highest_day' => $revenueByPeriod ? array_reduce($revenueByPeriod, function ($carry, $item) {
+                        return $carry === null || $item['revenue'] > $carry['revenue'] ? $item : $carry;
+                    }) : null,
+                    'lowest_day' => $revenueByPeriod ? array_reduce($revenueByPeriod, function ($carry, $item) {
+                        return $carry === null || $item['revenue'] < $carry['revenue'] ? $item : $carry;
+                    }) : null,
+                ],
+            ];
+
+            return response()->json([
+                'success' => true,
+                'message' => 'Analyses de revenus récupérées avec succès.',
+                'data' => $analytics,
+                'timestamp' => Carbon::now()->format('Y-m-d H:i:s'),
+            ], 200);
+
+        } catch (\Exception $e) {
+            Log::error('Error fetching revenue analytics: ' . $e->getMessage(), [
+                'file' => $e->getFile(),
+                'line' => $e->getLine(),
+            ]);
+
+            return response()->json([
+                'success' => false,
+                'message' => 'Erreur lors de la récupération des analyses de revenus.',
+                'data' => null,
+            ], 500);
+        }
+    }
+
+    /**
+     * Get client analytics with detailed breakdown
+     * 
+     * @param AnalyticsRequest $request
+     * @return JsonResponse
+     */
+    public function getClientAnalytics(AnalyticsRequest $request): JsonResponse
+    {
+        try {
+            $user = auth('sanctum')->user() ?? $request->user();
+
+            if (!$user) {
+                return response()->json([
+                    'success' => false,
+                    'message' => 'Authentification requise.',
+                    'data' => null
+                ], 401);
+            }
+
+            $barber = Barber::where('id_user', $user->id_user)->first();
+
+            if (!$barber) {
+                return response()->json([
+                    'success' => false,
+                    'message' => 'Profil barbier non trouvé.',
+                    'data' => null
+                ], 404);
+            }
+
+            // Déterminer les dates
+            $period = $request->input('period', 'month');
+            $today = Carbon::today();
+
+            if ($period === 'custom') {
+                $startDate = Carbon::createFromFormat('Y-m-d', $request->input('start_date', $today->format('Y-m-d')));
+                $endDate = Carbon::createFromFormat('Y-m-d', $request->input('end_date', $today->format('Y-m-d')));
+            } else {
+                switch ($period) {
+                    case 'week':
+                        $startDate = $today->copy()->startOfWeek();
+                        $endDate = $today->copy()->endOfWeek();
+                        break;
+                    case 'quarter':
+                        $startDate = $today->copy()->startOfQuarter();
+                        $endDate = $today->copy()->endOfQuarter();
+                        break;
+                    case 'year':
+                        $startDate = $today->copy()->startOfYear();
+                        $endDate = $today->copy()->endOfYear();
+                        break;
+                    case 'month':
+                    default:
+                        $startDate = $today->copy()->startOfMonth();
+                        $endDate = $today->copy()->endOfMonth();
+                }
+            }
+
+            // Récupérer les réservations
+            $reservations = Reservation::where('id_barber', $barber->id_barber)
+                ->whereBetween('reservation_date', [$startDate, $endDate])
+                ->with('client')
+                ->get();
+
+            // Analyser par client
+            $clientAnalytics = [];
+            $uniqueClients = $reservations->groupBy('id_client');
+
+            foreach ($uniqueClients as $clientId => $clientReservations) {
+                $client = $clientReservations->first()->client;
+                $clientName = optional($client)->prenom . ' ' . optional($client)->nom;
+                
+                $reviews = Review::where('id_barber', $barber->id_barber)
+                    ->where('id_client', $clientId)
+                    ->get();
+
+                $clientAnalytics[] = [
+                    'client_id' => $clientId,
+                    'client_name' => $clientName,
+                    'total_visits' => $clientReservations->count(),
+                    'completed_visits' => $clientReservations->where('status', 'completed')->count(),
+                    'cancelled_visits' => $clientReservations->where('status', 'cancelled')->count(),
+                    'total_spent' => round($clientReservations->sum('total_price'), 2),
+                    'average_visit' => round($clientReservations->count() > 0 
+                        ? $clientReservations->sum('total_price') / $clientReservations->count() 
+                        : 0, 2),
+                    'loyalty_score' => $clientReservations->where('status', 'completed')->count() * 10,
+                    'reviews' => [
+                        'count' => $reviews->count(),
+                        'average_rating' => $reviews->count() > 0 ? round($reviews->avg('note'), 2) : 0,
+                    ],
+                    'last_visit' => $clientReservations->sortByDesc('reservation_date')->first()?->reservation_date->format('Y-m-d'),
+                ];
+            }
+
+            // Trier par total dépensé
+            usort($clientAnalytics, function ($a, $b) {
+                return $b['total_spent'] <=> $a['total_spent'];
+            });
+
+            // Top clients
+            $topClients = array_slice($clientAnalytics, 0, 10);
+
+            // Statistiques générales
+            $totalClients = count($clientAnalytics);
+            $returningClients = count(array_filter($clientAnalytics, function ($client) {
+                return $client['total_visits'] > 1;
+            }));
+            $newClients = $totalClients - $returningClients;
+
+            $analytics = [
+                'period' => [
+                    'start_date' => $startDate->format('Y-m-d'),
+                    'end_date' => $endDate->format('Y-m-d'),
+                    'type' => $period,
+                ],
+                'summary' => [
+                    'total_unique_clients' => $totalClients,
+                    'new_clients' => $newClients,
+                    'returning_clients' => $returningClients,
+                    'returning_rate' => $totalClients > 0 
+                        ? round(($returningClients / $totalClients) * 100, 2) . '%'
+                        : '0%',
+                    'total_visits' => $reservations->count(),
+                    'average_visits_per_client' => $totalClients > 0
+                        ? round($reservations->count() / $totalClients, 2)
+                        : 0,
+                    'total_revenue' => round($reservations->sum('total_price'), 2),
+                    'average_client_value' => $totalClients > 0
+                        ? round($reservations->sum('total_price') / $totalClients, 2)
+                        : 0,
+                ],
+                'top_clients' => $topClients,
+                'client_retention' => [
+                    'one_time_clients' => count(array_filter($clientAnalytics, function ($client) {
+                        return $client['total_visits'] === 1;
+                    })),
+                    'regular_clients' => count(array_filter($clientAnalytics, function ($client) {
+                        return $client['total_visits'] >= 3;
+                    })),
+                    'vip_clients' => count(array_filter($clientAnalytics, function ($client) {
+                        return $client['total_spent'] >= 200;
+                    })),
+                ],
+            ];
+
+            return response()->json([
+                'success' => true,
+                'message' => 'Analyses clients récupérées avec succès.',
+                'data' => $analytics,
+                'timestamp' => Carbon::now()->format('Y-m-d H:i:s'),
+            ], 200);
+
+        } catch (\Exception $e) {
+            Log::error('Error fetching client analytics: ' . $e->getMessage(), [
+                'file' => $e->getFile(),
+                'line' => $e->getLine(),
+            ]);
+
+            return response()->json([
+                'success' => false,
+                'message' => 'Erreur lors de la récupération des analyses clients.',
                 'data' => null,
             ], 500);
         }
