@@ -476,26 +476,30 @@ class NotificationController extends Controller
                 $data = json_decode($request->data, true);
             }
 
-            $notification = $this->notificationService->createNotification(
-                $user->id_user,
-                $request->type,
-                $request->title,
-                $request->message,
-                $data
-            );
+            // Essayer directement avant d'utiliser le service
+            try {
+                $notification = Notification::create([
+                    'id_user' => $user->id_user,
+                    'type' => $request->type,
+                    'title' => $request->title,
+                    'message' => $request->message,
+                    'data' => $data ? json_encode($data) : null,
+                ]);
 
-            if (!$notification) {
+                return response()->json([
+                    'success' => true,
+                    'message' => 'Notification créée avec succès.',
+                    'data' => $notification,
+                ], 201);
+            } catch (\Exception $directError) {
                 return response()->json([
                     'success' => false,
                     'message' => 'Erreur lors de la création de la notification.',
+                    'error' => $directError->getMessage(),
+                    'file' => $directError->getFile(),
+                    'line' => $directError->getLine(),
                 ], 500);
             }
-
-            return response()->json([
-                'success' => true,
-                'message' => 'Notification créée avec succès.',
-                'data' => $notification,
-            ], 201);
         } catch (\Exception $e) {
             return response()->json([
                 'success' => false,
