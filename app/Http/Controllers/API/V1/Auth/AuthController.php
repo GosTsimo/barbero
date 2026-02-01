@@ -584,7 +584,6 @@ class AuthController extends Controller
             return response()->json([
                 'success' => true,
                 'message' => 'Un email de réinitialisation a été envoyé',
-                'debug' => config('app.debug') ? $debugLogs : [],
                 'data' => []
             ], 200);
 
