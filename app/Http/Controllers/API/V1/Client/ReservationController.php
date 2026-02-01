@@ -12,8 +12,10 @@ use App\Http\Requests\API\V1\CheckAvailabilityRequest;
 use App\Http\Requests\API\V1\GetSlotsRequest;
 use App\Http\Requests\API\V1\GetAvailableBarbersRequest;
 use App\Http\Requests\API\V1\ValidatePromoRequest;
+use App\Http\Requests\API\V1\CreateWalkInRequest;
 use App\Models\Reservation;
 use App\Models\Service;
+use App\Models\Client;
 use App\Models\AuditLog;
 use Illuminate\Support\Facades\DB;
 use Carbon\Carbon;
@@ -1292,6 +1294,132 @@ class ReservationController extends Controller
             return response()->json([
                 'success' => false,
                 'message' => 'Erreur lors de la récupération des réservations passées',
+                'error' => $e->getMessage(),
+            ], 500);
+        }
+    }
+
+    /**
+     * Créer une réservation walk-in (client sans rendez-vous préalable)
+     *
+     * @param CreateWalkInRequest $request
+     * @return \Illuminate\Http\JsonResponse
+     */
+    public function createWalkIn(CreateWalkInRequest $request)
+    {
+        DB::beginTransaction();
+
+        try {
+            $salonId = $request->input('id_salon');
+            $barberId = $request->input('id_barber');
+            $services = $request->input('services');
+            $clientName = $request->input('client_name');
+            $clientPhone = $request->input('client_phone');
+            $clientEmail = $request->input('client_email');
+            $notes = $request->input('notes');
+            $totalPrice = $request->input('total_price');
+
+            // Vérifier que le barbier appartient au salon
+            $barber = DB::table('barbers')
+                ->where('id_barber', $barberId)
+                ->where('id_salon', $salonId)
+                ->first();
+
+            if (!$barber) {
+                DB::rollBack();
+                return response()->json([
+                    'success' => false,
+                    'message' => 'Le barbier n\'appartient pas à ce salon',
+                ], 422);
+            }
+
+            // Créer ou récupérer le client walk-in
+            $client = Client::firstOrCreate(
+                [
+                    'phone' => $clientPhone,
+                ],
+                [
+                    'name' => $clientName,
+                    'email' => $clientEmail,
+                    'is_guest' => true, // Marqué comme client walk-in/invité
+                    'phone' => $clientPhone,
+                ]
+            );
+
+            // Calculer la durée totale et le prix si nécessaire
+            $totalDuration = Service::whereIn('id_service', $services)
+                ->sum('duration_minutes');
+
+            if (!$totalPrice) {
+                $totalPrice = Service::whereIn('id_service', $services)
+                    ->sum('price');
+            }
+
+            // Créer la réservation walk-in avec date/heure actuelles
+            $reservation = Reservation::create([
+                'id_client' => $client->id_clients,
+                'id_salon' => $salonId,
+                'id_barber' => $barberId,
+                'reservation_date' => now()->format('Y-m-d'),
+                'start_time' => now()->format('H:i'),
+                'end_time' => now()->addMinutes($totalDuration)->format('H:i'),
+                'total_price' => $totalPrice,
+                'status' => 'confirmed', // Les walk-ins sont confirmés immédiatement
+                'notes' => $notes,
+                'is_walk_in' => true, // Marqué comme walk-in
+                'source' => 'walk-in', // Source de la réservation
+                'reminder_enabled' => false, // Pas de rappel pour les walk-ins
+                'created_at' => now(),
+                'updated_at' => now(),
+            ]);
+
+            // Attacher les services
+            $reservation->services()->sync($services);
+
+            // Enregistrer l'utilisation des services (pour les statistiques)
+            foreach ($services as $serviceId) {
+                DB::table('reservation_service_items')->insert([
+                    'id_reservation' => $reservation->id_reservation,
+                    'id_service' => $serviceId,
+                    'id_barber' => $barberId,
+                    'price_at_booking' => Service::find($serviceId)->price,
+                    'duration_at_booking' => Service::find($serviceId)->duration_minutes,
+                    'status' => 'confirmed',
+                    'start_time' => now()->format('H:i'),
+                    'created_at' => now(),
+                    'updated_at' => now(),
+                ]);
+            }
+
+            // Log audit
+            AuditLog::create([
+                'id_user' => auth('sanctum')->id() ?? null, // Pour un utilisateur ou null si invité
+                'action' => 'create_walk_in',
+                'model_type' => 'Reservation',
+                'model_id' => $reservation->id_reservation,
+                'old_values' => null,
+                'new_values' => json_encode([
+                    'reservation' => $reservation->toArray(),
+                    'client_name' => $clientName,
+                    'is_walk_in' => true,
+                ]),
+                'ip_address' => $this->getClientIp(),
+                'user_agent' => request()->userAgent(),
+            ]);
+
+            DB::commit();
+
+            return response()->json([
+                'success' => true,
+                'message' => 'Réservation walk-in créée avec succès',
+                'data' => $this->formatReservation($reservation->load(['salon', 'barber', 'services', 'client'])),
+            ], 201);
+
+        } catch (\Exception $e) {
+            DB::rollBack();
+            return response()->json([
+                'success' => false,
+                'message' => 'Erreur lors de la création de la réservation walk-in',
                 'error' => $e->getMessage(),
             ], 500);
         }

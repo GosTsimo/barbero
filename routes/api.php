@@ -146,6 +146,11 @@ Route::prefix('v1/client')->name('v1.client.')->middleware(\App\Http\Middleware\
         ->middleware('throttle:protected')
         ->name('reschedule-reservation');
 
+    // Walk-in Management - Gestion des walk-ins
+    Route::post('/reservations/walk-in', [ReservationController::class, 'createWalkIn'])
+        ->middleware('throttle:protected')
+        ->name('create-walk-in');
+
     // Availability & Booking - Vérification de disponibilité et réservation
     Route::post('/check-availability', [ReservationController::class, 'checkAvailability'])
         ->middleware('throttle:protected')
