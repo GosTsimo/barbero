@@ -77,9 +77,12 @@ class AuthController extends Controller
                     default => 'web'
                 };
                 
+                // Générer device_id s'il n'est pas fourni
+                $deviceId = $request->input('device_id', Str::uuid()->toString());
+                
                 $user->user_devices()->create([
                     'device_type' => $deviceType,
-                    'device_id' => $request->input('device_id'),
+                    'device_id' => $deviceId,
                     'expo_push_token' => $request->input('device_token'),
                     'last_active' => now(),
                 ]);
@@ -416,8 +419,11 @@ class AuthController extends Controller
                     default => 'web'
                 };
                 
+                // Générer device_id s'il n'est pas fourni
+                $deviceId = $request->input('device_id', Str::uuid()->toString());
+                
                 $user->user_devices()->updateOrCreate(
-                    ['device_id' => $request->input('device_id')],
+                    ['device_id' => $deviceId],
                     [
                         'expo_push_token' => $request->input('device_token'),
                         'device_type' => $deviceType,
