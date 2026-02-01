@@ -354,17 +354,17 @@ Route::middleware('auth:sanctum')->group(function () {
             Route::get('/{barberId}/portfolio', [\App\Http\Controllers\BarberController::class, 'getPortfolio'])->where('barberId', '[0-9]+')->name('portfolio');
         });
 
-        // Routes pour le dashboard du coiffeur
-        Route::get('/barber/dashboard', [\App\Http\Controllers\BarberController::class, 'getDashboard'])
-            ->name('barber.dashboard');
-
-        // Dashboard Stats for Barber
-        Route::get('/barber/dashboard/stats', [\App\Http\Controllers\API\V1\Barber\DashboardController::class, 'getDashboardStats'])
-            ->middleware('throttle:protected')
-            ->name('barber.dashboard.stats');
-
-        // Routes pour les rendez-vous du coiffeur
+        // Routes pour les rendez-vous du coiffeur et dashboard
         Route::prefix('barber')->name('barber.')->group(function () {
+            // Dashboard basique
+            Route::get('/dashboard', [\App\Http\Controllers\BarberController::class, 'getDashboard'])
+                ->name('dashboard');
+            
+            // Dashboard Stats
+            Route::get('/dashboard/stats', [\App\Http\Controllers\API\V1\Barber\DashboardController::class, 'getDashboardStats'])
+                ->name('dashboard.stats');
+            
+            // Services et rendez-vous
             Route::get('/services', [\App\Http\Controllers\BarberController::class, 'getMyServices'])->name('services');
             Route::get('/appointments', [\App\Http\Controllers\BarberController::class, 'getAppointments'])->name('appointments');
             Route::get('/clients', [\App\Http\Controllers\BarberController::class, 'getClients'])->name('clients');
