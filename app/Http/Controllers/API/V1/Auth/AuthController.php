@@ -193,16 +193,20 @@ class AuthController extends Controller
      */
     private function assignClientRole(User $user): void
     {
-        $clientRole = Role::where('name', 'client')->first();
+        $clientRole = Role::where('slug', 'client')->first();
         
         if ($clientRole) {
-            $user->roles()->attach($clientRole->id, [
+            DB::table('role_user')->insert([
+                'id_user' => $user->id_user,
+                'id_role' => $clientRole->id_role,
                 'assigned_at' => now(),
-                'assigned_by' => null, // Système
+                'assigned_by' => null,
                 'is_active' => 1,
+                'created_at' => now(),
+                'updated_at' => now(),
             ]);
         } else {
-            Log::warning('Client role not found in roles table');
+            throw new \Exception('Client role not found in roles table');
         }
     }
 
@@ -215,18 +219,15 @@ class AuthController extends Controller
      */
     private function createUserPreferences(User $user, RegisterRequest $request): void
     {
-        try {
-            $user->user_preference()->create([
-                'notifications' => 1,
-                'email_updates' => 1,
-                'sms_reminders' => 0,
-                'promotional_offers' => 1,
-                'theme_mode' => 'light',
-                'timezone' => $request->input('timezone', 'Africa/Casablanca'),
-            ]);
-        } catch (\Exception $e) {
-            Log::warning('Failed to create user preferences: ' . $e->getMessage());
-        }
+        UserPreference::create([
+            'id_user' => $user->id_user,
+            'notifications' => 1,
+            'email_updates' => 1,
+            'sms_reminders' => 0,
+            'promotional_offers' => 1,
+            'theme_mode' => 'light',
+            'timezone' => $request->input('timezone', 'Africa/Casablanca'),
+        ]);
     }
 
     /**
@@ -237,19 +238,15 @@ class AuthController extends Controller
      */
     private function createSecuritySettings(User $user): void
     {
-        try {
-            SecuritySetting::create([
-                'id_user' => $user->id_user,
-                'two_factor_enabled' => 0,
-                'two_factor_method' => null,
-                'login_notifications' => 1,
-                'profile_public' => 0,
-                'show_phone' => 0,
-                'show_email' => 0,
-            ]);
-        } catch (\Exception $e) {
-            Log::warning('Failed to create security settings: ' . $e->getMessage());
-        }
+        SecuritySetting::create([
+            'id_user' => $user->id_user,
+            'two_factor_enabled' => 0,
+            'two_factor_method' => null,
+            'login_notifications' => 1,
+            'profile_public' => 0,
+            'show_phone' => 0,
+            'show_email' => 0,
+        ]);
     }
 
     /**
@@ -298,20 +295,16 @@ class AuthController extends Controller
      */
     private function logAuditTrail(?User $user, string $action, string $description, array $metadata = []): void
     {
-        try {
-            AuditLog::create([
-                'id_user' => $user?->id_user,
-                'table_name' => 'users',
-                'record_id' => $user?->id_user,
-                'action' => $action,
-                'description' => $description,
-                'ip_address' => request()->ip(),
-                'user_agent' => request()->userAgent(),
-                'additional_metadata' => json_encode($metadata),
-            ]);
-        } catch (\Exception $e) {
-            Log::warning('Failed to log audit trail: ' . $e->getMessage());
-        }
+        AuditLog::create([
+            'id_user' => $user?->id_user,
+            'table_name' => 'users',
+            'record_id' => $user?->id_user,
+            'action' => $action,
+            'description' => $description,
+            'ip_address' => request()->ip(),
+            'user_agent' => request()->userAgent(),
+            'additional_metadata' => json_encode($metadata),
+        ]);
     }
 
     /**
@@ -324,24 +317,20 @@ class AuthController extends Controller
      */
     private function logActivity(User $user, string $action, string $description): void
     {
-        try {
-            ActivityLog::create([
-                'log_name' => 'auth',
-                'description' => $description,
-                'causer_type' => User::class,
-                'causer_id' => $user->id_user,
-                'subject_type' => User::class,
-                'subject_id' => $user->id_user,
-                'ip_address' => request()->ip(),
-                'user_agent' => request()->userAgent(),
-                'properties' => json_encode([
-                    'action' => $action,
-                    'timestamp' => now(),
-                ]),
-            ]);
-        } catch (\Exception $e) {
-            Log::warning('Failed to log activity: ' . $e->getMessage());
-        }
+        ActivityLog::create([
+            'log_name' => 'auth',
+            'description' => $description,
+            'causer_type' => User::class,
+            'causer_id' => $user->id_user,
+            'subject_type' => User::class,
+            'subject_id' => $user->id_user,
+            'ip_address' => request()->ip(),
+            'user_agent' => request()->userAgent(),
+            'properties' => json_encode([
+                'action' => $action,
+                'timestamp' => now(),
+            ]),
+        ]);
     }
 
     /**
