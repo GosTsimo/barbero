@@ -58,6 +58,10 @@ Route::prefix('v1/auth')->name('v1.auth.')->group(function () {
     });
 });
 
+// Routes alias pour compatibilité (web)
+Route::name('login')->get('/login', function () {
+    return response()->json(['message' => 'Use POST /api/v1/auth/login'], 405);
+});
 // Routes publiques (sans authentification) - LEGACY (ancien format, à conserver pour compatibilité)
 Route::post('/auth/register', [AuthController::class, 'register'])
     ->middleware('throttle:register');
