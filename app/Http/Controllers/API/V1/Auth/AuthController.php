@@ -542,10 +542,16 @@ class AuthController extends Controller
             
             $debugLogs[] = "🟡 FORGOT PASSWORD: Token stored in database";
 
-            // Construire l'URL de réinitialisation
-            $resetUrl = url('/password-reset?token=' . $resetToken . '&email=' . urlencode($user->email));
+            // Construire l'URL de réinitialisation (Deep link pour app mobile)
+            // Format: barbero://password-reset?token=XXX&email=XXX
+            // ou fallback web: https://barbero.app/password-reset?token=XXX&email=XXX
+            $deepLink = 'barbero://password-reset?token=' . $resetToken . '&email=' . urlencode($user->email);
+            $webFallback = 'https://barbero.app/password-reset?token=' . $resetToken . '&email=' . urlencode($user->email);
             
-            $debugLogs[] = "🟡 FORGOT PASSWORD: Reset URL constructed";
+            // Pour l'email, utiliser le deep link qui sera capté par l'app mobile
+            $resetUrl = $webFallback; // Fallback si l'app n'est pas installée
+            
+            $debugLogs[] = "🟡 FORGOT PASSWORD: Reset URL constructed | deepLink: $deepLink";
 
             // Envoyer l'email de réinitialisation
             try {
