@@ -39,7 +39,7 @@ Route::prefix('v1/auth')->name('v1.auth.')->group(function () {
     //     ->name('reset-password');
 
     // Routes protégées (avec authentification Sanctum)
-    Route::middleware('auth:sanctum')->group(function () {
+    Route::middleware(['auth:sanctum', \App\Http\Middleware\ApiUnauthenticated::class])->group(function () {
         Route::post('/logout', [AuthController::class, 'logout'])
             ->name('logout');
         Route::post('/change-password', [AuthController::class, 'changePassword'])
