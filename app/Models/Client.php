@@ -65,10 +65,13 @@ class Client extends Model
 	protected $fillable = [
 		'id_user',
 		'is_guest',
+		'gender',
 		'hair_type',
 		'beard_type',
 		'preferences',
 		'date_of_birth',
+		'preferred_service',
+		'profile_picture_url',
 		'address',
 		'city',
 		'country',
