@@ -11,6 +11,7 @@ use App\Models\ActivityLog;
 use App\Models\Role;
 use App\Models\UserPreference;
 use App\Models\SecuritySetting;
+use App\Models\PasswordResetToken;
 use App\Http\Requests\API\V1\RegisterRequest;
 use App\Http\Requests\API\V1\LoginRequest;
 use App\Http\Requests\API\V1\ForgotPasswordRequest;
@@ -513,15 +514,13 @@ class AuthController extends Controller
             $resetToken = Str::random(60);
             $hashedToken = Hash::make($resetToken);
 
-            // Stocker le token dans la BD (on utilise password_hash pour le stocker)
-            // Pour l'instant, on utilise une table simple
-            DB::table('password_reset_tokens')->updateOrCreate(
-                ['email' => $user->email],
-                [
-                    'token' => $hashedToken,
-                    'created_at' => now(),
-                ]
-            );
+            // Stocker le token dans la BD
+            DB::table('password_reset_tokens')->where('email', $user->email)->delete();
+            DB::table('password_reset_tokens')->insert([
+                'email' => $user->email,
+                'token' => $hashedToken,
+                'created_at' => now(),
+            ]);
 
             // TODO: Envoyer email avec lien de réinitialisation
             // Mail::send('emails.reset-password', [
