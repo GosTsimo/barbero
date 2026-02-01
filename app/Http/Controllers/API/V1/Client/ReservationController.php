@@ -1023,4 +1023,277 @@ class ReservationController extends Controller
             ], 500);
         }
     }
+
+    /**
+     * Obtenir l'historique complet des réservations
+     *
+     * @return \Illuminate\Http\JsonResponse
+     */
+    public function getReservationHistory()
+    {
+        try {
+            $userId = auth('sanctum')->id();
+            $page = request()->input('page', 1);
+            $perPage = request()->input('per_page', 15);
+            $sortBy = request()->input('sort_by', 'newest');
+
+            $query = Reservation::where('id_user', $userId)
+                ->with(['salon', 'barber', 'services', 'client']);
+
+            // Appliquer le tri
+            switch ($sortBy) {
+                case 'oldest':
+                    $query->orderBy('created_at', 'asc');
+                    break;
+                case 'date_asc':
+                    $query->orderBy('reservation_date', 'asc');
+                    break;
+                case 'date_desc':
+                    $query->orderBy('reservation_date', 'desc');
+                    break;
+                case 'newest':
+                default:
+                    $query->orderBy('created_at', 'desc');
+                    break;
+            }
+
+            $reservations = $query->paginate($perPage);
+
+            // Compter les réservations par statut
+            $allReservations = Reservation::where('id_user', $userId)->get();
+            $statusCounts = [
+                'pending' => $allReservations->where('status', 'pending')->count(),
+                'confirmed' => $allReservations->where('status', 'confirmed')->count(),
+                'completed' => $allReservations->where('status', 'completed')->count(),
+                'cancelled' => $allReservations->where('status', 'cancelled')->count(),
+                'no_show' => $allReservations->where('status', 'no_show')->count(),
+                'rescheduled' => $allReservations->where('status', 'rescheduled')->count(),
+            ];
+
+            return response()->json([
+                'success' => true,
+                'message' => 'Historique des réservations récupéré avec succès',
+                'data' => $this->formatReservations($reservations->items()),
+                'statistics' => [
+                    'total_reservations' => $allReservations->count(),
+                    'status_breakdown' => $statusCounts,
+                    'total_spent' => $allReservations->sum('total_price'),
+                ],
+                'pagination' => [
+                    'total' => $reservations->total(),
+                    'per_page' => $reservations->perPage(),
+                    'current_page' => $reservations->currentPage(),
+                    'last_page' => $reservations->lastPage(),
+                ],
+            ]);
+
+        } catch (\Exception $e) {
+            return response()->json([
+                'success' => false,
+                'message' => 'Erreur lors de la récupération de l\'historique',
+                'error' => $e->getMessage(),
+            ], 500);
+        }
+    }
+
+    /**
+     * Obtenir les réservations à venir
+     *
+     * @return \Illuminate\Http\JsonResponse
+     */
+    public function getUpcomingReservations()
+    {
+        try {
+            $userId = auth('sanctum')->id();
+            $page = request()->input('page', 1);
+            $perPage = request()->input('per_page', 15);
+            $daysAhead = request()->input('days_ahead', 90);
+
+            // Vérifier et valider daysAhead
+            if (!is_numeric($daysAhead) || $daysAhead < 1 || $daysAhead > 365) {
+                $daysAhead = 90;
+            }
+
+            $endDate = now()->addDays($daysAhead);
+
+            $reservations = Reservation::where('id_user', $userId)
+                ->where('reservation_date', '>=', now()->format('Y-m-d'))
+                ->where('reservation_date', '<=', $endDate->format('Y-m-d'))
+                ->whereIn('status', ['pending', 'confirmed'])
+                ->with(['salon', 'barber', 'services', 'client'])
+                ->orderBy('reservation_date', 'asc')
+                ->orderBy('start_time', 'asc')
+                ->paginate($perPage);
+
+            if ($reservations->isEmpty()) {
+                return response()->json([
+                    'success' => true,
+                    'message' => 'Aucune réservation à venir',
+                    'data' => [],
+                    'pagination' => [
+                        'total' => 0,
+                        'per_page' => $perPage,
+                        'current_page' => $page,
+                        'last_page' => 0,
+                    ],
+                ], 200);
+            }
+
+            // Calculer le nombre de jours avant chaque réservation
+            $formatted = array_map(function ($reservation) {
+                $formatted = $this->formatReservation($reservation);
+                $reservationDateTime = Carbon::createFromFormat(
+                    'Y-m-d H:i',
+                    $reservation->reservation_date . ' ' . $reservation->start_time
+                );
+                $formatted['days_until'] = now()->diffInDays($reservationDateTime, false);
+                $formatted['hours_until'] = now()->diffInHours($reservationDateTime, false);
+                return $formatted;
+            }, $reservations->items());
+
+            return response()->json([
+                'success' => true,
+                'message' => 'Réservations à venir récupérées avec succès',
+                'data' => $formatted,
+                'pagination' => [
+                    'total' => $reservations->total(),
+                    'per_page' => $reservations->perPage(),
+                    'current_page' => $reservations->currentPage(),
+                    'last_page' => $reservations->lastPage(),
+                ],
+            ]);
+
+        } catch (\Exception $e) {
+            return response()->json([
+                'success' => false,
+                'message' => 'Erreur lors de la récupération des réservations à venir',
+                'error' => $e->getMessage(),
+            ], 500);
+        }
+    }
+
+    /**
+     * Obtenir les réservations passées
+     *
+     * @return \Illuminate\Http\JsonResponse
+     */
+    public function getPastReservations()
+    {
+        try {
+            $userId = auth('sanctum')->id();
+            $page = request()->input('page', 1);
+            $perPage = request()->input('per_page', 15);
+            $sortBy = request()->input('sort_by', 'newest');
+
+            $query = Reservation::where('id_user', $userId)
+                ->where(function ($q) {
+                    $q->where('reservation_date', '<', now()->format('Y-m-d'))
+                        ->orWhere(function ($q2) {
+                            $q2->where('reservation_date', '=', now()->format('Y-m-d'))
+                                ->where('start_time', '<', now()->format('H:i'));
+                        });
+                })
+                ->with(['salon', 'barber', 'services', 'client', 'reviews']);
+
+            // Appliquer le tri
+            switch ($sortBy) {
+                case 'oldest':
+                    $query->orderBy('reservation_date', 'asc');
+                    break;
+                case 'rating':
+                    $query->leftJoin('reviews', 'reservations.id_reservation', '=', 'reviews.id_reservation')
+                        ->select('reservations.*', 'reviews.rating')
+                        ->orderByRaw('reviews.rating DESC NULLS LAST');
+                    break;
+                case 'newest':
+                default:
+                    $query->orderBy('reservation_date', 'desc');
+                    break;
+            }
+
+            $reservations = $query->paginate($perPage);
+
+            if ($reservations->isEmpty()) {
+                return response()->json([
+                    'success' => true,
+                    'message' => 'Aucune réservation passée',
+                    'data' => [],
+                    'pagination' => [
+                        'total' => 0,
+                        'per_page' => $perPage,
+                        'current_page' => $page,
+                        'last_page' => 0,
+                    ],
+                ], 200);
+            }
+
+            // Ajouter les informations d'avis
+            $formatted = array_map(function ($reservation) {
+                $formatted = $this->formatReservation($reservation);
+                $review = DB::table('reviews')
+                    ->where('id_reservation', $reservation->id_reservation)
+                    ->first();
+
+                $formatted['review'] = $review ? [
+                    'id' => $review->id_review,
+                    'rating' => $review->rating,
+                    'comment' => $review->comment,
+                    'created_at' => $review->created_at,
+                ] : null;
+
+                // Ajouter les jours écoulés depuis la réservation
+                $reservationDateTime = Carbon::createFromFormat(
+                    'Y-m-d H:i',
+                    $reservation->reservation_date . ' ' . $reservation->start_time
+                );
+                $formatted['days_since'] = $reservationDateTime->diffInDays(now());
+
+                return $formatted;
+            }, $reservations->items());
+
+            // Statistiques pour les réservations passées
+            $allPastReservations = Reservation::where('id_user', $userId)
+                ->where(function ($q) {
+                    $q->where('reservation_date', '<', now()->format('Y-m-d'))
+                        ->orWhere(function ($q2) {
+                            $q2->where('reservation_date', '=', now()->format('Y-m-d'))
+                                ->where('start_time', '<', now()->format('H:i'));
+                        });
+                })
+                ->get();
+
+            $reviewedCount = DB::table('reviews')
+                ->whereIn('id_reservation', $allPastReservations->pluck('id_reservation'))
+                ->count();
+
+            return response()->json([
+                'success' => true,
+                'message' => 'Réservations passées récupérées avec succès',
+                'data' => $formatted,
+                'statistics' => [
+                    'total_past_reservations' => $allPastReservations->count(),
+                    'completed' => $allPastReservations->where('status', 'completed')->count(),
+                    'cancelled' => $allPastReservations->where('status', 'cancelled')->count(),
+                    'no_show' => $allPastReservations->where('status', 'no_show')->count(),
+                    'reviewed_count' => $reviewedCount,
+                    'average_rating' => DB::table('reviews')
+                        ->whereIn('id_reservation', $allPastReservations->pluck('id_reservation'))
+                        ->avg('rating'),
+                ],
+                'pagination' => [
+                    'total' => $reservations->total(),
+                    'per_page' => $reservations->perPage(),
+                    'current_page' => $reservations->currentPage(),
+                    'last_page' => $reservations->lastPage(),
+                ],
+            ]);
+
+        } catch (\Exception $e) {
+            return response()->json([
+                'success' => false,
+                'message' => 'Erreur lors de la récupération des réservations passées',
+                'error' => $e->getMessage(),
+            ], 500);
+        }
+    }
 }
