@@ -134,6 +134,26 @@ Route::prefix('v1/salons')->name('v1.salons.')->group(function () {
     Route::get('/search', [SalonController::class, 'searchSalons'])
         ->middleware('throttle:public')
         ->name('search');
+    
+    // Salon Details Routes
+    Route::get('/{salonId}', [SalonController::class, 'getSalonDetails'])
+        ->middleware('throttle:public')
+        ->name('details');
+    Route::get('/{salonId}/services', [SalonController::class, 'getSalonServices'])
+        ->middleware('throttle:public')
+        ->name('services');
+    Route::get('/{salonId}/barbers', [SalonController::class, 'getSalonBarbers'])
+        ->middleware('throttle:public')
+        ->name('barbers');
+    Route::get('/{salonId}/reviews', [SalonController::class, 'getSalonReviews'])
+        ->middleware('throttle:public')
+        ->name('reviews');
+    Route::get('/{salonId}/portfolio', [SalonController::class, 'getSalonPortfolio'])
+        ->middleware('throttle:public')
+        ->name('portfolio');
+    Route::get('/{salonId}/availability', [SalonController::class, 'getSalonAvailability'])
+        ->middleware('throttle:public')
+        ->name('availability');
 });
 
 // Routes publiques (sans authentification) - LEGACY (ancien format, à conserver pour compatibilité)

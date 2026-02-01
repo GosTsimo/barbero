@@ -4,8 +4,15 @@ namespace App\Http\Controllers\API\V1\Client;
 
 use App\Http\Controllers\Controller;
 use App\Models\Salon;
+use App\Models\Service;
+use App\Models\Barber;
+use App\Models\Review;
+use App\Models\ClientGallery;
+use App\Models\BarberAvailability;
 use App\Http\Requests\API\V1\ListSalonsRequest;
 use App\Http\Requests\API\V1\SearchSalonsRequest;
+use App\Http\Requests\API\V1\ListReviewsRequest;
+use App\Http\Requests\API\V1\AvailabilityRequest;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Log;
 
@@ -230,5 +237,391 @@ class SalonController extends Controller
             'created_at' => $salon->created_at,
             'updated_at' => $salon->updated_at,
         ];
+    }
+
+    /**
+     * Obtenir les détails complets d'un salon
+     * 
+     * @param int $salonId
+     * @return \Illuminate\Http\JsonResponse
+     */
+    public function getSalonDetails($salonId)
+    {
+        try {
+            $salon = Salon::where('id_salon', $salonId)
+                ->where('is_active', true)
+                ->where('status', 'active')
+                ->first();
+
+            if (!$salon) {
+                return response()->json([
+                    'success' => false,
+                    'message' => 'Salon non trouvé'
+                ], 404);
+            }
+
+            return response()->json([
+                'success' => true,
+                'message' => 'Détails du salon récupérés avec succès',
+                'data' => $this->formatSalon($salon)
+            ], 200);
+
+        } catch (\Exception $e) {
+            Log::error('Get salon details error: ' . $e->getMessage());
+
+            return response()->json([
+                'success' => false,
+                'message' => 'Erreur lors de la récupération des détails du salon',
+                'error' => $e->getMessage()
+            ], 500);
+        }
+    }
+
+    /**
+     * Obtenir les services d'un salon
+     * 
+     * @param int $salonId
+     * @return \Illuminate\Http\JsonResponse
+     */
+    public function getSalonServices($salonId)
+    {
+        try {
+            $salon = Salon::where('id_salon', $salonId)
+                ->where('is_active', true)
+                ->where('status', 'active')
+                ->first();
+
+            if (!$salon) {
+                return response()->json([
+                    'success' => false,
+                    'message' => 'Salon non trouvé'
+                ], 404);
+            }
+
+            $services = Service::where('id_salon', $salonId)
+                ->where('is_active', true)
+                ->with('service_category')
+                ->orderBy('popularity_score', 'desc')
+                ->get();
+
+            return response()->json([
+                'success' => true,
+                'message' => 'Services du salon récupérés avec succès',
+                'data' => $services->map(function ($service) {
+                    return [
+                        'id' => $service->id_service,
+                        'name' => $service->name,
+                        'description' => $service->description,
+                        'duration' => $service->duration,
+                        'price' => $service->price,
+                        'gender_target' => $service->gender_target,
+                        'skill_level_required' => $service->skill_level_required,
+                        'category' => $service->service_category ? [
+                            'id' => $service->service_category->id_category,
+                            'name' => $service->service_category->name,
+                        ] : null,
+                        'popularity_score' => $service->popularity_score,
+                    ];
+                })->toArray()
+            ], 200);
+
+        } catch (\Exception $e) {
+            Log::error('Get salon services error: ' . $e->getMessage());
+
+            return response()->json([
+                'success' => false,
+                'message' => 'Erreur lors de la récupération des services',
+                'error' => $e->getMessage()
+            ], 500);
+        }
+    }
+
+    /**
+     * Obtenir les barbiers d'un salon
+     * 
+     * @param int $salonId
+     * @return \Illuminate\Http\JsonResponse
+     */
+    public function getSalonBarbers($salonId)
+    {
+        try {
+            $salon = Salon::where('id_salon', $salonId)
+                ->where('is_active', true)
+                ->where('status', 'active')
+                ->first();
+
+            if (!$salon) {
+                return response()->json([
+                    'success' => false,
+                    'message' => 'Salon non trouvé'
+                ], 404);
+            }
+
+            $barbers = Barber::where('id_salon', $salonId)
+                ->where('status', 'active')
+                ->with('user', 'services')
+                ->orderBy('average_rating', 'desc')
+                ->get();
+
+            return response()->json([
+                'success' => true,
+                'message' => 'Barbiers du salon récupérés avec succès',
+                'data' => $barbers->map(function ($barber) {
+                    return [
+                        'id' => $barber->id_barber,
+                        'name' => $barber->user ? $barber->user->name : 'N/A',
+                        'biography' => $barber->biography,
+                        'specialization' => $barber->specialization,
+                        'years_of_experience' => $barber->years_of_experience,
+                        'average_rating' => $barber->average_rating,
+                        'number_of_reviews' => $barber->number_of_reviews,
+                        'is_owner' => $barber->is_owner,
+                        'walk_in_enabled' => $barber->walk_in_enabled,
+                        'services_count' => $barber->services->count(),
+                    ];
+                })->toArray()
+            ], 200);
+
+        } catch (\Exception $e) {
+            Log::error('Get salon barbers error: ' . $e->getMessage());
+
+            return response()->json([
+                'success' => false,
+                'message' => 'Erreur lors de la récupération des barbiers',
+                'error' => $e->getMessage()
+            ], 500);
+        }
+    }
+
+    /**
+     * Obtenir les avis d'un salon
+     * 
+     * @param int $salonId
+     * @param ListReviewsRequest $request
+     * @return \Illuminate\Http\JsonResponse
+     */
+    public function getSalonReviews($salonId, ListReviewsRequest $request)
+    {
+        try {
+            $salon = Salon::where('id_salon', $salonId)
+                ->where('is_active', true)
+                ->where('status', 'active')
+                ->first();
+
+            if (!$salon) {
+                return response()->json([
+                    'success' => false,
+                    'message' => 'Salon non trouvé'
+                ], 404);
+            }
+
+            $page = $request->input('page', 1);
+            $perPage = $request->input('per_page', 15);
+            $sortBy = $request->input('sort_by', 'newest');
+
+            // Construire la requête
+            $query = Review::where('id_salon', $salonId)
+                ->where('is_visible', true)
+                ->with('client', 'barber', 'review_photos');
+
+            // Filtrer par note si fournie
+            if ($request->has('min_rating') && is_numeric($request->min_rating)) {
+                $query->where('rating', '>=', $request->min_rating);
+            }
+            if ($request->has('max_rating') && is_numeric($request->max_rating)) {
+                $query->where('rating', '<=', $request->max_rating);
+            }
+
+            // Filtrer par avis vérifiés
+            if ($request->has('verified_only') && $request->verified_only) {
+                $query->where('is_verified', true);
+            }
+
+            // Appliquer le tri
+            switch ($sortBy) {
+                case 'oldest':
+                    $query->orderBy('created_at', 'asc');
+                    break;
+                case 'rating_high':
+                    $query->orderBy('rating', 'desc');
+                    break;
+                case 'rating_low':
+                    $query->orderBy('rating', 'asc');
+                    break;
+                case 'helpful':
+                    $query->orderBy('helpful_count', 'desc');
+                    break;
+                default:
+                    $query->orderBy('created_at', 'desc');
+            }
+
+            // Paginer
+            $reviews = $query->paginate($perPage, ['*'], 'page', $page);
+
+            return response()->json([
+                'success' => true,
+                'message' => 'Avis du salon récupérés avec succès',
+                'data' => $reviews->map(function ($review) {
+                    return [
+                        'id' => $review->id_review,
+                        'rating' => $review->rating,
+                        'service_rating' => $review->service_rating,
+                        'cleanliness_rating' => $review->cleanliness_rating,
+                        'ambiance_rating' => $review->ambiance_rating,
+                        'staff_rating' => $review->staff_rating,
+                        'comment' => $review->comment,
+                        'is_verified' => $review->is_verified,
+                        'helpful_count' => $review->helpful_count,
+                        'client_name' => $review->client ? ($review->client->isGuest() ? 'Guest' : ($review->client->user ? $review->client->user->name : 'N/A')) : 'N/A',
+                        'barber_name' => $review->barber ? $review->barber->user->name : null,
+                        'photos' => $review->review_photos->map(fn($photo) => [
+                            'url' => $photo->photo_url,
+                            'caption' => $photo->caption,
+                        ])->toArray(),
+                        'created_at' => $review->created_at,
+                    ];
+                })->toArray(),
+                'pagination' => [
+                    'total' => $reviews->total(),
+                    'per_page' => $reviews->perPage(),
+                    'current_page' => $reviews->currentPage(),
+                    'last_page' => $reviews->lastPage(),
+                ]
+            ], 200);
+
+        } catch (\Exception $e) {
+            Log::error('Get salon reviews error: ' . $e->getMessage());
+
+            return response()->json([
+                'success' => false,
+                'message' => 'Erreur lors de la récupération des avis',
+                'error' => $e->getMessage()
+            ], 500);
+        }
+    }
+
+    /**
+     * Obtenir le portfolio (galerie) d'un salon
+     * 
+     * @param int $salonId
+     * @return \Illuminate\Http\JsonResponse
+     */
+    public function getSalonPortfolio($salonId)
+    {
+        try {
+            $salon = Salon::where('id_salon', $salonId)
+                ->where('is_active', true)
+                ->where('status', 'active')
+                ->first();
+
+            if (!$salon) {
+                return response()->json([
+                    'success' => false,
+                    'message' => 'Salon non trouvé'
+                ], 404);
+            }
+
+            $portfolio = ClientGallery::whereHas('client', function ($q) use ($salonId) {
+                $q->whereHas('reservations', function ($q2) use ($salonId) {
+                    $q2->where('id_salon', $salonId);
+                });
+            })
+            ->orderBy('created_at', 'desc')
+            ->get();
+
+            return response()->json([
+                'success' => true,
+                'message' => 'Portfolio du salon récupéré avec succès',
+                'data' => $portfolio->map(function ($item) {
+                    return [
+                        'id' => $item->id_gallery,
+                        'image_url' => $item->image_url,
+                        'title' => $item->title,
+                        'description' => $item->description,
+                        'created_at' => $item->created_at,
+                    ];
+                })->toArray()
+            ], 200);
+
+        } catch (\Exception $e) {
+            Log::error('Get salon portfolio error: ' . $e->getMessage());
+
+            return response()->json([
+                'success' => false,
+                'message' => 'Erreur lors de la récupération du portfolio',
+                'error' => $e->getMessage()
+            ], 500);
+        }
+    }
+
+    /**
+     * Obtenir la disponibilité d'un salon
+     * 
+     * @param int $salonId
+     * @param AvailabilityRequest $request
+     * @return \Illuminate\Http\JsonResponse
+     */
+    public function getSalonAvailability($salonId, AvailabilityRequest $request)
+    {
+        try {
+            $salon = Salon::where('id_salon', $salonId)
+                ->where('is_active', true)
+                ->where('status', 'active')
+                ->first();
+
+            if (!$salon) {
+                return response()->json([
+                    'success' => false,
+                    'message' => 'Salon non trouvé'
+                ], 404);
+            }
+
+            $date = $request->input('date');
+            $barberId = $request->input('barber_id');
+            $serviceId = $request->input('service_id');
+            $durationMinutes = $request->input('duration_minutes', 30);
+
+            // Récupérer les disponibilités
+            $query = BarberAvailability::where('id_salon', $salonId)
+                ->whereDate('available_date', $date);
+
+            if ($barberId) {
+                $query->where('id_barber', $barberId);
+            }
+
+            $availabilities = $query->orderBy('start_time', 'asc')->get();
+
+            if ($availabilities->isEmpty()) {
+                return response()->json([
+                    'success' => true,
+                    'message' => 'Aucune disponibilité trouvée pour cette date',
+                    'data' => []
+                ], 200);
+            }
+
+            return response()->json([
+                'success' => true,
+                'message' => 'Disponibilités du salon récupérées avec succès',
+                'data' => $availabilities->map(function ($availability) {
+                    return [
+                        'barber_id' => $availability->id_barber,
+                        'barber_name' => $availability->barber ? $availability->barber->user->name : 'N/A',
+                        'date' => $availability->available_date,
+                        'start_time' => $availability->start_time,
+                        'end_time' => $availability->end_time,
+                        'is_available' => $availability->is_available,
+                    ];
+                })->toArray()
+            ], 200);
+
+        } catch (\Exception $e) {
+            Log::error('Get salon availability error: ' . $e->getMessage());
+
+            return response()->json([
+                'success' => false,
+                'message' => 'Erreur lors de la récupération de la disponibilité',
+                'error' => $e->getMessage()
+            ], 500);
+        }
     }
 }
