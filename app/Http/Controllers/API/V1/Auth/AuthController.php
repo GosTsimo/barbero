@@ -41,6 +41,7 @@ class AuthController extends Controller
         try {
             DB::beginTransaction();
 
+            
             // 1️⃣ Créer l'utilisateur dans la table 'users'
             $user = $this->createUser($request);
 
