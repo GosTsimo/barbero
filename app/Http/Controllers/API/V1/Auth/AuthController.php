@@ -1109,7 +1109,7 @@ class AuthController extends Controller
     /**
      * Dés-enregistrer un appareil
      * 
-     * @param int $deviceId
+     * @param string $deviceId (peut être l'ID numérique ou le device_id string)
      * @return \Illuminate\Http\JsonResponse
      */
     public function unregisterDevice($deviceId)
@@ -1124,8 +1124,12 @@ class AuthController extends Controller
                 ], 401);
             }
 
+            // Chercher par id_device (numérique) ou device_id (string)
             $device = $user->user_devices()
-                ->where('id_device', $deviceId)
+                ->where(function($query) use ($deviceId) {
+                    $query->where('id_device', $deviceId)
+                          ->orWhere('device_id', $deviceId);
+                })
                 ->first();
 
             if (!$device) {
