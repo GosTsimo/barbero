@@ -235,6 +235,9 @@ Route::prefix('v1/client/notifications')->name('v1.client.notifications.')->midd
     Route::get('/unread-count', [NotificationController::class, 'getUnreadCount'])
         ->middleware('throttle:protected')
         ->name('unread-count');
+    Route::post('/', [NotificationController::class, 'createNotificationManually'])
+        ->middleware('throttle:protected')
+        ->name('create');
     Route::put('/{notificationId}/read', [NotificationController::class, 'markAsRead'])
         ->middleware('throttle:protected')
         ->name('mark-as-read');

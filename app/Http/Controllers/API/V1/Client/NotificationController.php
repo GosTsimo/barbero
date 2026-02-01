@@ -5,14 +5,31 @@ namespace App\Http\Controllers\API\V1\Client;
 use App\Http\Controllers\Controller;
 use App\Http\Requests\API\V1\ListNotificationsRequest;
 use App\Http\Requests\API\V1\RegisterPushTokenRequest;
+use App\Http\Requests\API\V1\CreateNotificationRequest;
 use App\Models\Notification;
 use App\Models\UserDevice;
+use App\Services\NotificationService;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Auth;
 use Illuminate\Http\Request;
 
 class NotificationController extends Controller
 {
+    /**
+     * @var NotificationService
+     */
+    protected $notificationService;
+
+    /**
+     * Injecter le NotificationService
+     *
+     * @param NotificationService $notificationService
+     */
+    public function __construct(NotificationService $notificationService)
+    {
+        $this->notificationService = $notificationService;
+    }
+
     /**
      * Helper method to get authenticated user with error handling
      * 
@@ -387,6 +404,55 @@ class NotificationController extends Controller
             return response()->json([
                 'success' => false,
                 'message' => 'Erreur lors de la suppression du token push.',
+                'error' => $e->getMessage(),
+            ], 500);
+        }
+    }
+
+    /**
+     * Create a notification manually using NotificationService
+     * (For testing or manual notification creation)
+     *
+     * @param CreateNotificationRequest $request
+     * @return \Illuminate\Http\JsonResponse
+     */
+    public function createNotificationManually(CreateNotificationRequest $request)
+    {
+        try {
+            $user = $this->getAuthenticatedUser($request);
+            if ($user instanceof \Illuminate\Http\JsonResponse) {
+                return $user;
+            }
+
+            $data = null;
+            if ($request->filled('data')) {
+                $data = json_decode($request->data, true);
+            }
+
+            $notification = $this->notificationService->createNotification(
+                $user->id_user,
+                $request->type,
+                $request->title,
+                $request->message,
+                $data
+            );
+
+            if (!$notification) {
+                return response()->json([
+                    'success' => false,
+                    'message' => 'Erreur lors de la création de la notification.',
+                ], 500);
+            }
+
+            return response()->json([
+                'success' => true,
+                'message' => 'Notification créée avec succès.',
+                'data' => $notification,
+            ], 201);
+        } catch (\Exception $e) {
+            return response()->json([
+                'success' => false,
+                'message' => 'Erreur lors de la création de la notification.',
                 'error' => $e->getMessage(),
             ], 500);
         }
