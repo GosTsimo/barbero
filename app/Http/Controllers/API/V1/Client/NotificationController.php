@@ -410,53 +410,6 @@ class NotificationController extends Controller
     }
 
     /**
-     * Debug - Test endpoint pour tester le service
-     *
-     * @param Request $request
-     * @return \Illuminate\Http\JsonResponse
-     */
-    public function testNotificationService(Request $request)
-    {
-        try {
-            $user = $this->getAuthenticatedUser($request);
-            if ($user instanceof \Illuminate\Http\JsonResponse) {
-                return $user;
-            }
-
-            // Test 1: Vérifier que le service est injecté
-            if (!$this->notificationService) {
-                return response()->json([
-                    'success' => false,
-                    'message' => 'Service non injecté',
-                ], 500);
-            }
-
-            // Test 2: Essayer de créer une notification simple
-            $result = Notification::create([
-                'id_user' => $user->id_user,
-                'type' => 'system',
-                'title' => 'Test Direct',
-                'message' => 'Test de création directe',
-                'data' => null,
-            ]);
-
-            return response()->json([
-                'success' => true,
-                'message' => 'Test réussi - Notification créée directement',
-                'data' => $result,
-            ], 201);
-        } catch (\Exception $e) {
-            return response()->json([
-                'success' => false,
-                'message' => 'Erreur lors du test',
-                'error' => $e->getMessage(),
-                'file' => $e->getFile(),
-                'line' => $e->getLine(),
-            ], 500);
-        }
-    }
-
-    /**
      * Create a notification manually using NotificationService
      * (For testing or manual notification creation)
      *
