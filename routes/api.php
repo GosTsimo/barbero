@@ -403,6 +403,26 @@ Route::middleware('auth:sanctum')->group(function () {
             Route::post('/flash-promo', [\App\Http\Controllers\BarberController::class, 'createFlashPromo'])->name('create-flash-promo');
             Route::patch('/appointments/{appointmentId}', [\App\Http\Controllers\BarberController::class, 'updateAppointment'])->name('update-appointment');
             
+            // Routes de gestion du profil
+            Route::prefix('profile')->name('profile.')->group(function () {
+                Route::get('/', [\App\Http\Controllers\API\V1\Barber\ProfileController::class, 'getProfile'])
+                    ->name('get');
+                Route::put('/', [\App\Http\Controllers\API\V1\Barber\ProfileController::class, 'updateProfile'])
+                    ->name('update');
+                Route::post('/picture', [\App\Http\Controllers\API\V1\Barber\ProfileController::class, 'updateProfilePicture'])
+                    ->name('update-picture');
+                Route::put('/biography', [\App\Http\Controllers\API\V1\Barber\ProfileController::class, 'updateBiography'])
+                    ->name('update-biography');
+                
+                // Professional Info Routes
+                Route::put('/specializations', [\App\Http\Controllers\API\V1\Barber\ProfileController::class, 'updateSpecializations'])
+                    ->name('update-specializations');
+                Route::put('/proficiency', [\App\Http\Controllers\API\V1\Barber\ProfileController::class, 'updateProficiencyLevel'])
+                    ->name('update-proficiency');
+                Route::put('/experience', [\App\Http\Controllers\API\V1\Barber\ProfileController::class, 'updateYearsOfExperience'])
+                    ->name('update-experience');
+            });
+            
             // Routes pour les disponibilités & calendrier (coiffeur connecté)
             Route::prefix('me')->name('me.')->middleware('validate.session')->group(function () {
                 // 1. GET - Horaires de travail
