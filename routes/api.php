@@ -29,12 +29,14 @@ Route::prefix('v1/auth')->name('v1.auth.')->group(function () {
     Route::post('/login', [AuthController::class, 'login'])
         ->middleware('throttle:login')
         ->name('login');
-    Route::post('/forgot-password', [AuthController::class, 'forgotPassword'])
-        ->middleware('throttle:password-reset-request')
-        ->name('forgot-password');
-    Route::post('/reset-password', [AuthController::class, 'resetPassword'])
-        ->middleware('throttle:password-reset-verify')
-        ->name('reset-password');
+    
+    // ⏸️ DÉSACTIVÉ - Méthodes de réinitialisation de mot de passe non utilisées actuellement
+    // Route::post('/forgot-password', [AuthController::class, 'forgotPassword'])
+    //     ->middleware('throttle:password-reset-request')
+    //     ->name('forgot-password');
+    // Route::post('/reset-password', [AuthController::class, 'resetPassword'])
+    //     ->middleware('throttle:password-reset-verify')
+    //     ->name('reset-password');
 
     // Routes protégées (avec authentification Sanctum)
     Route::middleware('auth:sanctum')->group(function () {
