@@ -47,7 +47,7 @@ class ProfileController extends Controller
             }
 
             // Charger les relations
-            $user->load(['client', 'security_settings', 'user_preferences', 'roles']);
+            $user->load(['client', 'security_settings', 'user_preference', 'roles']);
 
             return response()->json([
                 'success' => true,
@@ -74,13 +74,13 @@ class ProfileController extends Controller
                         'login_notifications' => $user->security_settings->login_notifications,
                         'profile_public' => $user->security_settings->profile_public,
                     ] : null,
-                    'preferences' => $user->user_preferences ? [
-                        'notifications' => $user->user_preferences->notifications,
-                        'email_updates' => $user->user_preferences->email_updates,
-                        'sms_reminders' => $user->user_preferences->sms_reminders,
-                        'promotional_offers' => $user->user_preferences->promotional_offers,
-                        'theme_mode' => $user->user_preferences->theme_mode,
-                        'timezone' => $user->user_preferences->timezone,
+                    'preferences' => $user->user_preference ? [
+                        'notifications' => $user->user_preference->notifications,
+                        'email_updates' => $user->user_preference->email_updates,
+                        'sms_reminders' => $user->user_preference->sms_reminders,
+                        'promotional_offers' => $user->user_preference->promotional_offers,
+                        'theme_mode' => $user->user_preference->theme_mode,
+                        'timezone' => $user->user_preference->timezone,
                     ] : null,
                     'roles' => $user->roles->pluck('name'),
                 ]
@@ -145,9 +145,9 @@ class ProfileController extends Controller
             }
 
             // Mettre à jour les préférences utilisateur
-            if ($user->user_preferences && $request->has('language')) {
-                $user->user_preferences->update([
-                    'timezone' => $request->input('timezone', $user->user_preferences->timezone),
+            if ($user->user_preference && $request->has('language')) {
+                $user->user_preference->update([
+                    'timezone' => $request->input('timezone', $user->user_preference->timezone),
                 ]);
             }
 
