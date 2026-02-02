@@ -1436,8 +1436,8 @@ class AuthController extends Controller
     }
 
     /**
-     * Enregistrer l'utilisateur authentifié comme propriétaire de salon
-     * Crée un nouveau salon et assigne le rôle salon_owner
+     * Assigner le rôle salon_owner à l'utilisateur authentifié
+     * Crée un profil de propriétaire de salon sans nécessiter un salon existant
      * 
      * @param AddSalonOwnerRoleRequest $request
      * @return \Illuminate\Http\JsonResponse
@@ -1471,39 +1471,17 @@ class AuthController extends Controller
 
             DB::beginTransaction();
 
-            // 1️⃣ Créer d'abord l'enregistrement salon_owner
+            // 1️⃣ Créer l'enregistrement salon_owner
             $salonOwnerId = DB::table('salon_owners')->insertGetId([
                 'id_user' => $authUser->id_user,
-                'business_name' => $request->input('name'),
+                'business_name' => $request->input('business_name'),
+                'tax_id' => $request->input('tax_id'),
                 'verified' => 0,
                 'created_at' => now(),
                 'updated_at' => now(),
             ]);
 
-            // 2️⃣ Créer le nouveau salon avec l'id_owner valide
-            $salon = Salon::create([
-                'id_owner' => $salonOwnerId,
-                'name' => $request->input('name'),
-                'description' => $request->input('description'),
-                'logo_url' => $request->input('logo_url'),
-                'address' => $request->input('address'),
-                'city' => $request->input('city'),
-                'postal_code' => $request->input('postal_code'),
-                'phone' => $request->input('phone'),
-                'email' => $request->input('email'),
-                'website' => $request->input('website'),
-                'currency' => $request->input('currency', 'EUR'),
-                'booking_lead_time_hours' => $request->input('booking_lead_time_hours', 24),
-                'auto_confirm_bookings' => $request->input('auto_confirm_bookings', false),
-                'cancellation_window_hours' => $request->input('cancellation_window_hours', 24),
-                'timezone' => $request->input('timezone', 'Europe/Paris'),
-                'price_range' => $request->input('price_range', 'mid'),
-                'capacity' => $request->input('capacity'),
-                'status' => 'APPROVED',
-                'is_active' => true,
-            ]);
-
-            // 3️⃣ Assigner le rôle 'salon_owner' via la table pivot 'role_user'
+            // 2️⃣ Assigner le rôle 'salon_owner' via la table pivot 'role_user'
             $salonOwnerRole = Role::where('slug', 'salon_owner')->first();
             
             if (!$salonOwnerRole) {
@@ -1529,52 +1507,44 @@ class AuthController extends Controller
                 $authUser->roles()->attach($salonOwnerRole->id_role);
             }
 
-            // 4️⃣ Mettre à jour le primary_role si c'est le premier rôle salon_owner
+            // 3️⃣ Mettre à jour le primary_role
             if ($authUser->primary_role !== 'salon_owner') {
                 $authUser->update(['primary_role' => 'salon_owner']);
             }
 
-            // 5️⃣ Enregistrer dans l'audit trail
-            $this->logAuditTrail($authUser, 'create', 'Utilisateur enregistré comme propriétaire de salon', [
+            // 4️⃣ Enregistrer dans l'audit trail
+            $this->logAuditTrail($authUser, 'create', 'Utilisateur assigné comme propriétaire de salon', [
                 'user_id' => $authUser->id_user,
-                'salon_id' => $salon->id_salon,
                 'salon_owner_id' => $salonOwnerId,
-                'salon_name' => $salon->name,
+                'business_name' => $request->input('business_name'),
                 'ip_address' => $request->ip()
             ]);
 
-            // 6️⃣ Enregistrer l'activité
-            $this->logActivity($authUser, 'register_as_salon_owner', 'Enregistrement en tant que propriétaire de salon', [
+            // 5️⃣ Enregistrer l'activité
+            $this->logActivity($authUser, 'assign_salon_owner_role', 'Rôle de propriétaire de salon assigné', [
                 'user_id' => $authUser->id_user,
-                'salon_id' => $salon->id_salon,
-                'salon_name' => $salon->name
+                'business_name' => $request->input('business_name')
             ]);
 
             DB::commit();
 
-            Log::info('Salon owner role added successfully', [
+            Log::info('Salon owner role assigned successfully', [
                 'salon_owner_id' => $salonOwnerId,
                 'user_id' => $authUser->id_user,
-                'salon_id' => $salon->id_salon,
-                'salon_name' => $salon->name,
-                'registered_at' => now()
+                'business_name' => $request->input('business_name'),
+                'assigned_at' => now()
             ]);
 
             return response()->json([
                 'success' => true,
-                'message' => 'Salon créé avec succès. Vous êtes maintenant propriétaire du salon',
+                'message' => 'Vous êtes maintenant propriétaire de salon',
                 'data' => [
                     'id_salon_owner' => $salonOwnerId,
                     'id_user' => $authUser->id_user,
-                    'id_salon' => $salon->id_salon,
-                    'salon_name' => $salon->name,
-                    'salon_city' => $salon->city,
-                    'salon_address' => $salon->address,
-                    'salon_phone' => $salon->phone,
-                    'salon_email' => $salon->email,
-                    'status' => $salon->status,
-                    'is_active' => $salon->is_active,
-                    'created_at' => $salon->created_at
+                    'business_name' => $request->input('business_name'),
+                    'tax_id' => $request->input('tax_id'),
+                    'verified' => false,
+                    'created_at' => now()
                 ],
                 'timestamp' => now()
             ], 201);
@@ -1601,7 +1571,7 @@ class AuthController extends Controller
 
             return response()->json([
                 'success' => false,
-                'message' => 'Erreur lors de la création du salon',
+                'message' => 'Erreur lors de l\'assignation du rôle',
                 'error' => config('app.debug') ? $e->getMessage() : null,
                 'timestamp' => now()
             ], 500);
