@@ -275,8 +275,14 @@ Route::prefix('v1/client/notifications')->name('v1.client.notifications.')->midd
         ->middleware('throttle:protected')
         ->name('unregister-push-token');
 });
+/////////////////////////////////////////////////////////////////////
 
-// Routes publiques (sans authentification) - LEGACY (ancien format, à conserver pour compatibilité)
+/*
+|--------------------------------------------------------------------------
+| Routes publiques (sans authentification) - LEGACY (ancien format, à conserver pour compatibilité)
+|--------------------------------------------------------------------------
+*/
+/*
 Route::post('/auth/register', [AuthController::class, 'register'])
     ->middleware('throttle:register');
 Route::post('/auth/login', [AuthController::class, 'login'])
@@ -302,15 +308,17 @@ Route::get('/salons', [\App\Http\Controllers\SalonController::class, 'index'])
 Route::get('/portfolio/style-categories', [\App\Http\Controllers\BarberController::class, 'getStyleCategories'])
     ->middleware('throttle:public')
     ->name('portfolio.style-categories');
-
+*/
 // Routes protégées (avec authentification Sanctum)
 Route::middleware('auth:sanctum')->group(function () {
+    /*
     Route::get('/auth/me', [AuthController::class, 'me']);
     Route::post('/auth/logout', [AuthController::class, 'logout']);
     Route::post('/auth/refresh', [AuthController::class, 'refresh']);
-
+    */
     // Routes supplémentaires protégées (avec rate limiting global)
     Route::middleware('throttle:protected')->group(function () {
+        /*
         // Routes utilisateur
         Route::prefix('user')->name('user.')->group(function () {
             Route::get('/me', [\App\Http\Controllers\UserController::class, 'me'])->name('me');
@@ -357,7 +365,8 @@ Route::middleware('auth:sanctum')->group(function () {
             Route::get('/{barberId}/portfolio/stats', [\App\Http\Controllers\BarberController::class, 'getPortfolioStats'])->where('barberId', '[0-9]+')->name('portfolio.stats');
             Route::get('/{barberId}/portfolio', [\App\Http\Controllers\BarberController::class, 'getPortfolio'])->where('barberId', '[0-9]+')->name('portfolio');
         });
-
+        */
+/////////////////////////////////////////////////////////////////////////
         // Routes pour les rendez-vous du coiffeur et dashboard
         Route::prefix('v1/barber')->name('v1.barber.')->group(function () {
             // Dashboard basique
@@ -585,7 +594,8 @@ Route::middleware('auth:sanctum')->group(function () {
                 Route::delete('/sessions/{sessionId}', [\App\Http\Controllers\BarberController::class, 'deleteSession'])->name('delete-session');
             });
         });
-
+        /*
+//////////////////////////////////////////////////////////////////////
         // Routes pour les favoris des utilisateurs
         Route::prefix('favorites')->name('favorites.')->group(function () {
             Route::get('/', [\App\Http\Controllers\UserFavoriteController::class, 'index'])->name('index');
@@ -739,7 +749,8 @@ Route::middleware('auth:sanctum')->group(function () {
             Route::delete('/{portfolioId}/images/{imageId}', [\App\Http\Controllers\PortfolioImageController::class, 'deleteImage'])->name('images.delete');
             Route::put('/{portfolioId}/images/reorder', [\App\Http\Controllers\PortfolioImageController::class, 'reorderImages'])->name('images.reorder');
         });
-
+        */
+///////////////////////////////////////////////////////////////////////
         // Routes API V1 - Tableau de bord du propriétaire du salon
         Route::prefix('v1/salon-owner')->name('v1.salon-owner.')->group(function () {
             // Dashboard Statistics & Overview
