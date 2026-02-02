@@ -22,7 +22,6 @@ class AddSalonOwnerRoleRequest extends FormRequest
     public function rules(): array
     {
         return [
-            'id_salon' => 'required|integer|exists:salons,id_salon',
             'name' => 'required|string|max:255',
             'description' => 'nullable|string|max:1000',
             'logo_url' => 'nullable|url|max:500',
@@ -50,10 +49,6 @@ class AddSalonOwnerRoleRequest extends FormRequest
     public function messages(): array
     {
         return [
-            'id_salon.required' => 'L\'ID du salon est obligatoire',
-            'id_salon.integer' => 'L\'ID du salon doit être un entier',
-            'id_salon.exists' => 'Le salon n\'existe pas',
-            
             'name.required' => 'Le nom du salon est obligatoire',
             'name.string' => 'Le nom du salon doit être une chaîne de caractères',
             'name.max' => 'Le nom du salon ne doit pas dépasser 255 caractères',
