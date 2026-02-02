@@ -147,6 +147,19 @@ Route::prefix('v1/client')->name('v1.client.')->middleware(\App\Http\Middleware\
     Route::get('/reservations', [ReservationController::class, 'getReservations'])
         ->middleware('throttle:protected')
         ->name('reservations');
+    
+    // Reservation History - Historique des réservations (BEFORE parameterized routes)
+    Route::get('/reservations/history', [ReservationController::class, 'getReservationHistory'])
+        ->middleware('throttle:protected')
+        ->name('reservation-history');
+    Route::get('/reservations/upcoming', [ReservationController::class, 'getUpcomingReservations'])
+        ->middleware('throttle:protected')
+        ->name('upcoming-reservations');
+    Route::get('/reservations/past', [ReservationController::class, 'getPastReservations'])
+        ->middleware('throttle:protected')
+        ->name('past-reservations');
+    
+    // Parameterized reservation routes (AFTER specific routes)
     Route::post('/reservations', [ReservationController::class, 'createReservation'])
         ->middleware('throttle:protected')
         ->name('create-reservation');
@@ -181,17 +194,6 @@ Route::prefix('v1/client')->name('v1.client.')->middleware(\App\Http\Middleware\
     Route::post('/validate-promo', [ReservationController::class, 'validatePromoCode'])
         ->middleware('throttle:protected')
         ->name('validate-promo');
-
-    // Reservation History - Historique des réservations
-    Route::get('/reservations/history', [ReservationController::class, 'getReservationHistory'])
-        ->middleware('throttle:protected')
-        ->name('reservation-history');
-    Route::get('/reservations/upcoming', [ReservationController::class, 'getUpcomingReservations'])
-        ->middleware('throttle:protected')
-        ->name('upcoming-reservations');
-    Route::get('/reservations/past', [ReservationController::class, 'getPastReservations'])
-        ->middleware('throttle:protected')
-        ->name('past-reservations');
 });
 
 // Routes API V1 - Salons Client (publiques - accessible sans authentification)
