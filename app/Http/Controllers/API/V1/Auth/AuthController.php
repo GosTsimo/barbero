@@ -21,6 +21,7 @@ use App\Http\Requests\API\V1\ChangePasswordRequest;
 use App\Http\Requests\API\V1\RegisterDeviceRequest;
 use App\Http\Requests\API\V1\UpdateDeviceTokenRequest;
 use App\Http\Requests\API\V1\AddBarberRoleRequest;
+use App\Http\Requests\API\V1\AddSalonOwnerRoleRequest;
 use App\Models\Barber;
 use App\Models\Salon;
 use Illuminate\Support\Facades\DB;
@@ -1424,6 +1425,188 @@ class AuthController extends Controller
             return response()->json([
                 'success' => false,
                 'message' => 'Erreur lors de l\'ajout du rôle de coiffeur',
+                'error' => config('app.debug') ? $e->getMessage() : null,
+                'timestamp' => now()
+            ], 500);
+        }
+    }
+
+    /**
+     * Enregistrer l'utilisateur authentifié comme propriétaire de salon
+     * 
+     * @param AddSalonOwnerRoleRequest $request
+     * @return \Illuminate\Http\JsonResponse
+     */
+    public function addSalonOwnerRole(AddSalonOwnerRoleRequest $request)
+    {
+        try {
+            // Authentification - vérifier que l'utilisateur est connecté
+            $authUser = auth('sanctum')->user();
+            
+            if (!$authUser) {
+                return response()->json([
+                    'success' => false,
+                    'message' => 'Non authentifié',
+                    'timestamp' => now()
+                ], 401);
+            }
+
+            // Vérifier que le salon existe
+            $existingSalon = Salon::find($request->id_salon);
+            
+            if (!$existingSalon) {
+                return response()->json([
+                    'success' => false,
+                    'message' => 'Salon non trouvé',
+                    'timestamp' => now()
+                ], 404);
+            }
+
+            // Vérifier que l'utilisateur n'est pas déjà propriétaire d'un salon
+            $existingOwner = DB::table('salon_owners')
+                                ->where('id_user', $authUser->id_user)
+                                ->first();
+
+            if ($existingOwner) {
+                return response()->json([
+                    'success' => false,
+                    'message' => 'Vous êtes déjà propriétaire d\'un salon',
+                    'timestamp' => now()
+                ], 422);
+            }
+
+            DB::beginTransaction();
+
+            // Créer l'enregistrement salon_owner
+            $salonOwner = DB::table('salon_owners')->insertGetId([
+                'id_user' => $authUser->id_user,
+                'id_salon' => $request->id_salon,
+                'is_primary' => true,
+                'created_at' => now(),
+                'updated_at' => now(),
+            ]);
+
+            // Mettre à jour le salon avec le nouvel propriétaire
+            $salon = Salon::find($request->id_salon);
+            $salon->update([
+                'id_owner' => $salonOwner,
+                'name' => $request->input('name', $salon->name),
+                'description' => $request->input('description', $salon->description),
+                'logo_url' => $request->input('logo_url', $salon->logo_url),
+                'address' => $request->input('address', $salon->address),
+                'city' => $request->input('city', $salon->city),
+                'postal_code' => $request->input('postal_code', $salon->postal_code),
+                'phone' => $request->input('phone', $salon->phone),
+                'email' => $request->input('email', $salon->email),
+                'website' => $request->input('website', $salon->website),
+                'currency' => $request->input('currency', $salon->currency),
+                'booking_lead_time_hours' => $request->input('booking_lead_time_hours', $salon->booking_lead_time_hours),
+                'auto_confirm_bookings' => $request->input('auto_confirm_bookings', $salon->auto_confirm_bookings),
+                'cancellation_window_hours' => $request->input('cancellation_window_hours', $salon->cancellation_window_hours),
+                'timezone' => $request->input('timezone', $salon->timezone),
+                'price_range' => $request->input('price_range', $salon->price_range),
+                'capacity' => $request->input('capacity', $salon->capacity),
+                'status' => 'APPROVED',
+                'is_active' => true,
+            ]);
+
+            // Assigner le rôle 'salon_owner' via la table pivot 'role_user'
+            $salonOwnerRole = Role::where('slug', 'salon_owner')->first();
+            
+            if (!$salonOwnerRole) {
+                // Si le rôle n'existe pas, le créer
+                $salonOwnerRole = Role::create([
+                    'name' => 'Salon Owner',
+                    'slug' => 'salon_owner',
+                    'description' => 'Propriétaire de salon',
+                    'permissions' => json_encode([
+                        'manage_salon',
+                        'manage_barbers',
+                        'manage_reservations',
+                        'view_analytics',
+                        'manage_settings'
+                    ])
+                ]);
+            }
+
+            // Vérifier si l'utilisateur n'a pas déjà ce rôle
+            $hasRole = $authUser->roles()->where('role_id', $salonOwnerRole->id_role)->exists();
+
+            if (!$hasRole) {
+                $authUser->roles()->attach($salonOwnerRole->id_role);
+            }
+
+            // Mettre à jour le primary_role si c'est le premier rôle salon_owner
+            if ($authUser->primary_role !== 'salon_owner') {
+                $authUser->update(['primary_role' => 'salon_owner']);
+            }
+
+            // Enregistrer dans l'audit trail
+            $this->logAuditTrail($authUser, 'create', 'Utilisateur enregistré comme propriétaire de salon', [
+                'user_id' => $authUser->id_user,
+                'salon_id' => $request->id_salon,
+                'salon_owner_id' => $salonOwner,
+                'ip_address' => $request->ip()
+            ]);
+
+            // Enregistrer l'activité
+            $this->logActivity($authUser, 'register_as_salon_owner', 'Enregistrement en tant que propriétaire de salon', [
+                'user_id' => $authUser->id_user,
+                'salon_id' => $request->id_salon,
+                'salon_name' => $salon->name
+            ]);
+
+            DB::commit();
+
+            Log::info('Salon owner role added successfully', [
+                'salon_owner_id' => $salonOwner,
+                'user_id' => $authUser->id_user,
+                'salon_id' => $request->id_salon,
+                'registered_at' => now()
+            ]);
+
+            return response()->json([
+                'success' => true,
+                'message' => 'Vous êtes maintenant propriétaire du salon',
+                'data' => [
+                    'id_salon_owner' => $salonOwner,
+                    'id_user' => $authUser->id_user,
+                    'id_salon' => $salon->id_salon,
+                    'salon_name' => $salon->name,
+                    'salon_city' => $salon->city,
+                    'salon_address' => $salon->address,
+                    'salon_phone' => $salon->phone,
+                    'salon_email' => $salon->email,
+                    'status' => $salon->status,
+                    'is_active' => $salon->is_active,
+                    'created_at' => now()
+                ],
+                'timestamp' => now()
+            ], 201);
+
+        } catch (\Illuminate\Validation\ValidationException $e) {
+            return response()->json([
+                'success' => false,
+                'message' => 'Erreur de validation',
+                'errors' => $e->validator->errors(),
+                'timestamp' => now()
+            ], 422);
+
+        } catch (\Exception $e) {
+            DB::rollBack();
+
+            Log::error('Error in addSalonOwnerRole: ' . $e->getMessage(), [
+                'user_id' => auth('sanctum')->user()?->id_user,
+                'salon_id' => $request->id_salon,
+                'exception' => $e,
+                'file' => $e->getFile(),
+                'line' => $e->getLine(),
+                'trace' => config('app.debug') ? $e->getTraceAsString() : null
+            ]);
+
+            return response()->json([
+                'success' => false,
+                'message' => 'Erreur lors de l\'enregistrement en tant que propriétaire de salon',
                 'error' => config('app.debug') ? $e->getMessage() : null,
                 'timestamp' => now()
             ], 500);
