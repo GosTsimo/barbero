@@ -1107,6 +1107,16 @@ class ReservationController extends Controller
     {
         try {
             $userId = auth('sanctum')->id();
+            $client = Client::where('id_user', $userId)->first();
+            
+            if (!$client) {
+                return response()->json([
+                    'success' => false,
+                    'message' => 'Profil client non trouvé',
+                    'data' => []
+                ], 404);
+            }
+            
             $page = request()->input('page', 1);
             $perPage = request()->input('per_page', 15);
             $daysAhead = request()->input('days_ahead', 90);
@@ -1118,7 +1128,7 @@ class ReservationController extends Controller
 
             $endDate = now()->addDays($daysAhead);
 
-            $reservations = Reservation::where('id_user', $userId)
+            $reservations = Reservation::where('id_client', $client->id_clients)
                 ->where('reservation_date', '>=', now()->format('Y-m-d'))
                 ->where('reservation_date', '<=', $endDate->format('Y-m-d'))
                 ->whereIn('status', ['pending', 'confirmed'])
