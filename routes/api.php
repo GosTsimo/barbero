@@ -304,6 +304,7 @@ Route::get('/portfolio/style-categories', [\App\Http\Controllers\BarberControlle
 // Routes protégées (avec authentification Sanctum)
 Route::middleware('auth:sanctum')->group(function () {
     Route::get('/auth/me', [AuthController::class, 'me']);
+    Route::get('/auth/roles', [AuthController::class, 'getMyRoles']);
     Route::post('/auth/logout', [AuthController::class, 'logout']);
     Route::post('/auth/refresh', [AuthController::class, 'refresh']);
 

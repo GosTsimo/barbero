@@ -508,6 +508,71 @@ class AuthController extends Controller
     }
 
     /**
+     * Afficher les rôles de l'utilisateur connecté
+     * 
+     * @return \Illuminate\Http\JsonResponse
+     */
+    public function getMyRoles()
+    {
+        try {
+            $user = auth('sanctum')->user();
+
+            if (!$user) {
+                return response()->json([
+                    'success' => false,
+                    'message' => 'Non authentifié',
+                    'timestamp' => now()
+                ], 401);
+            }
+
+            // Récupérer tous les rôles de l'utilisateur
+            $roles = $user->roles()->get();
+
+            // Transformer les rôles en format lisible
+            $roleData = $roles->map(function ($role) {
+                return [
+                    'id_role' => $role->id_role,
+                    'name' => $role->name,
+                    'slug' => $role->slug,
+                    'description' => $role->description,
+                    'permissions' => json_decode($role->permissions, true) ?? []
+                ];
+            });
+
+            Log::info('User roles retrieved', [
+                'id_user' => $user->id_user,
+                'roles_count' => $roleData->count()
+            ]);
+
+            return response()->json([
+                'success' => true,
+                'message' => 'Rôles récupérés avec succès',
+                'data' => [
+                    'id_user' => $user->id_user,
+                    'email' => $user->email,
+                    'name' => $user->name,
+                    'primary_role' => $user->primary_role,
+                    'roles_count' => $roleData->count(),
+                    'roles' => $roleData
+                ],
+                'timestamp' => now()
+            ], 200);
+
+        } catch (\Exception $e) {
+            Log::error('Error retrieving user roles: ' . $e->getMessage(), [
+                'exception' => $e
+            ]);
+
+            return response()->json([
+                'success' => false,
+                'message' => 'Erreur lors de la récupération des rôles',
+                'error' => config('app.debug') ? $e->getMessage() : null,
+                'timestamp' => now()
+            ], 500);
+        }
+    }
+
+    /**
      * Demander une réinitialisation de mot de passe
      * 
      * @param ForgotPasswordRequest $request
