@@ -3,6 +3,7 @@
 namespace App\Http\Controllers\API\V1\SalonOwner;
 
 use App\Http\Controllers\Controller;
+use App\Http\Requests\API\V1\SalonOwner\CreateSalonRequest;
 use App\Http\Requests\API\V1\SalonOwner\UpdateSalonRequest;
 use App\Http\Requests\API\V1\SalonOwner\UploadLogoRequest;
 use App\Http\Requests\API\V1\SalonOwner\UploadImageRequest;
@@ -1149,6 +1150,164 @@ class SalonController extends Controller
                 'success' => false,
                 'message' => 'Erreur lors de la mise à jour de l\'adresse',
                 'data' => null,
+                'timestamp' => now()
+            ], 500);
+        }
+    }
+
+    /**
+     * Créer un nouveau salon pour le propriétaire authentifié
+     * 
+     * @param CreateSalonRequest $request
+     * @return \Illuminate\Http\JsonResponse
+     */
+    public function createSalon(CreateSalonRequest $request)
+    {
+        try {
+            // Authentification
+            $user = auth('sanctum')->user();
+            
+            if (!$user) {
+                return response()->json([
+                    'success' => false,
+                    'message' => 'Non authentifié',
+                    'data' => null,
+                    'timestamp' => now()
+                ], 401);
+            }
+
+            // Vérifier que l'utilisateur est propriétaire de salon
+            $salonOwner = DB::table('salon_owners')
+                            ->where('id_user', $user->id_user)
+                            ->first();
+
+            if (!$salonOwner) {
+                return response()->json([
+                    'success' => false,
+                    'message' => 'Vous n\'êtes pas propriétaire de salon',
+                    'data' => null,
+                    'timestamp' => now()
+                ], 403);
+            }
+
+            DB::beginTransaction();
+
+            // 1️⃣ Créer le nouveau salon
+            $salonId = DB::table('salons')->insertGetId([
+                'id_owner' => $salonOwner->id_owner,
+                'name' => $request->input('name'),
+                'description' => $request->input('description'),
+                'address' => $request->input('address'),
+                'city' => $request->input('city'),
+                'postal_code' => $request->input('postal_code'),
+                'latitude' => $request->input('latitude'),
+                'longitude' => $request->input('longitude'),
+                'phone' => $request->input('phone'),
+                'email' => $request->input('email'),
+                'website' => $request->input('website'),
+                'timezone' => $request->input('timezone', 'Europe/Paris'),
+                'currency' => $request->input('currency', 'EUR'),
+                'booking_lead_time_hours' => $request->input('booking_lead_time_hours', 24),
+                'cancellation_window_hours' => $request->input('cancellation_window_hours', 24),
+                'auto_confirm_bookings' => (bool)$request->input('auto_confirm_bookings', false),
+                'price_range' => $request->input('price_range', 'mid'),
+                'capacity' => $request->input('capacity'),
+                'status' => 'PENDING',
+                'is_active' => 1,
+                'rating' => 0.00,
+                'total_reviews' => 0,
+                'created_at' => now(),
+                'updated_at' => now(),
+            ]);
+
+            // 2️⃣ Enregistrer l'activité dans les logs
+            Log::info('New salon created by owner', [
+                'id_owner' => $salonOwner->id_owner,
+                'id_salon' => $salonId,
+                'salon_name' => $request->input('name'),
+                'city' => $request->input('city'),
+                'action' => 'create_salon',
+                'ip_address' => $request->ip(),
+                'created_at' => now()
+            ]);
+
+            // 3️⃣ Enregistrer dans l'audit trail
+            DB::table('audit_logs')->insert([
+                'id_user' => $user->id_user,
+                'table_name' => 'salons',
+                'record_id' => $salonId,
+                'action' => 'create',
+                'new_values' => json_encode([
+                    'name' => $request->input('name'),
+                    'city' => $request->input('city'),
+                    'address' => $request->input('address'),
+                    'phone' => $request->input('phone'),
+                    'email' => $request->input('email')
+                ]),
+                'description' => 'Nouveau salon créé',
+                'ip_address' => $request->ip(),
+                'created_at' => now(),
+                'updated_at' => now()
+            ]);
+
+            DB::commit();
+
+            return response()->json([
+                'success' => true,
+                'message' => 'Salon créé avec succès',
+                'data' => [
+                    'id_salon' => $salonId,
+                    'id_owner' => $salonOwner->id_owner,
+                    'name' => $request->input('name'),
+                    'description' => $request->input('description'),
+                    'address' => $request->input('address'),
+                    'city' => $request->input('city'),
+                    'postal_code' => $request->input('postal_code'),
+                    'latitude' => $request->input('latitude'),
+                    'longitude' => $request->input('longitude'),
+                    'phone' => $request->input('phone'),
+                    'email' => $request->input('email'),
+                    'website' => $request->input('website'),
+                    'timezone' => $request->input('timezone', 'Europe/Paris'),
+                    'currency' => $request->input('currency', 'EUR'),
+                    'booking_lead_time_hours' => $request->input('booking_lead_time_hours', 24),
+                    'cancellation_window_hours' => $request->input('cancellation_window_hours', 24),
+                    'auto_confirm_bookings' => (bool)$request->input('auto_confirm_bookings', false),
+                    'price_range' => $request->input('price_range', 'mid'),
+                    'capacity' => $request->input('capacity'),
+                    'status' => 'PENDING',
+                    'is_active' => true,
+                    'rating' => 0.00,
+                    'total_reviews' => 0,
+                    'created_at' => now()
+                ],
+                'timestamp' => now()
+            ], 201);
+
+        } catch (\Illuminate\Validation\ValidationException $e) {
+            DB::rollBack();
+            
+            return response()->json([
+                'success' => false,
+                'message' => 'Erreur de validation',
+                'errors' => $e->validator->errors(),
+                'timestamp' => now()
+            ], 422);
+
+        } catch (\Exception $e) {
+            DB::rollBack();
+            
+            Log::error('Error in createSalon: ' . $e->getMessage(), [
+                'file' => $e->getFile(),
+                'line' => $e->getLine(),
+                'trace' => config('app.debug') ? $e->getTraceAsString() : null,
+                'user_id' => $user->id_user ?? null
+            ]);
+
+            return response()->json([
+                'success' => false,
+                'message' => 'Erreur lors de la création du salon',
+                'error' => config('app.debug') ? $e->getMessage() : null,
                 'timestamp' => now()
             ], 500);
         }

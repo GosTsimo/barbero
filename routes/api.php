@@ -768,6 +768,8 @@ Route::middleware('auth:sanctum')->group(function () {
 
             // Salon Profile Routes
             Route::prefix('salon')->name('salon.')->group(function () {
+                Route::post('/', [\App\Http\Controllers\API\V1\SalonOwner\SalonController::class, 'createSalon'])
+                    ->name('create');
                 Route::get('/me', [\App\Http\Controllers\API\V1\SalonOwner\SalonController::class, 'getMySalon'])
                     ->name('get');
                 Route::put('/me', [\App\Http\Controllers\API\V1\SalonOwner\SalonController::class, 'updateSalon'])
