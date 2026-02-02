@@ -24,6 +24,42 @@ use CloudinaryLabs\CloudinaryLaravel\Facades\Cloudinary;
 class SalonController extends Controller
 {
     /**
+     * Helper method to get the salon for authenticated salon owner
+     * Optionally accepts salon_id parameter to get specific salon
+     * 
+     * @param int|null $salonId Optional salon ID
+     * @return Salon|null
+     */
+    private function getAuthenticatedSalon($salonId = null)
+    {
+        $user = auth('sanctum')->user();
+        
+        if (!$user) {
+            return null;
+        }
+
+        // Get salon owner record via id_user
+        $salonOwner = DB::table('salon_owners')
+            ->where('id_user', $user->id_user)
+            ->first();
+
+        if (!$salonOwner) {
+            return null;
+        }
+
+        // Get salon via id_owner
+        if ($salonId) {
+            // Get specific salon and verify ownership
+            return Salon::where('id_salon', $salonId)
+                ->where('id_owner', $salonOwner->id_owner)
+                ->first();
+        } else {
+            // Get first salon if no salon_id provided
+            return Salon::where('id_owner', $salonOwner->id_owner)->first();
+        }
+    }
+
+    /**
      * Salon Profile Management
      */
 
@@ -46,32 +82,9 @@ class SalonController extends Controller
                 ], 401);
             }
 
-            // Get salon owner record via id_user
-            $salonOwner = DB::table('salon_owners')
-                ->where('id_user', $user->id_user)
-                ->first();
-
-            if (!$salonOwner) {
-                return response()->json([
-                    'success' => false,
-                    'message' => 'Propriétaire de salon non trouvé',
-                    'data' => null,
-                    'timestamp' => now()
-                ], 404);
-            }
-
             // Check if specific salon_id is provided
             $salonId = $request->input('salon_id');
-            
-            if ($salonId) {
-                // Get specific salon by id and verify ownership
-                $salon = Salon::where('id_salon', $salonId)
-                    ->where('id_owner', $salonOwner->id_owner)
-                    ->first();
-            } else {
-                // Get first salon if no salon_id provided
-                $salon = Salon::where('id_owner', $salonOwner->id_owner)->first();
-            }
+            $salon = $this->getAuthenticatedSalon($salonId);
             
             if (!$salon) {
                 return response()->json([
@@ -420,8 +433,9 @@ class SalonController extends Controller
                 ], 401);
             }
 
-            // Get salon owner's salon
-            $salon = Salon::where('id_owner', $user->id_user)->first();
+            // Check if specific salon_id is provided
+            $salonId = $request->input('salon_id');
+            $salon = $this->getAuthenticatedSalon($salonId);
             
             if (!$salon) {
                 return response()->json([
@@ -518,8 +532,9 @@ class SalonController extends Controller
                 ], 401);
             }
 
-            // Get salon owner's salon
-            $salon = Salon::where('id_owner', $user->id_user)->first();
+            // Check if specific salon_id is provided
+            $salonId = $request->input('salon_id');
+            $salon = $this->getAuthenticatedSalon($salonId);
             
             if (!$salon) {
                 return response()->json([
@@ -594,10 +609,12 @@ class SalonController extends Controller
 
     /**
      * Get all salon settings (general, booking, notification, payment)
+     * Accepts optional salon_id parameter to get settings for specific salon
      * 
+     * @param Request $request
      * @return \Illuminate\Http\JsonResponse
      */
-    public function getSalonSettings()
+    public function getSalonSettings(Request $request)
     {
         try {
             $user = auth('sanctum')->user();
@@ -611,8 +628,9 @@ class SalonController extends Controller
                 ], 401);
             }
 
-            // Get salon owner's salon
-            $salon = Salon::where('id_owner', $user->id_user)->first();
+            // Check if specific salon_id is provided
+            $salonId = $request->input('salon_id');
+            $salon = $this->getAuthenticatedSalon($salonId);
             
             if (!$salon) {
                 return response()->json([
@@ -710,8 +728,9 @@ class SalonController extends Controller
                 ], 401);
             }
 
-            // Get salon owner's salon
-            $salon = Salon::where('id_owner', $user->id_user)->first();
+            // Check if specific salon_id is provided
+            $salonId = $request->input('salon_id');
+            $salon = $this->getAuthenticatedSalon($salonId);
             
             if (!$salon) {
                 return response()->json([
@@ -805,8 +824,9 @@ class SalonController extends Controller
                 ], 401);
             }
 
-            // Get salon owner's salon
-            $salon = Salon::where('id_owner', $user->id_user)->first();
+            // Check if specific salon_id is provided
+            $salonId = $request->input('salon_id');
+            $salon = $this->getAuthenticatedSalon($salonId);
             
             if (!$salon) {
                 return response()->json([
@@ -901,6 +921,22 @@ class SalonController extends Controller
                     'data' => null,
                     'timestamp' => now()
                 ], 401);
+            }
+
+            // Check if specific salon_id is provided (for multi-salon support)
+            // Note: Notification preferences are currently per-user, not per-salon
+            // But we verify the salon exists and belongs to the user
+            $salonId = $request->input('salon_id');
+            if ($salonId) {
+                $salon = $this->getAuthenticatedSalon($salonId);
+                if (!$salon) {
+                    return response()->json([
+                        'success' => false,
+                        'message' => 'Salon non trouvé ou non autorisé',
+                        'data' => null,
+                        'timestamp' => now()
+                    ], 404);
+                }
             }
 
             DB::beginTransaction();
@@ -1069,8 +1105,9 @@ class SalonController extends Controller
                 ], 401);
             }
 
-            // Get salon owner's salon
-            $salon = Salon::where('id_owner', $user->id_user)->first();
+            // Check if specific salon_id is provided
+            $salonId = $request->input('salon_id');
+            $salon = $this->getAuthenticatedSalon($salonId);
             
             if (!$salon) {
                 return response()->json([
@@ -1173,8 +1210,9 @@ class SalonController extends Controller
                 ], 401);
             }
 
-            // Get salon owner's salon
-            $salon = Salon::where('id_owner', $user->id_user)->first();
+            // Check if specific salon_id is provided
+            $salonId = $request->input('salon_id');
+            $salon = $this->getAuthenticatedSalon($salonId);
             
             if (!$salon) {
                 return response()->json([
@@ -1254,13 +1292,14 @@ class SalonController extends Controller
                 ], 401);
             }
 
-            // Get salon owner's salon
-            $salon = Salon::where('id_owner', $user->id_user)->first();
+            // Check if specific salon_id is provided
+            $salonId = $request->input('salon_id');
+            $salon = $this->getAuthenticatedSalon($salonId);
             
             if (!$salon) {
                 return response()->json([
                     'success' => false,
-                    'message' => 'Salon non trouvé',
+                    'message' => 'Salon non trouvé ou non autorisé',
                     'data' => null,
                     'timestamp' => now()
                 ], 404);
