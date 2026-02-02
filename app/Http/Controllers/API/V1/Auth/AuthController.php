@@ -1467,11 +1467,11 @@ class AuthController extends Controller
 
             DB::beginTransaction();
 
-            // 1️⃣ Créer d'abord l'enregistrement salon_owner (génère id_owner)
+            // 1️⃣ Créer d'abord l'enregistrement salon_owner
             $salonOwnerId = DB::table('salon_owners')->insertGetId([
                 'id_user' => $authUser->id_user,
-                'id_salon' => null, // Sera mis à jour après création du salon
-                'is_primary' => true,
+                'business_name' => $request->input('name'),
+                'verified' => 0,
                 'created_at' => now(),
                 'updated_at' => now(),
             ]);
@@ -1499,15 +1499,7 @@ class AuthController extends Controller
                 'is_active' => true,
             ]);
 
-            // 3️⃣ Mettre à jour le salon_owner avec l'id_salon créé
-            DB::table('salon_owners')
-                ->where('id_owner', $salonOwnerId)
-                ->update([
-                    'id_salon' => $salon->id_salon,
-                    'updated_at' => now(),
-                ]);
-
-            // 4️⃣ Assigner le rôle 'salon_owner' via la table pivot 'role_user'
+            // 3️⃣ Assigner le rôle 'salon_owner' via la table pivot 'role_user'
             $salonOwnerRole = Role::where('slug', 'salon_owner')->first();
             
             if (!$salonOwnerRole) {
@@ -1533,12 +1525,12 @@ class AuthController extends Controller
                 $authUser->roles()->attach($salonOwnerRole->id_role);
             }
 
-            // 5️⃣ Mettre à jour le primary_role si c'est le premier rôle salon_owner
+            // 4️⃣ Mettre à jour le primary_role si c'est le premier rôle salon_owner
             if ($authUser->primary_role !== 'salon_owner') {
                 $authUser->update(['primary_role' => 'salon_owner']);
             }
 
-            // 6️⃣ Enregistrer dans l'audit trail
+            // 5️⃣ Enregistrer dans l'audit trail
             $this->logAuditTrail($authUser, 'create', 'Utilisateur enregistré comme propriétaire de salon', [
                 'user_id' => $authUser->id_user,
                 'salon_id' => $salon->id_salon,
@@ -1547,7 +1539,7 @@ class AuthController extends Controller
                 'ip_address' => $request->ip()
             ]);
 
-            // 7️⃣ Enregistrer l'activité
+            // 6️⃣ Enregistrer l'activité
             $this->logActivity($authUser, 'register_as_salon_owner', 'Enregistrement en tant que propriétaire de salon', [
                 'user_id' => $authUser->id_user,
                 'salon_id' => $salon->id_salon,
