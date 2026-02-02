@@ -40,7 +40,7 @@ class SalonController extends Controller
 
             // Filtrer par ville si fournie
             if ($request->has('city') && !empty($request->city)) {
-                $query->where('city', 'ilike', '%' . $request->city . '%');
+                $query->where('city', 'LIKE', '%' . $request->city . '%');
             }
 
             // Filtrer par note minimale si fournie
@@ -137,10 +137,10 @@ class SalonController extends Controller
             $query = Salon::where('is_active', true)
                 ->where('status', 'APPROVED')
                 ->where(function ($q) use ($searchTerm) {
-                    $q->where('name', 'ilike', '%' . $searchTerm . '%')
-                        ->orWhere('description', 'ilike', '%' . $searchTerm . '%')
-                        ->orWhere('city', 'ilike', '%' . $searchTerm . '%')
-                        ->orWhere('address', 'ilike', '%' . $searchTerm . '%');
+                    $q->where('name', 'LIKE', '%' . $searchTerm . '%')
+                        ->orWhere('description', 'LIKE', '%' . $searchTerm . '%')
+                        ->orWhere('city', 'LIKE', '%' . $searchTerm . '%')
+                        ->orWhere('address', 'LIKE', '%' . $searchTerm . '%');
                 });
 
             // Filtrer par note minimale si fournie
@@ -736,7 +736,7 @@ class SalonController extends Controller
 
             $salons = Salon::where('is_active', true)
                 ->where('status', 'APPROVED')
-                ->where('city', 'ilike', $city)
+                ->where('city', 'LIKE', $city)
                 ->orderBy('rating', 'desc')
                 ->orderBy('total_reviews', 'desc')
                 ->get();
