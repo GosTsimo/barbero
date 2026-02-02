@@ -842,6 +842,22 @@ Route::middleware('auth:sanctum')->group(function () {
             Route::get('/salons', [\App\Http\Controllers\API\V1\SalonOwner\SalonController::class, 'listMySalons'])
                 ->name('salons.list');
 
+            // Services Management Routes
+            Route::prefix('services')->name('services.')->group(function () {
+                Route::get('/', [\App\Http\Controllers\API\V1\SalonOwner\ServiceController::class, 'getServices'])
+                    ->name('list');
+                Route::post('/', [\App\Http\Controllers\API\V1\SalonOwner\ServiceController::class, 'createService'])
+                    ->name('create');
+                Route::get('/{serviceId}', [\App\Http\Controllers\API\V1\SalonOwner\ServiceController::class, 'getServiceDetails'])
+                    ->name('details');
+                Route::put('/{serviceId}', [\App\Http\Controllers\API\V1\SalonOwner\ServiceController::class, 'updateService'])
+                    ->name('update');
+                Route::delete('/{serviceId}', [\App\Http\Controllers\API\V1\SalonOwner\ServiceController::class, 'deleteService'])
+                    ->name('delete');
+                Route::patch('/{serviceId}/toggle-status', [\App\Http\Controllers\API\V1\SalonOwner\ServiceController::class, 'toggleServiceStatus'])
+                    ->name('toggle-status');
+            });
+
             // Salon Settings Routes
             Route::prefix('settings')->name('settings.')->group(function () {
                 Route::get('/', [\App\Http\Controllers\API\V1\SalonOwner\SalonController::class, 'getSalonSettings'])
