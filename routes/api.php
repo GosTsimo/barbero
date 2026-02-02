@@ -194,7 +194,43 @@ Route::prefix('v1/client')->name('v1.client.')->middleware(\App\Http\Middleware\
         ->name('past-reservations');
 });
 
-// Routes API V1 - Salons (publiques - pas d'authentification requise)
+// Routes API V1 - Salons Client (publiques - accessible sans authentification)
+Route::prefix('v1/client/salons')->name('v1.client.salons.')->group(function () {
+    Route::get('/', [SalonController::class, 'listSalons'])
+        ->middleware('throttle:public')
+        ->name('list');
+    Route::get('/search', [SalonController::class, 'searchSalons'])
+        ->middleware('throttle:public')
+        ->name('search');
+    Route::get('/nearby', [SalonController::class, 'getNearbySalons'])
+        ->middleware('throttle:public')
+        ->name('nearby');
+    Route::get('/city/{city}', [SalonController::class, 'getSalonsByCity'])
+        ->middleware('throttle:public')
+        ->name('by-city');
+    
+    // Salon Details Routes
+    Route::get('/{salonId}', [SalonController::class, 'getSalonDetails'])
+        ->middleware('throttle:public')
+        ->name('details');
+    Route::get('/{salonId}/services', [SalonController::class, 'getSalonServices'])
+        ->middleware('throttle:public')
+        ->name('services');
+    Route::get('/{salonId}/barbers', [SalonController::class, 'getSalonBarbers'])
+        ->middleware('throttle:public')
+        ->name('barbers');
+    Route::get('/{salonId}/reviews', [SalonController::class, 'getSalonReviews'])
+        ->middleware('throttle:public')
+        ->name('reviews');
+    Route::get('/{salonId}/portfolio', [SalonController::class, 'getSalonPortfolio'])
+        ->middleware('throttle:public')
+        ->name('portfolio');
+    Route::get('/{salonId}/availability', [SalonController::class, 'getSalonAvailability'])
+        ->middleware('throttle:public')
+        ->name('availability');
+});
+
+// Routes API V1 - Salons (publiques - pas d'authentification requise) - LEGACY ALIAS
 Route::prefix('v1/salons')->name('v1.salons.')->group(function () {
     Route::get('/', [SalonController::class, 'listSalons'])
         ->middleware('throttle:public')
