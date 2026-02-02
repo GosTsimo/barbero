@@ -1346,11 +1346,11 @@ class DashboardController extends Controller
             $serviceAnalytics = DB::table('reservations as r')
                 ->join('reservation_service_items as rsi', 'r.id_reservation', '=', 'rsi.id_reservation')
                 ->join('services as s', 'rsi.id_service', '=', 's.id_service')
-                ->selectRaw('s.id_service, s.service_name, s.price, COUNT(*) as bookings, SUM(r.total_price) as total_revenue, AVG(r.total_price) as avg_booking_value')
+                ->selectRaw('s.id_service, s.name as service_name, s.price, COUNT(*) as bookings, SUM(r.total_price) as total_revenue, AVG(r.total_price) as avg_booking_value')
                 ->where('r.id_salon', $salon->id_salon)
                 ->whereBetween('r.reservation_date', [$startDate, $endDate])
                 ->where('r.status', 'COMPLETED')
-                ->groupBy('s.id_service', 's.service_name', 's.price')
+                ->groupBy('s.id_service', 's.name', 's.price')
                 ->orderByDesc('bookings')
                 ->get()
                 ->map(function ($item) {
