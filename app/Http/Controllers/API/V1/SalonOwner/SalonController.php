@@ -32,7 +32,7 @@ class SalonController extends Controller
      * 
      * @return \Illuminate\Http\JsonResponse
      */
-    public function getMySalon()
+    public function getMySalon(Request $request)
     {
         try {
             $user = auth('sanctum')->user();
@@ -60,8 +60,18 @@ class SalonController extends Controller
                 ], 404);
             }
 
-            // Get salon via id_owner
-            $salon = Salon::where('id_owner', $salonOwner->id_owner)->first();
+            // Check if specific salon_id is provided
+            $salonId = $request->input('salon_id');
+            
+            if ($salonId) {
+                // Get specific salon by id and verify ownership
+                $salon = Salon::where('id_salon', $salonId)
+                    ->where('id_owner', $salonOwner->id_owner)
+                    ->first();
+            } else {
+                // Get first salon if no salon_id provided
+                $salon = Salon::where('id_owner', $salonOwner->id_owner)->first();
+            }
             
             if (!$salon) {
                 return response()->json([
@@ -112,13 +122,142 @@ class SalonController extends Controller
 
         } catch (\Exception $e) {
             Log::error('Error in getMySalon: ' . $e->getMessage(), [
+                'user_id' => auth('sanctum')->user()?->id_user,
                 'file' => $e->getFile(),
-                'line' => $e->getLine()
+                'line' => $e->getLine(),
+                'code' => $e->getCode(),
+                'trace' => $e->getTraceAsString()
             ]);
 
             return response()->json([
                 'success' => false,
                 'message' => 'Erreur lors de la récupération des informations du salon',
+                'error' => config('app.debug') ? $e->getMessage() : null,
+                'debug' => config('app.debug') ? [
+                    'file' => $e->getFile(),
+                    'line' => $e->getLine(),
+                    'code' => $e->getCode(),
+                    'trace' => $e->getTraceAsString()
+                ] : null,
+                'data' => null,
+                'timestamp' => now()
+            ], 500);
+        }
+    }
+
+    /**
+     * List all salons owned by the authenticated user with pagination
+     * 
+     * @param Request $request
+     * @return \Illuminate\Http\JsonResponse
+     */
+    public function listMySalons(Request $request)
+    {
+        try {
+            $user = auth('sanctum')->user();
+            
+            if (!$user) {
+                return response()->json([
+                    'success' => false,
+                    'message' => 'Non authentifié',
+                    'data' => null,
+                    'timestamp' => now()
+                ], 401);
+            }
+
+            // Get salon owner record via id_user
+            $salonOwner = DB::table('salon_owners')
+                ->where('id_user', $user->id_user)
+                ->first();
+
+            if (!$salonOwner) {
+                return response()->json([
+                    'success' => false,
+                    'message' => 'Propriétaire de salon non trouvé',
+                    'data' => null,
+                    'timestamp' => now()
+                ], 404);
+            }
+
+            // Get pagination parameters
+            $perPage = $request->input('per_page', 15);
+            $page = $request->input('page', 1);
+
+            // Validate pagination parameters
+            $perPage = min((int)$perPage, 100); // Max 100 per page
+            $page = max((int)$page, 1);
+
+            // Get all salons with pagination
+            $salons = Salon::where('id_owner', $salonOwner->id_owner)
+                ->paginate($perPage, ['*'], 'page', $page);
+
+            Log::info('All salons listed by owner', [
+                'id_owner' => $user->id_user,
+                'salons_count' => $salons->total(),
+                'page' => $page,
+                'per_page' => $perPage
+            ]);
+
+            return response()->json([
+                'success' => true,
+                'message' => 'Liste des salons récupérée avec succès',
+                'data' => [
+                    'salons' => $salons->map(function ($salon) {
+                        return [
+                            'id_salon' => $salon->id_salon,
+                            'name' => $salon->name,
+                            'description' => $salon->description,
+                            'logo_url' => $salon->logo_url,
+                            'address' => $salon->address,
+                            'city' => $salon->city,
+                            'postal_code' => $salon->postal_code,
+                            'phone' => $salon->phone,
+                            'email' => $salon->email,
+                            'timezone' => $salon->timezone,
+                            'currency' => $salon->currency,
+                            'is_active' => (bool)$salon->is_active,
+                            'status' => $salon->status,
+                            'price_range' => $salon->price_range,
+                            'capacity' => $salon->capacity,
+                            'rating' => round($salon->rating, 2),
+                            'total_reviews' => $salon->total_reviews,
+                            'created_at' => $salon->created_at,
+                            'updated_at' => $salon->updated_at
+                        ];
+                    }),
+                    'pagination' => [
+                        'total' => $salons->total(),
+                        'count' => $salons->count(),
+                        'per_page' => $salons->perPage(),
+                        'current_page' => $salons->currentPage(),
+                        'total_pages' => $salons->lastPage(),
+                        'has_more' => $salons->hasMorePages(),
+                        'from' => $salons->firstItem(),
+                        'to' => $salons->lastItem()
+                    ]
+                ],
+                'timestamp' => now()
+            ], 200);
+
+        } catch (\Exception $e) {
+            Log::error('Error in listMySalons: ' . $e->getMessage(), [
+                'user_id' => auth('sanctum')->user()?->id_user,
+                'file' => $e->getFile(),
+                'line' => $e->getLine(),
+                'code' => $e->getCode(),
+                'trace' => $e->getTraceAsString()
+            ]);
+
+            return response()->json([
+                'success' => false,
+                'message' => 'Erreur lors de la récupération de la liste des salons',
+                'error' => config('app.debug') ? $e->getMessage() : null,
+                'debug' => config('app.debug') ? [
+                    'file' => $e->getFile(),
+                    'line' => $e->getLine(),
+                    'code' => $e->getCode(),
+                    'trace' => $e->getTraceAsString()
+                ] : null,
                 'data' => null,
                 'timestamp' => now()
             ], 500);

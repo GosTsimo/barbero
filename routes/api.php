@@ -784,6 +784,10 @@ Route::middleware('auth:sanctum')->group(function () {
                     ->name('update-address');
             });
 
+            // List all salons for owner
+            Route::get('/salons', [\App\Http\Controllers\API\V1\SalonOwner\SalonController::class, 'listMySalons'])
+                ->name('salons.list');
+
             // Salon Settings Routes
             Route::prefix('settings')->name('settings.')->group(function () {
                 Route::get('/', [\App\Http\Controllers\API\V1\SalonOwner\SalonController::class, 'getSalonSettings'])
