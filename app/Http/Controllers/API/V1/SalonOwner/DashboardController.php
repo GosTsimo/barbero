@@ -437,17 +437,35 @@ class DashboardController extends Controller
                 ], 401);
             }
 
+            Log::info('Booking overview - Step 1: User authenticated', [
+                'user_id' => $user->id_user,
+                'email' => $user->email
+            ]);
+
             // Get salon owner's salon
             $salon = $this->getAuthenticatedSalon();
             
             if (!$salon) {
+                Log::warning('Booking overview - Step 2: Salon not found', [
+                    'user_id' => $user->id_user
+                ]);
+
                 return response()->json([
                     'success' => false,
                     'message' => 'Salon non trouvé',
+                    'debug' => config('app.debug') ? [
+                        'user_id' => $user->id_user,
+                        'issue' => 'User is authenticated but no salon found'
+                    ] : null,
                     'data' => null,
                     'timestamp' => now()
                 ], 404);
             }
+
+            Log::info('Booking overview - Step 2: Salon found', [
+                'salon_id' => $salon->id_salon,
+                'salon_name' => $salon->name
+            ]);
 
             // Get bookings by status
             $bookingsByStatus = Reservation::where('id_salon', $salon->id_salon)
@@ -461,16 +479,13 @@ class DashboardController extends Controller
                     ];
                 });
 
+            Log::info('Booking overview - Step 3: Bookings by status retrieved', [
+                'status_count' => $bookingsByStatus->count()
+            ]);
+
             // Get today's bookings by hour
             $today = now()->format('Y-m-d');
-            $todayBookingsByHour = DB::raw(
-                "SELECT HOUR(start_time) as hour, COUNT(*) as count 
-                 FROM reservations 
-                 WHERE id_salon = ? AND reservation_date = ? AND status IN ('PENDING', 'CONFIRMED', 'COMPLETED')
-                 GROUP BY HOUR(start_time)
-                 ORDER BY hour"
-            );
-
+            
             $todayBookingsByHour = DB::table('reservations')
                 ->selectRaw('HOUR(start_time) as hour, COUNT(*) as count')
                 ->where('id_salon', $salon->id_salon)
@@ -485,6 +500,10 @@ class DashboardController extends Controller
                         'count' => $item->count
                     ];
                 });
+
+            Log::info('Booking overview - Step 4: Today bookings by hour retrieved', [
+                'hour_count' => $todayBookingsByHour->count()
+            ]);
 
             // Get upcoming bookings (next 7 days)
             $upcomingStart = now()->format('Y-m-d');
@@ -504,6 +523,10 @@ class DashboardController extends Controller
                     ];
                 });
 
+            Log::info('Booking overview - Step 5: Upcoming bookings retrieved', [
+                'upcoming_count' => $upcomingBookings->count()
+            ]);
+
             // Get peak hours
             $peakHours = DB::table('reservations')
                 ->selectRaw('HOUR(start_time) as hour, COUNT(*) as count')
@@ -520,6 +543,10 @@ class DashboardController extends Controller
                     ];
                 });
 
+            Log::info('Booking overview - Step 6: Peak hours retrieved', [
+                'peak_hours_count' => $peakHours->count()
+            ]);
+
             // Get busy days
             $busyDays = DB::table('reservations')
                 ->selectRaw('DAYNAME(reservation_date) as day_name, COUNT(*) as count')
@@ -535,9 +562,14 @@ class DashboardController extends Controller
                     ];
                 });
 
+            Log::info('Booking overview - Step 7: Busy days retrieved', [
+                'busy_days_count' => $busyDays->count()
+            ]);
+
             Log::info('Booking overview retrieved for salon owner', [
                 'id_owner' => $user->id_user,
-                'id_salon' => $salon->id_salon
+                'id_salon' => $salon->id_salon,
+                'status' => 'success'
             ]);
 
             return response()->json([
@@ -555,13 +587,23 @@ class DashboardController extends Controller
 
         } catch (\Exception $e) {
             Log::error('Error in getBookingOverview: ' . $e->getMessage(), [
+                'user_id' => auth('sanctum')->user()?->id_user,
                 'file' => $e->getFile(),
-                'line' => $e->getLine()
+                'line' => $e->getLine(),
+                'trace' => $e->getTraceAsString(),
+                'code' => $e->getCode()
             ]);
 
             return response()->json([
                 'success' => false,
                 'message' => 'Erreur lors de la récupération de l\'aperçu des réservations',
+                'error' => config('app.debug') ? $e->getMessage() : null,
+                'debug' => config('app.debug') ? [
+                    'file' => $e->getFile(),
+                    'line' => $e->getLine(),
+                    'code' => $e->getCode(),
+                    'trace' => $e->getTraceAsString()
+                ] : null,
                 'data' => null,
                 'timestamp' => now()
             ], 500);
