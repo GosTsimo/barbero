@@ -763,6 +763,36 @@ Route::middleware('auth:sanctum')->group(function () {
                 Route::get('/staff-performance', [\App\Http\Controllers\API\V1\SalonOwner\DashboardController::class, 'getStaffPerformance'])
                     ->name('staff-performance');
             });
+
+            // Salon Profile Routes
+            Route::prefix('salon')->name('salon.')->group(function () {
+                Route::get('/me', [\App\Http\Controllers\API\V1\SalonOwner\SalonController::class, 'getMySalon'])
+                    ->name('get');
+                Route::put('/me', [\App\Http\Controllers\API\V1\SalonOwner\SalonController::class, 'updateSalon'])
+                    ->name('update');
+                Route::post('/logo', [\App\Http\Controllers\API\V1\SalonOwner\SalonController::class, 'updateLogo'])
+                    ->name('update-logo');
+                Route::post('/cover-image', [\App\Http\Controllers\API\V1\SalonOwner\SalonController::class, 'updateCoverImage'])
+                    ->name('update-cover-image');
+                Route::put('/location', [\App\Http\Controllers\API\V1\SalonOwner\SalonController::class, 'updateLocation'])
+                    ->name('update-location');
+                Route::put('/address', [\App\Http\Controllers\API\V1\SalonOwner\SalonController::class, 'updateAddress'])
+                    ->name('update-address');
+            });
+
+            // Salon Settings Routes
+            Route::prefix('settings')->name('settings.')->group(function () {
+                Route::get('/', [\App\Http\Controllers\API\V1\SalonOwner\SalonController::class, 'getSalonSettings'])
+                    ->name('get');
+                Route::put('/general', [\App\Http\Controllers\API\V1\SalonOwner\SalonController::class, 'updateGeneralSettings'])
+                    ->name('update-general');
+                Route::put('/booking', [\App\Http\Controllers\API\V1\SalonOwner\SalonController::class, 'updateBookingSettings'])
+                    ->name('update-booking');
+                Route::put('/notifications', [\App\Http\Controllers\API\V1\SalonOwner\SalonController::class, 'updateNotificationSettings'])
+                    ->name('update-notifications');
+                Route::put('/payment', [\App\Http\Controllers\API\V1\SalonOwner\SalonController::class, 'updatePaymentSettings'])
+                    ->name('update-payment');
+            });
         });
     });
 });
