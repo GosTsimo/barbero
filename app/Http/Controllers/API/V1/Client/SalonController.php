@@ -780,8 +780,8 @@ class SalonController extends Controller
             $userId = auth('sanctum')->id();
 
             $favoriteSalons = DB::table('user_favorites')
-                ->join('salons', 'user_favorites.id_salon', '=', 'salons.id_salon')
-                ->where('user_favorites.id_user', $userId)
+                ->join('salons', 'user_favorites.salon_id', '=', 'salons.id_salon')
+                ->where('user_favorites.user_id', $userId)
                 ->where('salons.is_active', true)
                 ->where('salons.status', 'APPROVED')
                 ->select('salons.*')
@@ -845,8 +845,8 @@ class SalonController extends Controller
 
             // Vérifier si le salon est déjà dans les favoris
             $existingFavorite = DB::table('user_favorites')
-                ->where('id_user', $userId)
-                ->where('id_salon', $salonId)
+                ->where('user_id', $userId)
+                ->where('salon_id', $salonId)
                 ->first();
 
             if ($existingFavorite) {
@@ -858,8 +858,8 @@ class SalonController extends Controller
 
             // Ajouter aux favoris
             DB::table('user_favorites')->insert([
-                'id_user' => $userId,
-                'id_salon' => $salonId,
+                'user_id' => $userId,
+                'salon_id' => $salonId,
                 'created_at' => now(),
                 'updated_at' => now(),
             ]);
@@ -904,8 +904,8 @@ class SalonController extends Controller
 
             // Vérifier si le salon est dans les favoris
             $favorite = DB::table('user_favorites')
-                ->where('id_user', $userId)
-                ->where('id_salon', $salonId)
+                ->where('user_id', $userId)
+                ->where('salon_id', $salonId)
                 ->first();
 
             if (!$favorite) {
@@ -917,8 +917,8 @@ class SalonController extends Controller
 
             // Supprimer des favoris
             DB::table('user_favorites')
-                ->where('id_user', $userId)
-                ->where('id_salon', $salonId)
+                ->where('user_id', $userId)
+                ->where('salon_id', $salonId)
                 ->delete();
 
             return response()->json([
