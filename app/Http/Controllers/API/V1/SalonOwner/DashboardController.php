@@ -325,13 +325,13 @@ class DashboardController extends Controller
 
             // Revenue by barber (top 5)
             $revenueByBarber = DB::table('barbers as b')
-                ->selectRaw('b.id_barber, u.first_name, u.last_name, COUNT(rsi.id_reservation) as bookings_count, SUM(r.total_price) as total_revenue')
+                ->selectRaw('b.id_barber, u.name, COUNT(rsi.id_reservation) as bookings_count, SUM(r.total_price) as total_revenue')
                 ->join('reservation_service_items as rsi', 'b.id_barber', '=', 'rsi.id_barber')
                 ->join('reservations as r', 'rsi.id_reservation', '=', 'r.id_reservation')
                 ->join('users as u', 'b.id_user', '=', 'u.id_user')
                 ->where('b.id_salon', $salon->id_salon)
                 ->where('r.status', 'COMPLETED')
-                ->groupBy('b.id_barber', 'u.first_name', 'u.last_name')
+                ->groupBy('b.id_barber', 'u.name')
                 ->orderByDesc('total_revenue')
                 ->limit(5)
                 ->get();
@@ -343,7 +343,7 @@ class DashboardController extends Controller
             $revenueByBarber = $revenueByBarber->map(function ($item) {
                 return [
                     'id_barber' => $item->id_barber,
-                    'barber_name' => $item->first_name . ' ' . $item->last_name,
+                    'barber_name' => $item->name,
                     'bookings_count' => $item->bookings_count,
                     'total_revenue' => round($item->total_revenue ?? 0, 2),
                     'average_booking' => round(($item->total_revenue ?? 0) / $item->bookings_count, 2)
@@ -630,7 +630,7 @@ class DashboardController extends Controller
 
                     return [
                         'id_barber' => $barber->id_barber,
-                        'name' => $barber->user->first_name . ' ' . $barber->user->last_name,
+                        'name' => $barber->user->name,
                         'status' => $barber->status,
                         'rating' => round($barber->average_rating, 2),
                         'reviews_count' => $barber->number_of_reviews,
@@ -780,11 +780,11 @@ class DashboardController extends Controller
                     ->join('reservation_service_items as rsi', 'r.id_reservation', '=', 'rsi.id_reservation')
                     ->join('barbers as b', 'rsi.id_barber', '=', 'b.id_barber')
                     ->join('users as u', 'b.id_user', '=', 'u.id_user')
-                    ->selectRaw('b.id_barber, CONCAT(u.first_name, " ", u.last_name) as barber_name, COUNT(*) as bookings, SUM(r.total_price) as total_revenue')
+                    ->selectRaw('b.id_barber, u.name as barber_name, COUNT(*) as bookings, SUM(r.total_price) as total_revenue')
                     ->where('r.id_salon', $salon->id_salon)
                     ->whereBetween('r.reservation_date', [$startDate, $endDate])
                     ->where('r.status', 'COMPLETED')
-                    ->groupBy('b.id_barber', 'u.first_name', 'u.last_name')
+                    ->groupBy('b.id_barber', 'u.name')
                     ->orderByDesc('total_revenue')
                     ->get()
                     ->map(function ($item) {
@@ -1417,7 +1417,7 @@ class DashboardController extends Controller
 
                 return [
                     'id_barber' => $barber->id_barber,
-                    'barber_name' => $barber->user->first_name . ' ' . $barber->user->last_name,
+                    'barber_name' => $barber->user->name,
                     'status' => $barber->status,
                     'rating' => round($barber->average_rating, 2),
                     'reviews' => $barber->number_of_reviews,
