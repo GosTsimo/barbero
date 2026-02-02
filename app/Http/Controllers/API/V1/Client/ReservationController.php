@@ -458,8 +458,17 @@ class ReservationController extends Controller
 
         try {
             $userId = auth('sanctum')->id();
+            $client = Client::where('id_user', $userId)->first();
+            
+            if (!$client) {
+                DB::rollBack();
+                return response()->json([
+                    'success' => false,
+                    'message' => 'Profil client non trouvé'
+                ], 404);
+            }
 
-            $reservation = Reservation::where('id_user', $userId)
+            $reservation = Reservation::where('id_client', $client->id_clients)
                 ->where('id_reservation', $reservationId)
                 ->first();
 
@@ -1071,11 +1080,21 @@ class ReservationController extends Controller
     {
         try {
             $userId = auth('sanctum')->id();
+            $client = Client::where('id_user', $userId)->first();
+            
+            if (!$client) {
+                return response()->json([
+                    'success' => false,
+                    'message' => 'Profil client non trouvé',
+                    'data' => []
+                ], 404);
+            }
+            
             $page = request()->input('page', 1);
             $perPage = request()->input('per_page', 15);
             $sortBy = request()->input('sort_by', 'newest');
 
-            $query = Reservation::where('id_user', $userId)
+            $query = Reservation::where('id_client', $client->id_clients)
                 ->with(['salon', 'barber', 'services', 'client']);
 
             // Appliquer le tri
@@ -1098,7 +1117,7 @@ class ReservationController extends Controller
             $reservations = $query->paginate($perPage);
 
             // Compter les réservations par statut
-            $allReservations = Reservation::where('id_user', $userId)->get();
+            $allReservations = Reservation::where('id_client', $client->id_clients)->get();
             $statusCounts = [
                 'pending' => $allReservations->where('status', 'pending')->count(),
                 'confirmed' => $allReservations->where('status', 'confirmed')->count(),
@@ -1229,11 +1248,21 @@ class ReservationController extends Controller
     {
         try {
             $userId = auth('sanctum')->id();
+            $client = Client::where('id_user', $userId)->first();
+            
+            if (!$client) {
+                return response()->json([
+                    'success' => false,
+                    'message' => 'Profil client non trouvé',
+                    'data' => []
+                ], 404);
+            }
+            
             $page = request()->input('page', 1);
             $perPage = request()->input('per_page', 15);
             $sortBy = request()->input('sort_by', 'newest');
 
-            $query = Reservation::where('id_user', $userId)
+            $query = Reservation::where('id_client', $client->id_clients)
                 ->where(function ($q) {
                     $q->where('reservation_date', '<', now()->format('Y-m-d'))
                         ->orWhere(function ($q2) {
@@ -1300,7 +1329,7 @@ class ReservationController extends Controller
             }, $reservations->items());
 
             // Statistiques pour les réservations passées
-            $allPastReservations = Reservation::where('id_user', $userId)
+            $allPastReservations = Reservation::where('id_client', $client->id_clients)
                 ->where(function ($q) {
                     $q->where('reservation_date', '<', now()->format('Y-m-d'))
                         ->orWhere(function ($q2) {
