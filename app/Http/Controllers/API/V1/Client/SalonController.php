@@ -133,15 +133,19 @@ class SalonController extends Controller
             $page = $request->input('page', 1);
             $perPage = $request->input('per_page', 15);
 
-            // Construire la requête de base avec recherche
+            // Construire la requête de base
             $query = Salon::where('is_active', true)
-                ->where('status', 'APPROVED')
-                ->where(function ($q) use ($searchTerm) {
+                ->where('status', 'APPROVED');
+            
+            // Ajouter la recherche si fournie
+            if (!empty($searchTerm)) {
+                $query->where(function ($q) use ($searchTerm) {
                     $q->where('name', 'LIKE', '%' . $searchTerm . '%')
                         ->orWhere('description', 'LIKE', '%' . $searchTerm . '%')
                         ->orWhere('city', 'LIKE', '%' . $searchTerm . '%')
                         ->orWhere('address', 'LIKE', '%' . $searchTerm . '%');
                 });
+            }
 
             // Filtrer par note minimale si fournie
             if ($request->has('min_rating') && is_numeric($request->min_rating)) {

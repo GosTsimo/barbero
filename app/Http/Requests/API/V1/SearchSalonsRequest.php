@@ -24,7 +24,7 @@ class SearchSalonsRequest extends FormRequest
     public function rules()
     {
         return [
-            'q' => 'required|string|min:2|max:100',
+            'q' => 'nullable|string|min:2|max:100',
             'page' => 'nullable|integer|min:1',
             'per_page' => 'nullable|integer|min:1|max:100',
             'latitude' => 'nullable|numeric|between:-90,90',
@@ -44,7 +44,6 @@ class SearchSalonsRequest extends FormRequest
     public function messages()
     {
         return [
-            'q.required' => 'Le terme de recherche est obligatoire',
             'q.min' => 'Le terme de recherche doit contenir au moins 2 caractères',
             'q.max' => 'Le terme de recherche ne peut pas dépasser 100 caractères',
             'page.integer' => 'Le numéro de page doit être un entier',
