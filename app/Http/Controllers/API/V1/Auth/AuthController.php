@@ -535,7 +535,7 @@ class AuthController extends Controller
                     'name' => $role->name,
                     'slug' => $role->slug,
                     'description' => $role->description,
-                    'permissions' => json_decode($role->permissions, true) ?? []
+                    'permissions' => is_string($role->permissions) ? json_decode($role->permissions, true) ?? [] : ($role->permissions ?? [])
                 ];
             });
 
