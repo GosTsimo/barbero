@@ -1186,7 +1186,7 @@ class ReservationController extends Controller
             $reservations = Reservation::where('id_client', $client->id_clients)
                 ->where('reservation_date', '>=', now()->format('Y-m-d'))
                 ->where('reservation_date', '<=', $endDate->format('Y-m-d'))
-                ->whereIn('status', ['pending', 'confirmed'])
+                ->whereIn('status', ['PENDING', 'CONFIRMED'])
                 ->with(['salon', 'barber', 'services', 'client'])
                 ->orderBy('reservation_date', 'asc')
                 ->orderBy('start_time', 'asc')
