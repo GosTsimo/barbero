@@ -1104,6 +1104,7 @@ class DashboardController extends Controller
     public function getClientAnalytics(AnalyticsRequest $request)
     {
         try {
+            // Step 1: User authenticated
             $user = auth('sanctum')->user();
             
             if (!$user) {
@@ -1115,9 +1116,18 @@ class DashboardController extends Controller
                 ], 401);
             }
 
+            Log::info('Client analytics - Step 1: User authenticated', [
+                'user_id' => $user->id_user,
+                'email' => $user->email
+            ]);
+
+            // Step 2: Salon found
             $salon = $this->getAuthenticatedSalon();
             
             if (!$salon) {
+                Log::warning('Client analytics - Step 2: Salon not found', [
+                    'user_id' => $user->id_user
+                ]);
                 return response()->json([
                     'success' => false,
                     'message' => 'Salon non trouvé',
@@ -1126,7 +1136,12 @@ class DashboardController extends Controller
                 ], 404);
             }
 
-            // Determine date range
+            Log::info('Client analytics - Step 2: Salon found', [
+                'salon_id' => $salon->id_salon,
+                'salon_name' => $salon->name
+            ]);
+
+            // Step 3: Determine date range
             $period = $request->input('period', 'month');
             $dateFrom = $request->input('date_from');
             $dateTo = $request->input('date_to');
@@ -1148,17 +1163,32 @@ class DashboardController extends Controller
                 $endDate = now()->endOfYear()->format('Y-m-d');
             }
 
-            // New vs returning clients
+            Log::info('Client analytics - Step 3: Date range calculated', [
+                'period' => $period,
+                'start_date' => $startDate,
+                'end_date' => $endDate
+            ]);
+
+            // Step 4: Count all clients
             $allClients = Reservation::where('id_salon', $salon->id_salon)
                 ->distinct('id_client')
                 ->count('id_client');
 
+            Log::info('Client analytics - Step 4: All clients counted', [
+                'total_clients' => $allClients
+            ]);
+
+            // Step 5: Count new clients in period
             $newClients = Reservation::where('id_salon', $salon->id_salon)
                 ->whereBetween('reservation_date', [$startDate, $endDate])
                 ->distinct('id_client')
                 ->count('id_client');
 
-            // Top clients by bookings
+            Log::info('Client analytics - Step 5: New clients counted', [
+                'new_clients' => $newClients
+            ]);
+
+            // Step 6: Top clients by bookings
             $topClients = Reservation::where('id_salon', $salon->id_salon)
                 ->selectRaw('id_client, COUNT(*) as bookings, SUM(total_price) as total_spent')
                 ->groupBy('id_client')
@@ -1174,6 +1204,10 @@ class DashboardController extends Controller
                     ];
                 });
 
+            Log::info('Client analytics - Step 6: Top clients retrieved', [
+                'top_clients_count' => $topClients->count()
+            ]);
+
             // Client retention
             $returningClients = Reservation::where('id_salon', $salon->id_salon)
                 ->selectRaw('id_client')
@@ -1185,9 +1219,9 @@ class DashboardController extends Controller
                 ? round(($returningClients / $allClients) * 100, 2)
                 : 0;
 
-            Log::info('Client analytics retrieved for salon owner', [
-                'id_owner' => $user->id_user,
-                'id_salon' => $salon->id_salon
+            Log::info('Client analytics - Step 7: Retention calculated', [
+                'returning_clients' => $returningClients,
+                'retention_rate' => $retentionRate
             ]);
 
             return response()->json([
@@ -1211,13 +1245,23 @@ class DashboardController extends Controller
 
         } catch (\Exception $e) {
             Log::error('Error in getClientAnalytics: ' . $e->getMessage(), [
+                'user_id' => auth('sanctum')->user()?->id_user,
                 'file' => $e->getFile(),
-                'line' => $e->getLine()
+                'line' => $e->getLine(),
+                'code' => $e->getCode(),
+                'trace' => $e->getTraceAsString()
             ]);
 
             return response()->json([
                 'success' => false,
                 'message' => 'Erreur lors de la récupération de l\'analyse des clients',
+                'error' => config('app.debug') ? $e->getMessage() : null,
+                'debug' => config('app.debug') ? [
+                    'file' => $e->getFile(),
+                    'line' => $e->getLine(),
+                    'code' => $e->getCode(),
+                    'trace' => $e->getTraceAsString()
+                ] : null,
                 'data' => null,
                 'timestamp' => now()
             ], 500);
@@ -1233,6 +1277,7 @@ class DashboardController extends Controller
     public function getServiceAnalytics(AnalyticsRequest $request)
     {
         try {
+            // Step 1: User authenticated
             $user = auth('sanctum')->user();
             
             if (!$user) {
@@ -1244,9 +1289,18 @@ class DashboardController extends Controller
                 ], 401);
             }
 
+            Log::info('Service analytics - Step 1: User authenticated', [
+                'user_id' => $user->id_user,
+                'email' => $user->email
+            ]);
+
+            // Step 2: Salon found
             $salon = $this->getAuthenticatedSalon();
             
             if (!$salon) {
+                Log::warning('Service analytics - Step 2: Salon not found', [
+                    'user_id' => $user->id_user
+                ]);
                 return response()->json([
                     'success' => false,
                     'message' => 'Salon non trouvé',
@@ -1255,7 +1309,12 @@ class DashboardController extends Controller
                 ], 404);
             }
 
-            // Determine date range
+            Log::info('Service analytics - Step 2: Salon found', [
+                'salon_id' => $salon->id_salon,
+                'salon_name' => $salon->name
+            ]);
+
+            // Step 3: Determine date range
             $period = $request->input('period', 'month');
             $dateFrom = $request->input('date_from');
             $dateTo = $request->input('date_to');
@@ -1277,7 +1336,13 @@ class DashboardController extends Controller
                 $endDate = now()->endOfYear()->format('Y-m-d');
             }
 
-            // Service analytics
+            Log::info('Service analytics - Step 3: Date range calculated', [
+                'period' => $period,
+                'start_date' => $startDate,
+                'end_date' => $endDate
+            ]);
+
+            // Step 4: Service analytics
             $serviceAnalytics = DB::table('reservations as r')
                 ->join('reservation_service_items as rsi', 'r.id_reservation', '=', 'rsi.id_reservation')
                 ->join('services as s', 'rsi.id_service', '=', 's.id_service')
@@ -1299,7 +1364,11 @@ class DashboardController extends Controller
                     ];
                 });
 
-            // Total services metrics
+            Log::info('Service analytics - Step 4: Service analytics retrieved', [
+                'services_count' => $serviceAnalytics->count()
+            ]);
+
+            // Step 5: Total services bookings
             $totalServiceBookings = DB::table('reservations as r')
                 ->join('reservation_service_items as rsi', 'r.id_reservation', '=', 'rsi.id_reservation')
                 ->where('r.id_salon', $salon->id_salon)
@@ -1307,12 +1376,21 @@ class DashboardController extends Controller
                 ->where('r.status', 'COMPLETED')
                 ->count();
 
+            Log::info('Service analytics - Step 5: Total bookings counted', [
+                'total_bookings' => $totalServiceBookings
+            ]);
+
+            // Step 6: Total services revenue
             $totalServiceRevenue = DB::table('reservations as r')
                 ->join('reservation_service_items as rsi', 'r.id_reservation', '=', 'rsi.id_reservation')
                 ->where('r.id_salon', $salon->id_salon)
                 ->whereBetween('r.reservation_date', [$startDate, $endDate])
                 ->where('r.status', 'COMPLETED')
                 ->sum('r.total_price');
+
+            Log::info('Service analytics - Step 6: Total revenue calculated', [
+                'total_revenue' => $totalServiceRevenue
+            ]);
 
             Log::info('Service analytics retrieved for salon owner', [
                 'id_owner' => $user->id_user,
@@ -1341,13 +1419,23 @@ class DashboardController extends Controller
 
         } catch (\Exception $e) {
             Log::error('Error in getServiceAnalytics: ' . $e->getMessage(), [
+                'user_id' => auth('sanctum')->user()?->id_user,
                 'file' => $e->getFile(),
-                'line' => $e->getLine()
+                'line' => $e->getLine(),
+                'code' => $e->getCode(),
+                'trace' => $e->getTraceAsString()
             ]);
 
             return response()->json([
                 'success' => false,
                 'message' => 'Erreur lors de la récupération de l\'analyse des services',
+                'error' => config('app.debug') ? $e->getMessage() : null,
+                'debug' => config('app.debug') ? [
+                    'file' => $e->getFile(),
+                    'line' => $e->getLine(),
+                    'code' => $e->getCode(),
+                    'trace' => $e->getTraceAsString()
+                ] : null,
                 'data' => null,
                 'timestamp' => now()
             ], 500);
