@@ -1467,9 +1467,18 @@ class AuthController extends Controller
 
             DB::beginTransaction();
 
-            // 1️⃣ Créer le nouveau salon
+            // 1️⃣ Créer d'abord l'enregistrement salon_owner (génère id_owner)
+            $salonOwnerId = DB::table('salon_owners')->insertGetId([
+                'id_user' => $authUser->id_user,
+                'id_salon' => null, // Sera mis à jour après création du salon
+                'is_primary' => true,
+                'created_at' => now(),
+                'updated_at' => now(),
+            ]);
+
+            // 2️⃣ Créer le nouveau salon avec l'id_owner valide
             $salon = Salon::create([
-                'id_owner' => $authUser->id_user, // Temporaire, sera mis à jour après
+                'id_owner' => $salonOwnerId,
                 'name' => $request->input('name'),
                 'description' => $request->input('description'),
                 'logo_url' => $request->input('logo_url'),
@@ -1490,16 +1499,15 @@ class AuthController extends Controller
                 'is_active' => true,
             ]);
 
-            // 2️⃣ Créer l'enregistrement salon_owner
-            $salonOwner = DB::table('salon_owners')->insertGetId([
-                'id_user' => $authUser->id_user,
-                'id_salon' => $salon->id_salon,
-                'is_primary' => true,
-                'created_at' => now(),
-                'updated_at' => now(),
-            ]);
+            // 3️⃣ Mettre à jour le salon_owner avec l'id_salon créé
+            DB::table('salon_owners')
+                ->where('id_owner', $salonOwnerId)
+                ->update([
+                    'id_salon' => $salon->id_salon,
+                    'updated_at' => now(),
+                ]);
 
-            // 3️⃣ Assigner le rôle 'salon_owner' via la table pivot 'role_user'
+            // 4️⃣ Assigner le rôle 'salon_owner' via la table pivot 'role_user'
             $salonOwnerRole = Role::where('slug', 'salon_owner')->first();
             
             if (!$salonOwnerRole) {
@@ -1525,21 +1533,21 @@ class AuthController extends Controller
                 $authUser->roles()->attach($salonOwnerRole->id_role);
             }
 
-            // 4️⃣ Mettre à jour le primary_role si c'est le premier rôle salon_owner
+            // 5️⃣ Mettre à jour le primary_role si c'est le premier rôle salon_owner
             if ($authUser->primary_role !== 'salon_owner') {
                 $authUser->update(['primary_role' => 'salon_owner']);
             }
 
-            // 5️⃣ Enregistrer dans l'audit trail
+            // 6️⃣ Enregistrer dans l'audit trail
             $this->logAuditTrail($authUser, 'create', 'Utilisateur enregistré comme propriétaire de salon', [
                 'user_id' => $authUser->id_user,
                 'salon_id' => $salon->id_salon,
-                'salon_owner_id' => $salonOwner,
+                'salon_owner_id' => $salonOwnerId,
                 'salon_name' => $salon->name,
                 'ip_address' => $request->ip()
             ]);
 
-            // 6️⃣ Enregistrer l'activité
+            // 7️⃣ Enregistrer l'activité
             $this->logActivity($authUser, 'register_as_salon_owner', 'Enregistrement en tant que propriétaire de salon', [
                 'user_id' => $authUser->id_user,
                 'salon_id' => $salon->id_salon,
@@ -1549,7 +1557,7 @@ class AuthController extends Controller
             DB::commit();
 
             Log::info('Salon owner role added successfully', [
-                'salon_owner_id' => $salonOwner,
+                'salon_owner_id' => $salonOwnerId,
                 'user_id' => $authUser->id_user,
                 'salon_id' => $salon->id_salon,
                 'salon_name' => $salon->name,
@@ -1560,7 +1568,7 @@ class AuthController extends Controller
                 'success' => true,
                 'message' => 'Salon créé avec succès. Vous êtes maintenant propriétaire du salon',
                 'data' => [
-                    'id_salon_owner' => $salonOwner,
+                    'id_salon_owner' => $salonOwnerId,
                     'id_user' => $authUser->id_user,
                     'id_salon' => $salon->id_salon,
                     'salon_name' => $salon->name,
