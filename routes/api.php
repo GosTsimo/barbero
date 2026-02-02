@@ -858,6 +858,20 @@ Route::middleware('auth:sanctum')->group(function () {
                     ->name('toggle-status');
             });
 
+            // Categories Management Routes
+            Route::prefix('categories')->name('categories.')->group(function () {
+                Route::get('/', [\App\Http\Controllers\API\V1\SalonOwner\CategoryController::class, 'getCategories'])
+                    ->name('list');
+                Route::post('/', [\App\Http\Controllers\API\V1\SalonOwner\CategoryController::class, 'createCategory'])
+                    ->name('create');
+                Route::put('/{categoryId}', [\App\Http\Controllers\API\V1\SalonOwner\CategoryController::class, 'updateCategory'])
+                    ->name('update');
+                Route::delete('/{categoryId}', [\App\Http\Controllers\API\V1\SalonOwner\CategoryController::class, 'deleteCategory'])
+                    ->name('delete');
+                Route::post('/reorder', [\App\Http\Controllers\API\V1\SalonOwner\CategoryController::class, 'reorderCategories'])
+                    ->name('reorder');
+            });
+
             // Salon Settings Routes
             Route::prefix('settings')->name('settings.')->group(function () {
                 Route::get('/', [\App\Http\Controllers\API\V1\SalonOwner\SalonController::class, 'getSalonSettings'])
