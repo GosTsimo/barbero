@@ -67,7 +67,7 @@ class DashboardController extends Controller
             }
 
             // Get salon owner's salon
-            $salon = Salon::where('id_owner', $user->id_user)->first();
+            $salon = $this->getAuthenticatedSalon();
             
             if (!$salon) {
                 return response()->json([
@@ -234,7 +234,7 @@ class DashboardController extends Controller
             }
 
             // Get salon owner's salon
-            $salon = Salon::where('id_owner', $user->id_user)->first();
+            $salon = $this->getAuthenticatedSalon();
             
             if (!$salon) {
                 return response()->json([
@@ -384,7 +384,7 @@ class DashboardController extends Controller
             }
 
             // Get salon owner's salon
-            $salon = Salon::where('id_owner', $user->id_user)->first();
+            $salon = $this->getAuthenticatedSalon();
             
             if (!$salon) {
                 return response()->json([
@@ -535,7 +535,7 @@ class DashboardController extends Controller
             }
 
             // Get salon owner's salon
-            $salon = Salon::where('id_owner', $user->id_user)->first();
+            $salon = $this->getAuthenticatedSalon();
             
             if (!$salon) {
                 return response()->json([
@@ -662,7 +662,7 @@ class DashboardController extends Controller
                 ], 401);
             }
 
-            $salon = Salon::where('id_owner', $user->id_user)->first();
+            $salon = $this->getAuthenticatedSalon();
             
             if (!$salon) {
                 return response()->json([
@@ -846,7 +846,7 @@ class DashboardController extends Controller
                 ], 401);
             }
 
-            $salon = Salon::where('id_owner', $user->id_user)->first();
+            $salon = $this->getAuthenticatedSalon();
             
             if (!$salon) {
                 return response()->json([
@@ -1019,7 +1019,7 @@ class DashboardController extends Controller
                 ], 401);
             }
 
-            $salon = Salon::where('id_owner', $user->id_user)->first();
+            $salon = $this->getAuthenticatedSalon();
             
             if (!$salon) {
                 return response()->json([
@@ -1148,7 +1148,7 @@ class DashboardController extends Controller
                 ], 401);
             }
 
-            $salon = Salon::where('id_owner', $user->id_user)->first();
+            $salon = $this->getAuthenticatedSalon();
             
             if (!$salon) {
                 return response()->json([
@@ -1278,7 +1278,7 @@ class DashboardController extends Controller
                 ], 401);
             }
 
-            $salon = Salon::where('id_owner', $user->id_user)->first();
+            $salon = $this->getAuthenticatedSalon();
             
             if (!$salon) {
                 return response()->json([

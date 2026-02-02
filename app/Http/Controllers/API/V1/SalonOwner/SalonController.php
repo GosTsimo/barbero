@@ -46,8 +46,22 @@ class SalonController extends Controller
                 ], 401);
             }
 
-            // Get salon owner's salon
-            $salon = Salon::where('id_owner', $user->id_user)->first();
+            // Get salon owner record via id_user
+            $salonOwner = DB::table('salon_owners')
+                ->where('id_user', $user->id_user)
+                ->first();
+
+            if (!$salonOwner) {
+                return response()->json([
+                    'success' => false,
+                    'message' => 'Propriétaire de salon non trouvé',
+                    'data' => null,
+                    'timestamp' => now()
+                ], 404);
+            }
+
+            // Get salon via id_owner
+            $salon = Salon::where('id_owner', $salonOwner->id_owner)->first();
             
             if (!$salon) {
                 return response()->json([
