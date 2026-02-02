@@ -284,13 +284,37 @@ class SalonController extends Controller
                 ], 401);
             }
 
-            // Get salon owner's salon
-            $salon = Salon::where('id_owner', $user->id_user)->first();
+            // Get salon owner record via id_user
+            $salonOwner = DB::table('salon_owners')
+                ->where('id_user', $user->id_user)
+                ->first();
+
+            if (!$salonOwner) {
+                return response()->json([
+                    'success' => false,
+                    'message' => 'Propriétaire de salon non trouvé',
+                    'data' => null,
+                    'timestamp' => now()
+                ], 404);
+            }
+
+            // Check if specific salon_id is provided
+            $salonId = $request->input('salon_id');
+            
+            if ($salonId) {
+                // Get specific salon by id and verify ownership
+                $salon = Salon::where('id_salon', $salonId)
+                    ->where('id_owner', $salonOwner->id_owner)
+                    ->first();
+            } else {
+                // Get first salon if no salon_id provided
+                $salon = Salon::where('id_owner', $salonOwner->id_owner)->first();
+            }
             
             if (!$salon) {
                 return response()->json([
                     'success' => false,
-                    'message' => 'Salon non trouvé',
+                    'message' => 'Salon non trouvé ou non autorisé',
                     'data' => null,
                     'timestamp' => now()
                 ], 404);
@@ -353,13 +377,23 @@ class SalonController extends Controller
 
         } catch (\Exception $e) {
             Log::error('Error in updateSalon: ' . $e->getMessage(), [
+                'user_id' => auth('sanctum')->user()?->id_user,
                 'file' => $e->getFile(),
-                'line' => $e->getLine()
+                'line' => $e->getLine(),
+                'code' => $e->getCode(),
+                'trace' => $e->getTraceAsString()
             ]);
 
             return response()->json([
                 'success' => false,
                 'message' => 'Erreur lors de la mise à jour du salon',
+                'error' => config('app.debug') ? $e->getMessage() : null,
+                'debug' => config('app.debug') ? [
+                    'file' => $e->getFile(),
+                    'line' => $e->getLine(),
+                    'code' => $e->getCode(),
+                    'trace' => $e->getTraceAsString()
+                ] : null,
                 'data' => null,
                 'timestamp' => now()
             ], 500);

@@ -18,10 +18,12 @@ class DashboardController extends Controller
 {
     /**
      * Helper method to get the salon for authenticated salon owner
+     * Optionally accepts salon_id parameter to get specific salon
      * 
+     * @param int|null $salonId Optional salon ID
      * @return Salon|null
      */
-    private function getAuthenticatedSalon()
+    private function getAuthenticatedSalon($salonId = null)
     {
         $user = auth('sanctum')->user();
         
@@ -39,7 +41,15 @@ class DashboardController extends Controller
         }
 
         // Get salon via id_owner
-        return Salon::where('id_owner', $salonOwner->id_owner)->first();
+        if ($salonId) {
+            // Get specific salon and verify ownership
+            return Salon::where('id_salon', $salonId)
+                ->where('id_owner', $salonOwner->id_owner)
+                ->first();
+        } else {
+            // Get first salon if no salon_id provided
+            return Salon::where('id_owner', $salonOwner->id_owner)->first();
+        }
     }
 
     /**
@@ -48,10 +58,12 @@ class DashboardController extends Controller
 
     /**
      * Get comprehensive dashboard statistics for salon owner
+     * Accepts optional salon_id parameter to get stats for specific salon
      * 
+     * @param Request $request
      * @return \Illuminate\Http\JsonResponse
      */
-    public function getDashboardStats()
+    public function getDashboardStats(Request $request)
     {
         try {
             // Get authenticated user
@@ -66,8 +78,9 @@ class DashboardController extends Controller
                 ], 401);
             }
 
-            // Get salon owner's salon
-            $salon = $this->getAuthenticatedSalon();
+            // Get salon owner's salon (with optional salon_id)
+            $salonId = $request->input('salon_id');
+            $salon = $this->getAuthenticatedSalon($salonId);
             
             if (!$salon) {
                 return response()->json([
@@ -215,10 +228,12 @@ class DashboardController extends Controller
 
     /**
      * Get detailed revenue overview with breakdown
+     * Accepts optional salon_id parameter to get revenue for specific salon
      * 
+     * @param Request $request
      * @return \Illuminate\Http\JsonResponse
      */
-    public function getRevenueOverview()
+    public function getRevenueOverview(Request $request)
     {
         try {
             // Get authenticated user
@@ -238,8 +253,9 @@ class DashboardController extends Controller
                 'email' => $user->email
             ]);
 
-            // Get salon owner's salon
-            $salon = $this->getAuthenticatedSalon();
+            // Get salon owner's salon (with optional salon_id)
+            $salonId = $request->input('salon_id');
+            $salon = $this->getAuthenticatedSalon($salonId);
             
             if (!$salon) {
                 Log::warning('Revenue overview - Step 2: Salon not found', [
@@ -420,9 +436,10 @@ class DashboardController extends Controller
     /**
      * Get booking overview and analytics
      * 
+     * @param Request $request
      * @return \Illuminate\Http\JsonResponse
      */
-    public function getBookingOverview()
+    public function getBookingOverview(Request $request)
     {
         try {
             // Get authenticated user
@@ -442,8 +459,9 @@ class DashboardController extends Controller
                 'email' => $user->email
             ]);
 
-            // Get salon owner's salon
-            $salon = $this->getAuthenticatedSalon();
+            // Get salon owner's salon (with optional salon_id)
+            $salonId = $request->input('salon_id');
+            $salon = $this->getAuthenticatedSalon($salonId);
             
             if (!$salon) {
                 Log::warning('Booking overview - Step 2: Salon not found', [
@@ -613,9 +631,10 @@ class DashboardController extends Controller
     /**
      * Get staff (barber) overview and performance metrics
      * 
+     * @param Request $request
      * @return \Illuminate\Http\JsonResponse
      */
-    public function getStaffOverview()
+    public function getStaffOverview(Request $request)
     {
         try {
             // Get authenticated user
@@ -630,8 +649,9 @@ class DashboardController extends Controller
                 ], 401);
             }
 
-            // Get salon owner's salon
-            $salon = $this->getAuthenticatedSalon();
+            // Get salon owner's salon (with optional salon_id)
+            $salonId = $request->input('salon_id');
+            $salon = $this->getAuthenticatedSalon($salonId);
             
             if (!$salon) {
                 return response()->json([
