@@ -871,6 +871,53 @@ Route::middleware('auth:sanctum')->group(function () {
                 Route::put('/payment', [\App\Http\Controllers\API\V1\SalonOwner\SalonController::class, 'updatePaymentSettings'])
                     ->name('update-payment');
             });
+
+            // Availability Management Routes
+            Route::prefix('availability')->name('availability.')->group(function () {
+                // Weekly hours management
+                Route::get('/weekly-hours', [\App\Http\Controllers\API\V1\SalonOwner\AvailabilityController::class, 'getWeeklyHours'])
+                    ->name('weekly-hours');
+                Route::put('/weekly-hours', [\App\Http\Controllers\API\V1\SalonOwner\AvailabilityController::class, 'updateWeeklyHours'])
+                    ->name('update-weekly-hours');
+                Route::post('/special-hours', [\App\Http\Controllers\API\V1\SalonOwner\AvailabilityController::class, 'setSpecialHours'])
+                    ->name('set-special-hours');
+
+                // Closures management
+                Route::get('/closures', [\App\Http\Controllers\API\V1\SalonOwner\AvailabilityController::class, 'getClosures'])
+                    ->name('closures');
+                Route::post('/closures', [\App\Http\Controllers\API\V1\SalonOwner\AvailabilityController::class, 'addClosure'])
+                    ->name('add-closure');
+                Route::put('/closures/{closureId}', [\App\Http\Controllers\API\V1\SalonOwner\AvailabilityController::class, 'updateClosure'])
+                    ->name('update-closure');
+                Route::delete('/closures/{closureId}', [\App\Http\Controllers\API\V1\SalonOwner\AvailabilityController::class, 'removeClosure'])
+                    ->name('remove-closure');
+
+                // Exceptions management
+                Route::get('/exceptions', [\App\Http\Controllers\API\V1\SalonOwner\AvailabilityController::class, 'getExceptions'])
+                    ->name('exceptions');
+                Route::post('/exceptions', [\App\Http\Controllers\API\V1\SalonOwner\AvailabilityController::class, 'addException'])
+                    ->name('add-exception');
+                Route::put('/exceptions/{exceptionId}', [\App\Http\Controllers\API\V1\SalonOwner\AvailabilityController::class, 'updateException'])
+                    ->name('update-exception');
+                Route::delete('/exceptions/{exceptionId}', [\App\Http\Controllers\API\V1\SalonOwner\AvailabilityController::class, 'removeException'])
+                    ->name('remove-exception');
+            });
+
+            // Staff Management Routes
+            Route::prefix('staff')->name('staff.')->group(function () {
+                Route::get('/', [\App\Http\Controllers\API\V1\SalonOwner\StaffController::class, 'getStaff'])
+                    ->name('list');
+                Route::get('/{staffId}', [\App\Http\Controllers\API\V1\SalonOwner\StaffController::class, 'getStaffDetails'])
+                    ->name('details');
+                Route::post('/invite', [\App\Http\Controllers\API\V1\SalonOwner\StaffController::class, 'inviteStaff'])
+                    ->name('invite');
+                Route::put('/{staffId}', [\App\Http\Controllers\API\V1\SalonOwner\StaffController::class, 'updateStaff'])
+                    ->name('update');
+                Route::delete('/{staffId}', [\App\Http\Controllers\API\V1\SalonOwner\StaffController::class, 'removeStaff'])
+                    ->name('remove');
+                Route::put('/{staffId}/role', [\App\Http\Controllers\API\V1\SalonOwner\StaffController::class, 'updateStaffRole'])
+                    ->name('update-role');
+            });
         });
     });
 });
