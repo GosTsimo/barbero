@@ -269,8 +269,17 @@ class ReservationController extends Controller
 
         try {
             $userId = auth('sanctum')->id();
+            $client = Client::where('id_user', $userId)->first();
+            
+            if (!$client) {
+                DB::rollBack();
+                return response()->json([
+                    'success' => false,
+                    'message' => 'Profil client non trouvé'
+                ], 404);
+            }
 
-            $reservation = Reservation::where('id_user', $userId)
+            $reservation = Reservation::where('id_client', $client->id_clients)
                 ->where('id_reservation', $reservationId)
                 ->first();
 
@@ -352,8 +361,17 @@ class ReservationController extends Controller
 
         try {
             $userId = auth('sanctum')->id();
+            $client = Client::where('id_user', $userId)->first();
+            
+            if (!$client) {
+                DB::rollBack();
+                return response()->json([
+                    'success' => false,
+                    'message' => 'Profil client non trouvé'
+                ], 404);
+            }
 
-            $reservation = Reservation::where('id_user', $userId)
+            $reservation = Reservation::where('id_client', $client->id_clients)
                 ->where('id_reservation', $reservationId)
                 ->first();
 
