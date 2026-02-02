@@ -32,6 +32,16 @@ class ReservationController extends Controller
     {
         try {
             $userId = auth('sanctum')->id();
+            $client = Client::where('id_user', $userId)->first();
+            
+            if (!$client) {
+                return response()->json([
+                    'success' => false,
+                    'message' => 'Profil client non trouvé',
+                    'data' => []
+                ], 404);
+            }
+            
             $perPage = $request->input('per_page', 10);
             $status = $request->input('status');
             $sortBy = $request->input('sort_by', 'newest');
@@ -39,7 +49,7 @@ class ReservationController extends Controller
             $toDate = $request->input('to_date');
             $salonId = $request->input('salon_id');
 
-            $query = Reservation::where('id_user', $userId)
+            $query = Reservation::where('id_client', $client->id_clients)
                 ->with(['salon', 'barber', 'services', 'client']);
 
             // Filter by status
@@ -109,8 +119,16 @@ class ReservationController extends Controller
     {
         try {
             $userId = auth('sanctum')->id();
+            $client = Client::where('id_user', $userId)->first();
+            
+            if (!$client) {
+                return response()->json([
+                    'success' => false,
+                    'message' => 'Profil client non trouvé'
+                ], 404);
+            }
 
-            $reservation = Reservation::where('id_user', $userId)
+            $reservation = Reservation::where('id_client', $client->id_clients)
                 ->where('id_reservation', $reservationId)
                 ->with(['salon', 'barber', 'services', 'client', 'reviews'])
                 ->first();
