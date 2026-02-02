@@ -73,6 +73,20 @@ Route::prefix('v1/auth')->name('v1.auth.')->group(function () {
         Route::patch('/devices/{device_id}/token', [AuthController::class, 'updateDeviceToken'])
             ->middleware('throttle:protected')
             ->name('update-device-token');
+        
+        // Role Management - Gestion des rôles
+        Route::post('/add-barber-role', [AuthController::class, 'addBarberRole'])
+            ->middleware('throttle:add-role')
+            ->name('add-barber-role');
+        Route::post('/add-salon-owner-role', [AuthController::class, 'addSalonOwnerRole'])
+            ->middleware('throttle:add-role')
+            ->name('add-salon-owner-role');
+        Route::post('/merge-guest-account', [AuthController::class, 'mergeGuestAccount'])
+            ->middleware('throttle:merge-guest')
+            ->name('merge-guest-account');
+        Route::post('/create-admin', [AuthController::class, 'createAdmin'])
+            ->middleware(['throttle:create-admin', \App\Http\Middleware\AdminMiddleware::class])
+            ->name('create-admin');
     });
 });
 
@@ -292,18 +306,6 @@ Route::middleware('auth:sanctum')->group(function () {
     Route::get('/auth/me', [AuthController::class, 'me']);
     Route::post('/auth/logout', [AuthController::class, 'logout']);
     Route::post('/auth/refresh', [AuthController::class, 'refresh']);
-    Route::post('/auth/add-barber-role', [AuthController::class, 'addBarberRole'])
-        ->middleware('throttle:add-role')
-        ->name('auth.add-barber-role');
-    Route::post('/auth/add-salon-owner-role', [AuthController::class, 'addSalonOwnerRole'])
-        ->middleware('throttle:add-role')
-        ->name('auth.add-salon-owner-role');
-    Route::post('/auth/merge-guest-account', [AuthController::class, 'mergeGuestAccount'])
-        ->middleware('throttle:merge-guest')
-        ->name('auth.merge-guest-account');
-    Route::post('/auth/create-admin', [AuthController::class, 'createAdmin'])
-        ->middleware(['throttle:create-admin', \App\Http\Middleware\AdminMiddleware::class])
-        ->name('auth.create-admin');
 
     // Routes supplémentaires protégées (avec rate limiting global)
     Route::middleware('throttle:protected')->group(function () {
