@@ -233,17 +233,35 @@ class DashboardController extends Controller
                 ], 401);
             }
 
+            Log::info('Revenue overview - Step 1: User authenticated', [
+                'user_id' => $user->id_user,
+                'email' => $user->email
+            ]);
+
             // Get salon owner's salon
             $salon = $this->getAuthenticatedSalon();
             
             if (!$salon) {
+                Log::warning('Revenue overview - Step 2: Salon not found', [
+                    'user_id' => $user->id_user
+                ]);
+
                 return response()->json([
                     'success' => false,
                     'message' => 'Salon non trouvé',
+                    'debug' => config('app.debug') ? [
+                        'user_id' => $user->id_user,
+                        'issue' => 'User is authenticated but no salon found'
+                    ] : null,
                     'data' => null,
                     'timestamp' => now()
                 ], 404);
             }
+
+            Log::info('Revenue overview - Step 2: Salon found', [
+                'salon_id' => $salon->id_salon,
+                'salon_name' => $salon->name
+            ]);
 
             // Get revenue for different periods
             $today = now()->format('Y-m-d');
@@ -254,11 +272,21 @@ class DashboardController extends Controller
             $yearStart = now()->startOfYear()->format('Y-m-d');
             $yearEnd = now()->endOfYear()->format('Y-m-d');
 
+            Log::info('Revenue overview - Step 3: Date ranges calculated', [
+                'today' => $today,
+                'last_7_days' => $last7Days,
+                'last_30_days' => $last30Days
+            ]);
+
             // Today revenue
             $todayRevenue = Reservation::where('id_salon', $salon->id_salon)
                 ->where('reservation_date', $today)
                 ->where('status', 'COMPLETED')
                 ->sum('total_price');
+
+            Log::info('Revenue overview - Step 4: Today revenue calculated', [
+                'today_revenue' => $todayRevenue
+            ]);
 
             // Last 7 days revenue
             $last7DaysRevenue = Reservation::where('id_salon', $salon->id_salon)
@@ -289,6 +317,12 @@ class DashboardController extends Controller
                 ->where('status', 'COMPLETED')
                 ->sum('total_price');
 
+            Log::info('Revenue overview - Step 5: All period revenues calculated', [
+                'last_7_days_revenue' => $last7DaysRevenue,
+                'last_30_days_revenue' => $last30DaysRevenue,
+                'all_time_revenue' => $allTimeRevenue
+            ]);
+
             // Revenue by barber (top 5)
             $revenueByBarber = DB::table('barbers as b')
                 ->selectRaw('b.id_barber, u.first_name, u.last_name, COUNT(rsi.id_reservation) as bookings_count, SUM(r.total_price) as total_revenue')
@@ -300,16 +334,21 @@ class DashboardController extends Controller
                 ->groupBy('b.id_barber', 'u.first_name', 'u.last_name')
                 ->orderByDesc('total_revenue')
                 ->limit(5)
-                ->get()
-                ->map(function ($item) {
-                    return [
-                        'id_barber' => $item->id_barber,
-                        'barber_name' => $item->first_name . ' ' . $item->last_name,
-                        'bookings_count' => $item->bookings_count,
-                        'total_revenue' => round($item->total_revenue ?? 0, 2),
-                        'average_booking' => round(($item->total_revenue ?? 0) / $item->bookings_count, 2)
-                    ];
-                });
+                ->get();
+
+            Log::info('Revenue overview - Step 6: Revenue by barber retrieved', [
+                'barber_count' => $revenueByBarber->count()
+            ]);
+
+            $revenueByBarber = $revenueByBarber->map(function ($item) {
+                return [
+                    'id_barber' => $item->id_barber,
+                    'barber_name' => $item->first_name . ' ' . $item->last_name,
+                    'bookings_count' => $item->bookings_count,
+                    'total_revenue' => round($item->total_revenue ?? 0, 2),
+                    'average_booking' => round(($item->total_revenue ?? 0) / $item->bookings_count, 2)
+                ];
+            });
 
             // Revenue by payment status
             $revenueByPaymentStatus = Reservation::where('id_salon', $salon->id_salon)
@@ -325,9 +364,14 @@ class DashboardController extends Controller
                     ];
                 });
 
+            Log::info('Revenue overview - Step 7: Payment status breakdown retrieved', [
+                'payment_status_count' => $revenueByPaymentStatus->count()
+            ]);
+
             Log::info('Revenue overview retrieved for salon owner', [
                 'id_owner' => $user->id_user,
-                'id_salon' => $salon->id_salon
+                'id_salon' => $salon->id_salon,
+                'status' => 'success'
             ]);
 
             return response()->json([
@@ -350,13 +394,23 @@ class DashboardController extends Controller
 
         } catch (\Exception $e) {
             Log::error('Error in getRevenueOverview: ' . $e->getMessage(), [
+                'user_id' => auth('sanctum')->user()?->id_user,
                 'file' => $e->getFile(),
-                'line' => $e->getLine()
+                'line' => $e->getLine(),
+                'trace' => $e->getTraceAsString(),
+                'code' => $e->getCode()
             ]);
 
             return response()->json([
                 'success' => false,
                 'message' => 'Erreur lors de la récupération de l\'aperçu des revenus',
+                'error' => config('app.debug') ? $e->getMessage() : null,
+                'debug' => config('app.debug') ? [
+                    'file' => $e->getFile(),
+                    'line' => $e->getLine(),
+                    'code' => $e->getCode(),
+                    'trace' => $e->getTraceAsString()
+                ] : null,
                 'data' => null,
                 'timestamp' => now()
             ], 500);
