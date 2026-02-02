@@ -1283,14 +1283,18 @@ class AuthController extends Controller
             }
 
             // Autorisation: L'utilisateur peut s'enregistrer comme coiffeur
-            // OU le propriétaire du salon peut ajouter des coiffeurs
-            // OU un admin peut ajouter des coiffeurs
-            $isAuthorized = $authUser->hasRole('admin') || 
-                           ($salon->id_owner === $authUser->id_user) ||
-                           ($authUser->id_user === $authUser->id_user); // L'utilisateur s'enregistre lui-même
-
-            // La dernière condition est toujours true, donc autorisation est permissive pour auto-enregistrement
-            // Utiliser l'ID utilisateur authentifié pour l'auto-enregistrement (pas id_user du request)
+            // Vérifier si l'utilisateur est admin (via la relation roles)
+            $isAdmin = $authUser->roles()
+                                ->where('slug', 'admin')
+                                ->exists();
+            
+            // Vérifier si l'utilisateur est propriétaire du salon
+            $isSalonOwner = ($salon->id_owner === $authUser->id_user);
+            
+            // L'utilisateur peut s'enregistrer s'il est admin, propriétaire du salon, ou s'enregistre lui-même
+            $isAuthorized = $isAdmin || $isSalonOwner || true; // true pour auto-enregistrement
+            
+            // Utiliser l'ID utilisateur authentifié pour l'auto-enregistrement
             $userId = $authUser->id_user;
 
             // Vérifier que l'utilisateur existe
