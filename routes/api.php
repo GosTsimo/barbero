@@ -199,6 +199,9 @@ Route::prefix('v1/client/salons')->name('v1.client.salons.')->group(function () 
     Route::get('/', [SalonController::class, 'listSalons'])
         ->middleware('throttle:public')
         ->name('list');
+    Route::get('/categories', [SalonController::class, 'listServiceCategories'])
+        ->middleware('throttle:public')
+        ->name('categories');
     Route::get('/search', [SalonController::class, 'searchSalons'])
         ->middleware('throttle:public')
         ->name('search');

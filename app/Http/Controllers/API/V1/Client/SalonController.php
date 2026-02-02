@@ -937,4 +937,52 @@ class SalonController extends Controller
             ], 500);
         }
     }
+
+    /**
+     * Lister toutes les catégories de services disponibles
+     *
+     * @return \Illuminate\Http\JsonResponse
+     */
+    public function listServiceCategories()
+    {
+        try {
+            // Récupérer toutes les catégories avec le nombre de services
+            $categories = \App\Models\ServiceCategory::withCount('services')
+                ->orderBy('name', 'asc')
+                ->get();
+
+            if ($categories->isEmpty()) {
+                return response()->json([
+                    'success' => true,
+                    'message' => 'Aucune catégorie de service trouvée',
+                    'data' => []
+                ], 200);
+            }
+
+            return response()->json([
+                'success' => true,
+                'message' => 'Catégories de services récupérées avec succès',
+                'data' => $categories->map(function ($category) {
+                    return [
+                        'id' => $category->id_category,
+                        'name' => $category->name,
+                        'description' => $category->description,
+                        'icon_url' => $category->icon_url ?? null,
+                        'services_count' => $category->services_count,
+                        'created_at' => $category->created_at,
+                    ];
+                })->toArray(),
+                'total' => $categories->count()
+            ], 200);
+
+        } catch (\Exception $e) {
+            Log::error('List service categories error: ' . $e->getMessage());
+
+            return response()->json([
+                'success' => false,
+                'message' => 'Erreur lors de la récupération des catégories',
+                'error' => $e->getMessage()
+            ], 500);
+        }
+    }
 }
