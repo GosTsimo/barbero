@@ -212,7 +212,20 @@ Route::prefix('v1/client/salons')->name('v1.client.salons.')->group(function () 
         ->middleware('throttle:public')
         ->name('by-city');
     
-    // Salon Details Routes
+    // Routes protégées pour les favoris (AVANT les routes paramétrées)
+    Route::prefix('favorites')->name('favorites.')->middleware(\App\Http\Middleware\ApiUnauthenticated::class)->group(function () {
+        Route::get('/', [SalonController::class, 'getFavoriteSalons'])
+            ->middleware('throttle:protected')
+            ->name('list');
+        Route::post('/', [SalonController::class, 'addToFavorites'])
+            ->middleware('throttle:protected')
+            ->name('add');
+        Route::delete('/{salonId}', [SalonController::class, 'removeFromFavorites'])
+            ->middleware('throttle:protected')
+            ->name('remove');
+    });
+    
+    // Salon Details Routes (APRÈS les routes spécifiques)
     Route::get('/{salonId}', [SalonController::class, 'getSalonDetails'])
         ->middleware('throttle:public')
         ->name('details');
