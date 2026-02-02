@@ -1246,8 +1246,7 @@ class SalonController extends Controller
                 ]),
                 'description' => 'Nouveau salon créé',
                 'ip_address' => $request->ip(),
-                'created_at' => now(),
-                'updated_at' => now()
+                'created_at' => now()
             ]);
 
             DB::commit();
