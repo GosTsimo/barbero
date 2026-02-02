@@ -1,0 +1,258 @@
+{
+  "info": {
+    "_postman_id": "services-api-collection",
+    "name": "Services API - Salon Owner",
+    "description": "Collection complète des endpoints Services pour les propriétaires de salon",
+    "schema": "https://schema.getpostman.com/json/collection/v2.1.0/collection.json"
+  },
+  "item": [
+    {
+      "name": "1. List Services",
+      "request": {
+        "method": "GET",
+        "header": [
+          {
+            "key": "Authorization",
+            "value": "Bearer {{token}}",
+            "type": "text"
+          },
+          {
+            "key": "Content-Type",
+            "value": "application/json",
+            "type": "text"
+          },
+          {
+            "key": "Accept",
+            "value": "application/json",
+            "type": "text"
+          }
+        ],
+        "url": {
+          "raw": "{{base_url}}/api/v1/salon-owner/services?page=1&per_page=15&status=active&sort_by=created_at&sort_direction=desc",
+          "protocol": "http",
+          "host": ["localhost:8000"],
+          "path": ["api", "v1", "salon-owner", "services"],
+          "query": [
+            {
+              "key": "page",
+              "value": "1"
+            },
+            {
+              "key": "per_page",
+              "value": "15"
+            },
+            {
+              "key": "status",
+              "value": "active",
+              "disabled": false
+            },
+            {
+              "key": "search",
+              "value": "",
+              "disabled": true
+            },
+            {
+              "key": "category_id",
+              "value": "",
+              "disabled": true
+            },
+            {
+              "key": "sort_by",
+              "value": "created_at"
+            },
+            {
+              "key": "sort_direction",
+              "value": "desc"
+            }
+          ]
+        },
+        "description": "Récupère la liste paginée de tous les services du salon\n\nParamètres optionnels:\n- page: numéro de page (défaut: 1)\n- per_page: éléments par page (défaut: 15, max: 100)\n- search: rechercher par nom/description\n- category_id: filtrer par catégorie\n- status: active, inactive ou all (défaut: all)\n- sort_by: name, price, duration, popularity, created_at (défaut: created_at)\n- sort_direction: asc ou desc (défaut: desc)"
+      },
+      "response": []
+    },
+    {
+      "name": "2. Get Service Details",
+      "request": {
+        "method": "GET",
+        "header": [
+          {
+            "key": "Authorization",
+            "value": "Bearer {{token}}",
+            "type": "text"
+          },
+          {
+            "key": "Content-Type",
+            "value": "application/json",
+            "type": "text"
+          },
+          {
+            "key": "Accept",
+            "value": "application/json",
+            "type": "text"
+          }
+        ],
+        "url": {
+          "raw": "{{base_url}}/api/v1/salon-owner/services/1",
+          "protocol": "http",
+          "host": ["localhost:8000"],
+          "path": ["api", "v1", "salon-owner", "services", "1"]
+        },
+        "description": "Récupère les détails complets d'un service spécifique\n\nInclut:\n- Le service complet\n- Les variantes associées\n- Les fonctionnalités\n- Les barbiers associés\n- Les posts lookbook liés"
+      },
+      "response": []
+    },
+    {
+      "name": "3. Create Service",
+      "request": {
+        "method": "POST",
+        "header": [
+          {
+            "key": "Authorization",
+            "value": "Bearer {{token}}",
+            "type": "text"
+          },
+          {
+            "key": "Content-Type",
+            "value": "application/json",
+            "type": "text"
+          },
+          {
+            "key": "Accept",
+            "value": "application/json",
+            "type": "text"
+          }
+        ],
+        "body": {
+          "mode": "raw",
+          "raw": "{\n  \"name\": \"Coupe Premium\",\n  \"description\": \"Coupe classique avec massage du cuir chevelu et styling final\",\n  \"price\": 25.00,\n  \"duration\": 45,\n  \"id_category\": 1,\n  \"gender_target\": \"male\",\n  \"skill_level_required\": \"regular\",\n  \"buffer_before_minutes\": 5,\n  \"buffer_after_minutes\": 5,\n  \"is_active\": true\n}"
+        },
+        "url": {
+          "raw": "{{base_url}}/api/v1/salon-owner/services",
+          "protocol": "http",
+          "host": ["localhost:8000"],
+          "path": ["api", "v1", "salon-owner", "services"]
+        },
+        "description": "Crée un nouveau service pour le salon\n\nChamps obligatoires:\n- name (2-100 caractères)\n- price (>= 0)\n- duration (>= 5 minutes)\n- id_category (doit exister)\n\nChamps optionnels:\n- description (max 2000)\n- gender_target (male/female/unisex, défaut: unisex)\n- skill_level_required (junior/regular/senior/expert, défaut: regular)\n- buffer_before_minutes (0-180, défaut: 0)\n- buffer_after_minutes (0-180, défaut: 0)\n- is_active (boolean, défaut: true)"
+      },
+      "response": []
+    },
+    {
+      "name": "4. Update Service",
+      "request": {
+        "method": "PUT",
+        "header": [
+          {
+            "key": "Authorization",
+            "value": "Bearer {{token}}",
+            "type": "text"
+          },
+          {
+            "key": "Content-Type",
+            "value": "application/json",
+            "type": "text"
+          },
+          {
+            "key": "Accept",
+            "value": "application/json",
+            "type": "text"
+          }
+        ],
+        "body": {
+          "mode": "raw",
+          "raw": "{\n  \"name\": \"Coupe Premium Deluxe\",\n  \"price\": 30.00,\n  \"duration\": 50,\n  \"description\": \"Coupe premium avec tous les services: massage, styling, hydratation\",\n  \"skill_level_required\": \"senior\"\n}"
+        },
+        "url": {
+          "raw": "{{base_url}}/api/v1/salon-owner/services/1",
+          "protocol": "http",
+          "host": ["localhost:8000"],
+          "path": ["api", "v1", "salon-owner", "services", "1"]
+        },
+        "description": "Met à jour un service existant\n\nTous les champs sont optionnels.\nSeuls les champs fournis seront mis à jour.\n\nPossibles:\n- name, description, price, duration\n- id_category, gender_target, skill_level_required\n- buffer_before_minutes, buffer_after_minutes\n- is_active"
+      },
+      "response": []
+    },
+    {
+      "name": "5. Toggle Service Status",
+      "request": {
+        "method": "PATCH",
+        "header": [
+          {
+            "key": "Authorization",
+            "value": "Bearer {{token}}",
+            "type": "text"
+          },
+          {
+            "key": "Content-Type",
+            "value": "application/json",
+            "type": "text"
+          },
+          {
+            "key": "Accept",
+            "value": "application/json",
+            "type": "text"
+          }
+        ],
+        "body": {
+          "mode": "raw",
+          "raw": ""
+        },
+        "url": {
+          "raw": "{{base_url}}/api/v1/salon-owner/services/1/toggle-status",
+          "protocol": "http",
+          "host": ["localhost:8000"],
+          "path": ["api", "v1", "salon-owner", "services", "1", "toggle-status"]
+        },
+        "description": "Active ou désactive un service\n\nBascule is_active entre true et false.\nSi le service est actif (is_active: true), il devient inactif.\nSi le service est inactif (is_active: false), il devient actif."
+      },
+      "response": []
+    },
+    {
+      "name": "6. Delete Service",
+      "request": {
+        "method": "DELETE",
+        "header": [
+          {
+            "key": "Authorization",
+            "value": "Bearer {{token}}",
+            "type": "text"
+          },
+          {
+            "key": "Content-Type",
+            "value": "application/json",
+            "type": "text"
+          },
+          {
+            "key": "Accept",
+            "value": "application/json",
+            "type": "text"
+          }
+        ],
+        "body": {
+          "mode": "raw",
+          "raw": ""
+        },
+        "url": {
+          "raw": "{{base_url}}/api/v1/salon-owner/services/1",
+          "protocol": "http",
+          "host": ["localhost:8000"],
+          "path": ["api", "v1", "salon-owner", "services", "1"]
+        },
+        "description": "Supprime (soft delete) un service\n\nLe service n'est pas vraiment supprimé de la base de données.\nLa colonne deleted_at est remplie pour marquer le service comme supprimé.\nLe service peut être restauré si nécessaire."
+      },
+      "response": []
+    }
+  ],
+  "variable": [
+    {
+      "key": "base_url",
+      "value": "http://localhost:8000",
+      "type": "string"
+    },
+    {
+      "key": "token",
+      "value": "",
+      "type": "string",
+      "description": "Bearer token obtenu après authentification"
+    }
+  ]
+}
