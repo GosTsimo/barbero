@@ -230,8 +230,8 @@ Route::prefix('v1/salons')->name('v1.salons.')->group(function () {
         ->name('availability');
 });
 
-// Routes protégées pour les favoris
-Route::prefix('v1/client/favorites')->name('v1.client.favorites.')->middleware(\App\Http\Middleware\ApiUnauthenticated::class)->group(function () {
+// Routes protégées pour les favoris (favoris de salons)
+Route::prefix('v1/client/salons/favorites')->name('v1.client.salons.favorites.')->middleware(\App\Http\Middleware\ApiUnauthenticated::class)->group(function () {
     Route::get('/', [SalonController::class, 'getFavoriteSalons'])
         ->middleware('throttle:protected')
         ->name('list');
