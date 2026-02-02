@@ -22,6 +22,7 @@ class ListServicesRequest extends FormRequest
     public function rules(): array
     {
         return [
+            'salon_id' => 'nullable|integer|exists:salons,id_salon',
             'page' => 'nullable|integer|min:1',
             'per_page' => 'nullable|integer|min:1|max:100',
             'search' => 'nullable|string|max:255',
@@ -38,6 +39,8 @@ class ListServicesRequest extends FormRequest
     public function messages(): array
     {
         return [
+            'salon_id.integer' => 'L\'ID du salon doit être un nombre entier',
+            'salon_id.exists' => 'Le salon sélectionné n\'existe pas',
             'page.integer' => 'Le numéro de page doit être un nombre entier',
             'page.min' => 'Le numéro de page doit être au moins 1',
             'per_page.integer' => 'Le nombre d\'éléments par page doit être un nombre entier',

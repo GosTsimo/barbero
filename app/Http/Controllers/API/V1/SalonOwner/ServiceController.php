@@ -70,8 +70,9 @@ class ServiceController extends Controller
                 ], 401);
             }
 
-            // Get authenticated salon
-            $salon = $this->getAuthenticatedSalon();
+            // Get authenticated salon (with optional salon_id parameter)
+            $salonId = $request->input('salon_id');
+            $salon = $this->getAuthenticatedSalon($salonId);
             
             if (!$salon) {
                 return response()->json([
@@ -164,7 +165,7 @@ class ServiceController extends Controller
      * @param int $serviceId
      * @return \Illuminate\Http\JsonResponse
      */
-    public function getServiceDetails($serviceId)
+    public function getServiceDetails($serviceId, Request $request)
     {
         try {
             $user = auth('sanctum')->user();
@@ -178,8 +179,9 @@ class ServiceController extends Controller
                 ], 401);
             }
 
-            // Get authenticated salon
-            $salon = $this->getAuthenticatedSalon();
+            // Get authenticated salon (with optional salon_id parameter)
+            $salonId = $request->input('salon_id');
+            $salon = $this->getAuthenticatedSalon($salonId);
             
             if (!$salon) {
                 return response()->json([
@@ -393,8 +395,9 @@ class ServiceController extends Controller
                 ], 401);
             }
 
-            // Get authenticated salon
-            $salon = $this->getAuthenticatedSalon();
+            // Get authenticated salon (with optional salon_id parameter)
+            $salonId = $request->input('salon_id');
+            $salon = $this->getAuthenticatedSalon($salonId);
             
             if (!$salon) {
                 return response()->json([
@@ -506,7 +509,7 @@ class ServiceController extends Controller
      * @param int $serviceId
      * @return \Illuminate\Http\JsonResponse
      */
-    public function deleteService($serviceId)
+    public function deleteService($serviceId, Request $request)
     {
         try {
             $user = auth('sanctum')->user();
@@ -520,8 +523,9 @@ class ServiceController extends Controller
                 ], 401);
             }
 
-            // Get authenticated salon
-            $salon = $this->getAuthenticatedSalon();
+            // Get authenticated salon (with optional salon_id parameter)
+            $salonId = $request->input('salon_id');
+            $salon = $this->getAuthenticatedSalon($salonId);
             
             if (!$salon) {
                 return response()->json([
@@ -616,7 +620,7 @@ class ServiceController extends Controller
      * @param int $serviceId
      * @return \Illuminate\Http\JsonResponse
      */
-    public function toggleServiceStatus($serviceId)
+    public function toggleServiceStatus($serviceId, Request $request)
     {
         try {
             $user = auth('sanctum')->user();
@@ -630,8 +634,9 @@ class ServiceController extends Controller
                 ], 401);
             }
 
-            // Get authenticated salon
-            $salon = $this->getAuthenticatedSalon();
+            // Get authenticated salon (with optional salon_id parameter)
+            $salonId = $request->input('salon_id');
+            $salon = $this->getAuthenticatedSalon($salonId);
             
             if (!$salon) {
                 return response()->json([

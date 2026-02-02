@@ -23,6 +23,7 @@ class UpdateServiceRequest extends FormRequest
     {
         return [
             // Champs optionnels pour la mise à jour
+            'salon_id' => 'nullable|integer|exists:salons,id_salon',
             'name' => 'nullable|string|max:100|min:2',
             'price' => 'nullable|numeric|min:0',
             'duration' => 'nullable|integer|min:5',
@@ -42,6 +43,9 @@ class UpdateServiceRequest extends FormRequest
     public function messages(): array
     {
         return [
+            'salon_id.integer' => 'L\'ID du salon doit être un nombre entier',
+            'salon_id.exists' => 'Le salon sélectionné n\'existe pas',
+            
             'name.string' => 'Le nom du service doit être du texte',
             'name.max' => 'Le nom du service ne doit pas dépasser 100 caractères',
             'name.min' => 'Le nom du service doit contenir au moins 2 caractères',
