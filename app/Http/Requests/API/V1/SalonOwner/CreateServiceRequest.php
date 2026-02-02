@@ -29,6 +29,7 @@ class CreateServiceRequest extends FormRequest
             'id_category' => 'required|integer|exists:service_categories,id_category',
             
             // Champs optionnels
+            'salon_id' => 'nullable|integer|exists:salons,id_salon',
             'description' => 'nullable|string|max:2000',
             'gender_target' => 'nullable|in:male,female,unisex',
             'skill_level_required' => 'nullable|in:junior,regular,senior,expert',
@@ -60,6 +61,9 @@ class CreateServiceRequest extends FormRequest
             'id_category.required' => 'La catégorie est obligatoire',
             'id_category.integer' => 'L\'ID de la catégorie doit être un nombre entier',
             'id_category.exists' => 'La catégorie sélectionnée n\'existe pas',
+            
+            'salon_id.integer' => 'L\'ID du salon doit être un nombre entier',
+            'salon_id.exists' => 'Le salon sélectionné n\'existe pas',
             
             'description.string' => 'La description doit être du texte',
             'description.max' => 'La description ne doit pas dépasser 2000 caractères',

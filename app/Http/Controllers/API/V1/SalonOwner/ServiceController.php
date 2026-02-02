@@ -274,8 +274,9 @@ class ServiceController extends Controller
                 ], 401);
             }
 
-            // Get authenticated salon
-            $salon = $this->getAuthenticatedSalon();
+            // Get authenticated salon (with optional salon_id parameter)
+            $salonId = $request->input('salon_id');
+            $salon = $this->getAuthenticatedSalon($salonId);
             
             if (!$salon) {
                 return response()->json([
