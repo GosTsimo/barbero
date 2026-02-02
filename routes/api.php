@@ -750,20 +750,20 @@ Route::middleware('auth:sanctum')->group(function () {
                     ->name('bookings');
                 Route::get('/staff', [\App\Http\Controllers\API\V1\SalonOwner\DashboardController::class, 'getStaffOverview'])
                     ->name('staff');
-            });
 
-            // Advanced Analytics Routes
-            Route::prefix('analytics')->name('analytics.')->group(function () {
-                Route::get('/revenue', [\App\Http\Controllers\API\V1\SalonOwner\DashboardController::class, 'getRevenueAnalytics'])
-                    ->name('revenue');
-                Route::get('/bookings', [\App\Http\Controllers\API\V1\SalonOwner\DashboardController::class, 'getBookingAnalytics'])
-                    ->name('bookings');
-                Route::get('/clients', [\App\Http\Controllers\API\V1\SalonOwner\DashboardController::class, 'getClientAnalytics'])
-                    ->name('clients');
-                Route::get('/services', [\App\Http\Controllers\API\V1\SalonOwner\DashboardController::class, 'getServiceAnalytics'])
-                    ->name('services');
-                Route::get('/staff-performance', [\App\Http\Controllers\API\V1\SalonOwner\DashboardController::class, 'getStaffPerformance'])
-                    ->name('staff-performance');
+                // Advanced Analytics Routes (under dashboard)
+                Route::prefix('analytics')->name('analytics.')->group(function () {
+                    Route::get('/revenue', [\App\Http\Controllers\API\V1\SalonOwner\DashboardController::class, 'getRevenueAnalytics'])
+                        ->name('revenue');
+                    Route::get('/bookings', [\App\Http\Controllers\API\V1\SalonOwner\DashboardController::class, 'getBookingAnalytics'])
+                        ->name('bookings');
+                    Route::get('/clients', [\App\Http\Controllers\API\V1\SalonOwner\DashboardController::class, 'getClientAnalytics'])
+                        ->name('clients');
+                    Route::get('/services', [\App\Http\Controllers\API\V1\SalonOwner\DashboardController::class, 'getServiceAnalytics'])
+                        ->name('services');
+                    Route::get('/staff-performance', [\App\Http\Controllers\API\V1\SalonOwner\DashboardController::class, 'getStaffPerformance'])
+                        ->name('staff-performance');
+                });
             });
 
             // Salon Profile Routes
