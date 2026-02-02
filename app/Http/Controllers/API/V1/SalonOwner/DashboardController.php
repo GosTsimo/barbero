@@ -552,7 +552,7 @@ class DashboardController extends Controller
                 ->selectRaw('DAYNAME(reservation_date) as day_name, COUNT(*) as count')
                 ->where('id_salon', $salon->id_salon)
                 ->whereIn('status', ['COMPLETED'])
-                ->groupBy(DB::raw('DAYOFWEEK(reservation_date)'))
+                ->groupBy(DB::raw('DAYNAME(reservation_date)'))
                 ->orderByDesc('count')
                 ->get()
                 ->map(function ($item) {
