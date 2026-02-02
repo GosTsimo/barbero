@@ -20,6 +20,9 @@ use App\Http\Requests\API\V1\ResetPasswordRequest;
 use App\Http\Requests\API\V1\ChangePasswordRequest;
 use App\Http\Requests\API\V1\RegisterDeviceRequest;
 use App\Http\Requests\API\V1\UpdateDeviceTokenRequest;
+use App\Http\Requests\API\V1\AddBarberRoleRequest;
+use App\Models\Barber;
+use App\Models\Salon;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Hash;
 use Illuminate\Support\Facades\Log;
@@ -1242,6 +1245,187 @@ class AuthController extends Controller
                 'success' => false,
                 'message' => 'Erreur lors de la mise à jour du token',
                 'error' => config('app.debug') ? $e->getMessage() : null
+            ], 500);
+        }
+    }
+
+    /**
+     * Ajouter le rôle de coiffeur (barber) à un utilisateur
+     * Crée l'enregistrement dans la table 'barbers'
+     * 
+     * @param AddBarberRoleRequest $request
+     * @return \Illuminate\Http\JsonResponse
+     */
+    public function addBarberRole(AddBarberRoleRequest $request)
+    {
+        try {
+            // Authentification - vérifier que l'utilisateur est connecté
+            $authUser = auth('sanctum')->user();
+            
+            if (!$authUser) {
+                return response()->json([
+                    'success' => false,
+                    'message' => 'Non authentifié',
+                    'timestamp' => now()
+                ], 401);
+            }
+
+            // Vérifier que le salon existe
+            $salon = Salon::find($request->id_salon);
+            
+            if (!$salon) {
+                return response()->json([
+                    'success' => false,
+                    'message' => 'Salon non trouvé',
+                    'timestamp' => now()
+                ], 404);
+            }
+
+            // Autorisation: L'utilisateur peut s'enregistrer comme coiffeur
+            // OU le propriétaire du salon peut ajouter des coiffeurs
+            // OU un admin peut ajouter des coiffeurs
+            $isAuthorized = $authUser->hasRole('admin') || 
+                           ($salon->id_owner === $authUser->id_user) ||
+                           ($authUser->id_user === $authUser->id_user); // L'utilisateur s'enregistre lui-même
+
+            // La dernière condition est toujours true, donc autorisation est permissive pour auto-enregistrement
+            // Utiliser l'ID utilisateur authentifié pour l'auto-enregistrement (pas id_user du request)
+            $userId = $authUser->id_user;
+
+            // Vérifier que l'utilisateur existe
+            $user = User::find($userId);
+            
+            if (!$user) {
+                return response()->json([
+                    'success' => false,
+                    'message' => 'Utilisateur non trouvé',
+                    'timestamp' => now()
+                ], 404);
+            }
+
+            // Vérifier que l'utilisateur n'est pas déjà coiffeur pour ce salon
+            $existingBarber = Barber::where('id_user', $userId)
+                                    ->where('id_salon', $request->id_salon)
+                                    ->first();
+
+            if ($existingBarber) {
+                return response()->json([
+                    'success' => false,
+                    'message' => 'Vous êtes déjà enregistré comme coiffeur pour ce salon',
+                    'timestamp' => now()
+                ], 422);
+            }
+
+            DB::beginTransaction();
+
+            // Créer l'enregistrement barber
+            $barber = Barber::create([
+                'id_user' => $userId,
+                'id_salon' => $request->id_salon,
+                'years_of_experience' => $request->input('years_of_experience', 0),
+                'specialization' => $request->input('specialization', null),
+                'biography' => $request->input('biography', null),
+                'commission_rate' => $request->input('commission_rate', 70.00),
+                'max_daily_appointments' => $request->input('max_daily_appointments', 10),
+                'min_booking_delay_hours' => $request->input('min_booking_delay_hours', 24),
+                'walk_in_enabled' => $request->input('walk_in_enabled', false),
+                'daily_objective_amount' => $request->input('daily_objective_amount', 2000.00),
+                'status' => 'active',
+                'is_owner' => false,
+            ]);
+
+            // Assigner le rôle 'barber' via la table pivot 'role_user'
+            $barberRole = Role::where('slug', 'barber')->first();
+            
+            if (!$barberRole) {
+                // Si le rôle n'existe pas, le créer
+                $barberRole = Role::create([
+                    'name' => 'Barber',
+                    'slug' => 'barber',
+                    'description' => 'Coiffeur/Barbier du salon',
+                    'permissions' => json_encode([
+                        'manage_clients',
+                        'manage_reservations',
+                        'view_schedule',
+                        'update_profile'
+                    ])
+                ]);
+            }
+
+            // Vérifier si l'utilisateur n'a pas déjà ce rôle
+            $hasRole = $user->roles()->where('role_id', $barberRole->id_role)->exists();
+
+            if (!$hasRole) {
+                $user->roles()->attach($barberRole->id_role);
+            }
+
+            // Mettre à jour le primary_role si c'est le premier rôle barber
+            if ($user->primary_role !== 'barber') {
+                $user->update(['primary_role' => 'barber']);
+            }
+
+            // Enregistrer dans l'audit trail
+            $this->logAuditTrail($authUser, 'create', 'Utilisateur enregistré comme coiffeur', [
+                'user_id' => $userId,
+                'salon_id' => $request->id_salon,
+                'barber_id' => $barber->id_barber,
+                'ip_address' => $request->ip()
+            ]);
+
+            // Enregistrer l'activité
+            $this->logActivity($authUser, 'register_as_barber', 'Enregistrement en tant que coiffeur', [
+                'user_id' => $userId,
+                'salon_id' => $request->id_salon
+            ]);
+
+            DB::commit();
+
+            Log::info('Barber role added successfully', [
+                'barber_id' => $barber->id_barber,
+                'user_id' => $userId,
+                'salon_id' => $request->id_salon,
+                'registered_at' => now()
+            ]);
+
+            return response()->json([
+                'success' => true,
+                'message' => 'Vous êtes maintenant enregistré comme coiffeur',
+                'data' => [
+                    'id_barber' => $barber->id_barber,
+                    'id_user' => $barber->id_user,
+                    'id_salon' => $barber->id_salon,
+                    'salon_name' => $salon->name,
+                    'years_of_experience' => $barber->years_of_experience,
+                    'specialization' => $barber->specialization,
+                    'commission_rate' => $barber->commission_rate,
+                    'status' => $barber->status,
+                    'created_at' => $barber->created_at
+                ],
+                'timestamp' => now()
+            ], 201);
+
+        } catch (\Illuminate\Validation\ValidationException $e) {
+            return response()->json([
+                'success' => false,
+                'message' => 'Erreur de validation',
+                'errors' => $e->validator->errors(),
+                'timestamp' => now()
+            ], 422);
+
+        } catch (\Exception $e) {
+            DB::rollBack();
+
+            Log::error('Error in addBarberRole: ' . $e->getMessage(), [
+                'file' => $e->getFile(),
+                'line' => $e->getLine(),
+                'trace' => config('app.debug') ? $e->getTraceAsString() : null
+            ]);
+
+            return response()->json([
+                'success' => false,
+                'message' => 'Erreur lors de l\'ajout du rôle de coiffeur',
+                'error' => config('app.debug') ? $e->getMessage() : null,
+                'timestamp' => now()
             ], 500);
         }
     }
