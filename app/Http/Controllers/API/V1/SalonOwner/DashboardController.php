@@ -17,6 +17,32 @@ use Carbon\Carbon;
 class DashboardController extends Controller
 {
     /**
+     * Helper method to get the salon for authenticated salon owner
+     * 
+     * @return Salon|null
+     */
+    private function getAuthenticatedSalon()
+    {
+        $user = auth('sanctum')->user();
+        
+        if (!$user) {
+            return null;
+        }
+
+        // Get salon owner record via id_user
+        $salonOwner = DB::table('salon_owners')
+            ->where('id_user', $user->id_user)
+            ->first();
+
+        if (!$salonOwner) {
+            return null;
+        }
+
+        // Get salon via id_owner
+        return Salon::where('id_owner', $salonOwner->id_owner)->first();
+    }
+
+    /**
      * Dashboard Overview
      */
 
