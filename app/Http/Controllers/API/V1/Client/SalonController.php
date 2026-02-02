@@ -36,7 +36,7 @@ class SalonController extends Controller
 
             // Construire la requête de base
             $query = Salon::where('is_active', true)
-                ->where('status', 'active');
+                ->where('status', 'APPROVED');
 
             // Filtrer par ville si fournie
             if ($request->has('city') && !empty($request->city)) {
@@ -135,7 +135,7 @@ class SalonController extends Controller
 
             // Construire la requête de base avec recherche
             $query = Salon::where('is_active', true)
-                ->where('status', 'active')
+                ->where('status', 'APPROVED')
                 ->where(function ($q) use ($searchTerm) {
                     $q->where('name', 'ilike', '%' . $searchTerm . '%')
                         ->orWhere('description', 'ilike', '%' . $searchTerm . '%')
@@ -252,7 +252,7 @@ class SalonController extends Controller
         try {
             $salon = Salon::where('id_salon', $salonId)
                 ->where('is_active', true)
-                ->where('status', 'active')
+                ->where('status', 'APPROVED')
                 ->first();
 
             if (!$salon) {
@@ -290,7 +290,7 @@ class SalonController extends Controller
         try {
             $salon = Salon::where('id_salon', $salonId)
                 ->where('is_active', true)
-                ->where('status', 'active')
+                ->where('status', 'APPROVED')
                 ->first();
 
             if (!$salon) {
@@ -349,7 +349,7 @@ class SalonController extends Controller
         try {
             $salon = Salon::where('id_salon', $salonId)
                 ->where('is_active', true)
-                ->where('status', 'active')
+                ->where('status', 'APPROVED')
                 ->first();
 
             if (!$salon) {
@@ -407,7 +407,7 @@ class SalonController extends Controller
         try {
             $salon = Salon::where('id_salon', $salonId)
                 ->where('is_active', true)
-                ->where('status', 'active')
+                ->where('status', 'APPROVED')
                 ->first();
 
             if (!$salon) {
@@ -513,7 +513,7 @@ class SalonController extends Controller
         try {
             $salon = Salon::where('id_salon', $salonId)
                 ->where('is_active', true)
-                ->where('status', 'active')
+                ->where('status', 'APPROVED')
                 ->first();
 
             if (!$salon) {
@@ -568,7 +568,7 @@ class SalonController extends Controller
         try {
             $salon = Salon::where('id_salon', $salonId)
                 ->where('is_active', true)
-                ->where('status', 'active')
+                ->where('status', 'APPROVED')
                 ->first();
 
             if (!$salon) {
@@ -645,7 +645,7 @@ class SalonController extends Controller
 
             // Construire la requête avec calcul de distance
             $query = Salon::where('is_active', true)
-                ->where('status', 'active')
+                ->where('status', 'APPROVED')
                 ->selectRaw(
                     "*, (6371 * acos(cos(radians(?)) * cos(radians(latitude)) * cos(radians(longitude) - radians(?)) + sin(radians(?)) * sin(radians(latitude)))) AS distance",
                     [$latitude, $longitude, $latitude]
@@ -735,7 +735,7 @@ class SalonController extends Controller
             $city = trim($city);
 
             $salons = Salon::where('is_active', true)
-                ->where('status', 'active')
+                ->where('status', 'APPROVED')
                 ->where('city', 'ilike', $city)
                 ->orderBy('rating', 'desc')
                 ->orderBy('total_reviews', 'desc')
@@ -783,7 +783,7 @@ class SalonController extends Controller
                 ->join('salons', 'user_favorites.id_salon', '=', 'salons.id_salon')
                 ->where('user_favorites.id_user', $userId)
                 ->where('salons.is_active', true)
-                ->where('salons.status', 'active')
+                ->where('salons.status', 'APPROVED')
                 ->select('salons.*')
                 ->orderBy('user_favorites.created_at', 'desc')
                 ->get();
@@ -833,7 +833,7 @@ class SalonController extends Controller
             // Vérifier que le salon existe et est actif
             $salon = Salon::where('id_salon', $salonId)
                 ->where('is_active', true)
-                ->where('status', 'active')
+                ->where('status', 'APPROVED')
                 ->first();
 
             if (!$salon) {
