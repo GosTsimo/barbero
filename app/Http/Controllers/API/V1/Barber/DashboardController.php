@@ -12,6 +12,7 @@ use App\Models\Service;
 use Carbon\Carbon;
 use Illuminate\Http\Request;
 use Illuminate\Http\JsonResponse;
+use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Log;
 
 class DashboardController extends Controller
@@ -54,33 +55,43 @@ class DashboardController extends Controller
             $last30Days = $today->copy()->subDays(30);
 
             // ===== RESERVATIONS STATISTICS =====
+            // Using reservation_service_items as join to get reservations for this barber
             
-            // Today's reservations
-            $todayReservations = Reservation::where('id_barber', $barber->id_barber)
-                ->whereDate('reservation_date', $today)
+            // Today's reservations (with proper join)
+            $todayReservations = DB::table('reservations')
+                ->join('reservation_service_items', 'reservations.id_reservation', '=', 'reservation_service_items.id_reservation')
+                ->where('reservation_service_items.id_barber', $barber->id_barber)
+                ->whereDate('reservations.reservation_date', $today)
+                ->select('reservations.*')
                 ->get();
 
             $todayCount = $todayReservations->count();
             $todayRevenue = $todayReservations->sum('total_price');
             
             // Today's status breakdown
-            $todayPending = $todayReservations->where('status', 'pending')->count();
-            $todayConfirmed = $todayReservations->where('status', 'confirmed')->count();
-            $todayCompleted = $todayReservations->where('status', 'completed')->count();
-            $todayCancelled = $todayReservations->where('status', 'cancelled')->count();
+            $todayPending = $todayReservations->where('status', 'PENDING')->count();
+            $todayConfirmed = $todayReservations->where('status', 'CONFIRMED')->count();
+            $todayCompleted = $todayReservations->where('status', 'COMPLETED')->count();
+            $todayCancelled = $todayReservations->where('status', 'CANCELLED')->count();
 
             // This month reservations
-            $monthReservations = Reservation::where('id_barber', $barber->id_barber)
-                ->whereBetween('reservation_date', [$thisMonth, $today])
+            $monthReservations = DB::table('reservations')
+                ->join('reservation_service_items', 'reservations.id_reservation', '=', 'reservation_service_items.id_reservation')
+                ->where('reservation_service_items.id_barber', $barber->id_barber)
+                ->whereBetween('reservations.reservation_date', [$thisMonth->toDateString(), $today->toDateString()])
+                ->select('reservations.*')
                 ->get();
 
             $monthCount = $monthReservations->count();
             $monthRevenue = $monthReservations->sum('total_price');
-            $monthCompleted = $monthReservations->where('status', 'completed')->count();
+            $monthCompleted = $monthReservations->where('status', 'COMPLETED')->count();
 
             // This year reservations
-            $yearReservations = Reservation::where('id_barber', $barber->id_barber)
-                ->whereBetween('reservation_date', [$thisYear, $today])
+            $yearReservations = DB::table('reservations')
+                ->join('reservation_service_items', 'reservations.id_reservation', '=', 'reservation_service_items.id_reservation')
+                ->where('reservation_service_items.id_barber', $barber->id_barber)
+                ->whereBetween('reservations.reservation_date', [$thisYear->toDateString(), $today->toDateString()])
+                ->select('reservations.*')
                 ->get();
 
             $yearCount = $yearReservations->count();
@@ -88,18 +99,20 @@ class DashboardController extends Controller
 
             // Upcoming reservations (next 7 days)
             $sevenDaysLater = $today->copy()->addDays(7);
-            $upcomingReservations = Reservation::where('id_barber', $barber->id_barber)
-                ->whereBetween('reservation_date', [$today, $sevenDaysLater])
-                ->where('status', '!=', 'cancelled')
-                ->orderBy('reservation_date', 'asc')
-                ->orderBy('start_time', 'asc')
+            $upcomingReservations = DB::table('reservations')
+                ->join('reservation_service_items', 'reservations.id_reservation', '=', 'reservation_service_items.id_reservation')
+                ->where('reservation_service_items.id_barber', $barber->id_barber)
+                ->whereBetween('reservations.reservation_date', [$today->toDateString(), $sevenDaysLater->toDateString()])
+                ->where('reservations.status', '!=', 'CANCELLED')
+                ->orderBy('reservations.reservation_date', 'asc')
+                ->orderBy('reservations.start_time', 'asc')
+                ->select('reservations.*')
                 ->limit(5)
                 ->get()
                 ->map(function ($reservation) {
                     return [
                         'id_reservation' => $reservation->id_reservation,
-                        'client_name' => optional($reservation->client)->prenom . ' ' . optional($reservation->client)->nom,
-                        'reservation_date' => $reservation->reservation_date->format('Y-m-d'),
+                        'reservation_date' => $reservation->reservation_date,
                         'start_time' => $reservation->start_time,
                         'end_time' => $reservation->end_time,
                         'status' => $reservation->status,
@@ -153,7 +166,6 @@ class DashboardController extends Controller
                 ->map(function ($review) {
                     return [
                         'id_review' => $review->id_review,
-                        'client_name' => optional($review->client)->prenom . ' ' . optional($review->client)->nom,
                         'rating' => $review->note,
                         'comment' => $review->comment,
                         'created_at' => $review->created_at->format('Y-m-d H:i:s'),
@@ -162,34 +174,23 @@ class DashboardController extends Controller
 
             // ===== CANCELLATION RATE =====
 
-            $cancelledCount = $yearReservations->where('status', 'cancelled')->count();
+            $cancelledCount = $yearReservations->where('status', 'CANCELLED')->count();
             $cancellationRate = $yearCount > 0 ? round(($cancelledCount / $yearCount) * 100, 2) : 0;
 
             // ===== NO-SHOW RATE =====
 
-            // Count no-shows (cancelled within 24 hours of reservation)
-            $noShowCount = Reservation::where('id_barber', $barber->id_barber)
-                ->where('status', 'cancelled')
-                ->whereBetween('created_at', [$thisYear, $today->endOfDay()])
-                ->get()
-                ->filter(function ($reservation) {
-                    $hoursUntilReservation = $reservation->reservation_date->diffInHours(Carbon::now());
-                    return $hoursUntilReservation <= 24 && $hoursUntilReservation >= 0;
-                })
-                ->count();
-
+            $noShowCount = $yearReservations->where('no_show', 1)->count();
             $noShowRate = $yearCount > 0 ? round(($noShowCount / $yearCount) * 100, 2) : 0;
 
             // ===== COMPLETION RATE =====
 
-            $completionRate = $yearCount > 0 ? round(($monthCompleted / $monthCount) * 100, 2) : 0;
+            $completionRate = $monthCount > 0 ? round(($monthCompleted / $monthCount) * 100, 2) : 0;
 
             // ===== BUILD RESPONSE =====
 
             $stats = [
                 'barber_info' => [
                     'id_barber' => $barber->id_barber,
-                    'name' => optional($barber->user)->nom . ' ' . optional($barber->user)->prenom,
                     'average_rating' => round($barber->average_rating, 2),
                     'number_of_reviews' => $barber->number_of_reviews,
                     'status' => $barber->status,
