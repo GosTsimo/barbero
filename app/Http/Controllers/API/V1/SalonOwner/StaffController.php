@@ -100,6 +100,7 @@ class StaffController extends Controller
             // Build query
             $query = DB::table('salon_staff')
                 ->where('salon_id', $salon->id_salon)
+                ->where('salon_staff.status', '!=', 'TERMINATED')
                 ->join('users', 'salon_staff.user_id', '=', 'users.id_user')
                 ->select(
                     'salon_staff.id',
