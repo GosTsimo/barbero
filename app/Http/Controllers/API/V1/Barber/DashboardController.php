@@ -191,6 +191,7 @@ class DashboardController extends Controller
             $stats = [
                 'barber_info' => [
                     'id_barber' => $barber->id_barber,
+                    'id_salon' => $barber->id_salon,
                     'average_rating' => round($barber->average_rating, 2),
                     'number_of_reviews' => $barber->number_of_reviews,
                     'status' => $barber->status,
