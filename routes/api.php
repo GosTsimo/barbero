@@ -196,6 +196,19 @@ Route::prefix('v1/client')->name('v1.client.')->middleware(\App\Http\Middleware\
         ->name('validate-promo');
 });
 
+// Routes API V1 - Disponibilités et barbiers (publiques - accessible sans authentification)
+Route::prefix('v1')->name('v1.')->group(function () {
+    Route::get('/available-slots', [\App\Http\Controllers\API\V1\Client\ReservationController::class, 'getAvailableSlots'])
+        ->middleware('throttle:protected')
+        ->name('available-slots');
+    Route::get('/available-barbers', [\App\Http\Controllers\API\V1\Client\ReservationController::class, 'getAvailableBarbers'])
+        ->middleware('throttle:public')
+        ->name('available-barbers');
+    Route::post('/check-availability', [\App\Http\Controllers\API\V1\Client\ReservationController::class, 'checkAvailability'])
+        ->middleware('throttle:protected')
+        ->name('check-availability');
+});
+
 // Routes API V1 - Salons Client (publiques - accessible sans authentification)
 Route::prefix('v1/client/salons')->name('v1.client.salons.')->group(function () {
     Route::get('/', [SalonController::class, 'listSalons'])
