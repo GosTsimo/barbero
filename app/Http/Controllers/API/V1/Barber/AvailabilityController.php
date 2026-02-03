@@ -12,7 +12,7 @@ use App\Http\Requests\AddHolidayRequest;
 use App\Http\Requests\UpdateHolidayRequest;
 use App\Http\Requests\UpdateAvailabilitySettingsRequest;
 use App\Models\Barber;
-use App\Models\SalonAvailability;
+use App\Models\BarberAvailability;
 use App\Models\BlockedTime;
 use App\Models\BarberHoliday;
 use Illuminate\Http\Request;
@@ -57,8 +57,8 @@ class AvailabilityController extends Controller
                 ], 404);
             }
 
-            // Get salon availabilities for the entire week
-            $schedules = SalonAvailability::where('id_salon', $barber->id_salon)
+            // Get barber availabilities for the entire week
+            $schedules = BarberAvailability::where('id_barber', $barber->id_barber)
                 ->orderBy('day_of_week')
                 ->get();
 
@@ -67,12 +67,11 @@ class AvailabilityController extends Controller
             
             $weeklySchedule = $schedules->map(function ($schedule) use ($dayNames) {
                 return [
-                    'id_salon_availability' => $schedule->id_salon_availability,
+                    'id_barber_availability' => $schedule->id_barber_availability,
                     'day_of_week' => $schedule->day_of_week,
                     'day_name' => $dayNames[$schedule->day_of_week] ?? 'Inconnu',
-                    'opening_time' => $schedule->opening_time,
-                    'closing_time' => $schedule->closing_time,
-                    'is_closed' => (bool) $schedule->is_closed,
+                    'start_time' => $schedule->start_time,
+                    'end_time' => $schedule->end_time,
                     'created_at' => $schedule->created_at,
                     'updated_at' => $schedule->updated_at,
                 ];
@@ -82,7 +81,7 @@ class AvailabilityController extends Controller
                 'success' => true,
                 'message' => 'Planning hebdomadaire récupéré avec succès',
                 'data' => [
-                    'salon_id' => $barber->id_salon,
+                    'barber_id' => $barber->id_barber,
                     'weekly_schedule' => $weeklySchedule,
                     'total_days' => $weeklySchedule->count(),
                 ],
@@ -162,33 +161,31 @@ class AvailabilityController extends Controller
                 ], 422);
             }
 
-            // Update each day's availability
+            // Update each day's availability for barber only
             foreach ($request->schedule as $daySchedule) {
-                $availability = SalonAvailability::where('id_salon', $barber->id_salon)
+                $barberAvailability = BarberAvailability::where('id_barber', $barber->id_barber)
                     ->where('day_of_week', $daySchedule['day_of_week'])
                     ->first();
 
-                if ($availability) {
+                if ($barberAvailability) {
                     // Update existing record
-                    $availability->update([
-                        'opening_time' => $daySchedule['opening_time'] ?? '00:00:00',
-                        'closing_time' => $daySchedule['closing_time'] ?? '00:00:00',
-                        'is_closed' => $daySchedule['is_closed'],
+                    $barberAvailability->update([
+                        'start_time' => $daySchedule['opening_time'] ?? '00:00:00',
+                        'end_time' => $daySchedule['closing_time'] ?? '00:00:00',
                     ]);
                 } else {
                     // Create new record if doesn't exist
-                    SalonAvailability::create([
-                        'id_salon' => $barber->id_salon,
+                    BarberAvailability::create([
+                        'id_barber' => $barber->id_barber,
                         'day_of_week' => $daySchedule['day_of_week'],
-                        'opening_time' => $daySchedule['opening_time'] ?? '00:00:00',
-                        'closing_time' => $daySchedule['closing_time'] ?? '00:00:00',
-                        'is_closed' => $daySchedule['is_closed'],
+                        'start_time' => $daySchedule['opening_time'] ?? '00:00:00',
+                        'end_time' => $daySchedule['closing_time'] ?? '00:00:00',
                     ]);
                 }
             }
 
-            // Get updated schedule
-            $updatedSchedules = SalonAvailability::where('id_salon', $barber->id_salon)
+            // Get updated schedule for barber
+            $updatedSchedules = BarberAvailability::where('id_barber', $barber->id_barber)
                 ->orderBy('day_of_week')
                 ->get();
 
@@ -196,12 +193,11 @@ class AvailabilityController extends Controller
             
             $weeklySchedule = $updatedSchedules->map(function ($schedule) use ($dayNames) {
                 return [
-                    'id_salon_availability' => $schedule->id_salon_availability,
+                    'id_barber_availability' => $schedule->id_barber_availability,
                     'day_of_week' => $schedule->day_of_week,
                     'day_name' => $dayNames[$schedule->day_of_week] ?? 'Inconnu',
-                    'opening_time' => $schedule->opening_time,
-                    'closing_time' => $schedule->closing_time,
-                    'is_closed' => (bool) $schedule->is_closed,
+                    'start_time' => $schedule->start_time,
+                    'end_time' => $schedule->end_time,
                     'created_at' => $schedule->created_at,
                     'updated_at' => $schedule->updated_at,
                 ];
@@ -211,7 +207,7 @@ class AvailabilityController extends Controller
                 'success' => true,
                 'message' => 'Planning hebdomadaire mis à jour avec succès',
                 'data' => [
-                    'salon_id' => $barber->id_salon,
+                    'barber_id' => $barber->id_barber,
                     'weekly_schedule' => $weeklySchedule,
                     'total_days' => $weeklySchedule->count(),
                 ],
