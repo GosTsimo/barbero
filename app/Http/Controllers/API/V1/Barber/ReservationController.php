@@ -1099,36 +1099,72 @@ class ReservationController extends Controller
      */
     public function createWalkIn(CreateWalkInRequest $request)
     {
+        $debugLogs = [];
+        
         try {
+            $logEntry = '🔄 createWalkIn: Starting walk-in creation with payload: ' . json_encode($request->all());
+            Log::info($logEntry);
+            $debugLogs[] = $logEntry;
+            
             // Get authenticated user
             $user = auth('sanctum')->user();
             
             if (!$user) {
+                $logEntry = '❌ createWalkIn: User not authenticated';
+                Log::error($logEntry);
+                $debugLogs[] = $logEntry;
                 return response()->json([
                     'success' => false,
                     'message' => 'Non authentifié',
                     'data' => null,
+                    'debug' => config('app.debug') ? $debugLogs : null,
                     'timestamp' => now()
                 ], 401);
             }
+
+            $logEntry = '✅ createWalkIn: User authenticated (id_user='.$user->id_user.')';
+            Log::info($logEntry);
+            $debugLogs[] = $logEntry;
 
             // Get barber profile
             $barber = Barber::where('id_user', $user->id_user)->first();
             
             if (!$barber) {
+                $logEntry = '❌ createWalkIn: Barber profile not found for user (id_user='.$user->id_user.')';
+                Log::error($logEntry);
+                $debugLogs[] = $logEntry;
                 return response()->json([
                     'success' => false,
                     'message' => 'Profil barbier non trouvé',
                     'data' => null,
+                    'debug' => config('app.debug') ? $debugLogs : null,
                     'timestamp' => now()
                 ], 404);
             }
 
+            $logEntry = '✅ createWalkIn: Barber found (id_barber='.$barber->id_barber.', id_salon='.$barber->id_salon.')';
+            Log::info($logEntry);
+            $debugLogs[] = $logEntry;
+
             // Get or create client
             $client = null;
             if ($request->filled('client_id')) {
+                $logEntry = '🔍 createWalkIn: Searching for existing client (id_client='.$request->input('client_id').')';
+                Log::info($logEntry);
+                $debugLogs[] = $logEntry;
+                
                 $client = Client::where('id_client', $request->input('client_id'))->first();
+                
+                if ($client) {
+                    $logEntry = '✅ createWalkIn: Existing client found (id_client='.$client->id_client.')';
+                    Log::info($logEntry);
+                    $debugLogs[] = $logEntry;
+                }
             } else {
+                $logEntry = '👤 createWalkIn: Creating new guest client (name='.$request->input('client_name').')';
+                Log::info($logEntry);
+                $debugLogs[] = $logEntry;
+                
                 // Create guest client for walk-in
                 $client = Client::create([
                     'name' => $request->input('client_name'),
@@ -1136,28 +1172,48 @@ class ReservationController extends Controller
                     'email' => $request->input('client_email'),
                     'is_verified' => false
                 ]);
+                
+                $logEntry = '✅ createWalkIn: New client created (id_client='.$client->id_client.')';
+                Log::info($logEntry);
+                $debugLogs[] = $logEntry;
             }
 
             if (!$client) {
+                $logEntry = '❌ createWalkIn: Failed to get or create client';
+                Log::error($logEntry);
+                $debugLogs[] = $logEntry;
                 return response()->json([
                     'success' => false,
                     'message' => 'Impossible de récupérer ou créer le client',
                     'data' => null,
+                    'debug' => config('app.debug') ? $debugLogs : null,
                     'timestamp' => now()
                 ], 400);
             }
 
             // Get selected services
             $serviceIds = $request->input('service_ids');
+            $logEntry = '🔍 createWalkIn: Loading services (service_ids='.json_encode($serviceIds).', id_salon='.$barber->id_salon.')';
+            Log::info($logEntry);
+            $debugLogs[] = $logEntry;
+            
             $services = Service::whereIn('id_service', $serviceIds)
                 ->where('id_salon', $barber->id_salon)
                 ->get();
+            
+            $logEntry = '✅ createWalkIn: Services loaded (count='.$services->count().')';
+            Log::info($logEntry);
+            $debugLogs[] = $logEntry;
 
             if ($services->isEmpty()) {
+                $logEntry = '❌ createWalkIn: No valid services found for salon (requested: '.json_encode($serviceIds).', found: 0)';
+                Log::error($logEntry);
+                $debugLogs[] = $logEntry;
                 return response()->json([
                     'success' => false,
                     'message' => 'Aucun des services sélectionnés n\'existe pour ce salon',
                     'data' => null,
+                    'debug' => config('app.debug') ? $debugLogs : null,
                     'timestamp' => now()
                 ], 400);
             }
@@ -1166,16 +1222,32 @@ class ReservationController extends Controller
             $totalDuration = $services->sum('duration');
             $totalPrice = $services->sum('price');
 
+            $logEntry = '💰 createWalkIn: Calculated totals (duration='.$totalDuration.' min, price='.$totalPrice.')';
+            Log::info($logEntry);
+            $debugLogs[] = $logEntry;
+
             // Get reservation date, start and end times from request
             $reservationDate = $request->input('reservation_date');
             $startTime = $request->input('start_time');
             $endTime = $request->input('end_time');
 
+            $logEntry = '📅 createWalkIn: Reservation details (date='.$reservationDate.', time='.$startTime.'-'.$endTime.')';
+            Log::info($logEntry);
+            $debugLogs[] = $logEntry;
+
             // Use database transaction for consistency
+            $logEntry = '🔄 createWalkIn: Starting database transaction';
+            Log::info($logEntry);
+            $debugLogs[] = $logEntry;
+            
             DB::beginTransaction();
 
             try {
                 // Create reservation
+                $logEntry = '📝 createWalkIn: Creating reservation record...';
+                Log::info($logEntry);
+                $debugLogs[] = $logEntry;
+                
                 $reservation = Reservation::create([
                     'id_user' => $user->id_user,
                     'id_client' => $client->id_client,
@@ -1192,7 +1264,15 @@ class ReservationController extends Controller
                     'reminder_enabled' => $request->input('reminder_enabled', false)
                 ]);
 
+                $logEntry = '✅ createWalkIn: Reservation created (id_reservation='.$reservation->id_reservation.')';
+                Log::info($logEntry);
+                $debugLogs[] = $logEntry;
+
                 // Attach services with pivot data
+                $logEntry = '🔗 createWalkIn: Attaching services...';
+                Log::info($logEntry);
+                $debugLogs[] = $logEntry;
+                
                 foreach ($services as $service) {
                     $reservation->services()->attach($service->id_service, [
                         'id_barber' => $barber->id_barber,
@@ -1201,45 +1281,56 @@ class ReservationController extends Controller
                         'duration_at_booking' => $service->duration,
                         'status' => 'confirmed'
                     ]);
+                    $logEntry = '  ✅ Service attached (id_service='.$service->id_service.')';
+                    Log::info($logEntry);
+                    $debugLogs[] = $logEntry;
                 }
 
+                $logEntry = '💾 createWalkIn: Committing transaction...';
+                Log::info($logEntry);
+                $debugLogs[] = $logEntry;
+                
                 DB::commit();
+
+                $logEntry = '✅ createWalkIn: Transaction committed successfully';
+                Log::info($logEntry);
+                $debugLogs[] = $logEntry;
 
                 // Reload with relationships
                 $reservation->load(['client', 'services']);
                 $responseData = $this->formatReservationResponse($reservation);
 
-                Log::info('Walk-in reservation created', [
-                    'id_barber' => $barber->id_barber,
-                    'id_reservation' => $reservation->id_reservation,
-                    'id_client' => $client->id_client,
-                    'client_name' => $client->name,
-                    'services_count' => $services->count(),
-                    'total_price' => $totalPrice
-                ]);
+                $logEntry = '🎉 createWalkIn: Walk-in created successfully (id_reservation='.$reservation->id_reservation.', total_price='.$totalPrice.')';
+                Log::info($logEntry);
+                $debugLogs[] = $logEntry;
 
                 return response()->json([
                     'success' => true,
                     'message' => 'Réservation walk-in créée avec succès',
                     'data' => $responseData,
+                    'debug' => config('app.debug') ? $debugLogs : null,
                     'timestamp' => now()
                 ], 201);
 
             } catch (\Exception $e) {
+                $logEntry = '❌ createWalkIn: Database operation failed - '.$e->getMessage().' (File: '.$e->getFile().', Line: '.$e->getLine().')';
+                Log::error($logEntry);
+                $debugLogs[] = $logEntry;
+                
                 DB::rollBack();
                 throw $e;
             }
 
         } catch (\Exception $e) {
-            Log::error('Error in createWalkIn: ' . $e->getMessage(), [
-                'file' => $e->getFile(),
-                'line' => $e->getLine()
-            ]);
-
+            $logEntry = '❌ createWalkIn: Exception - '.$e->getMessage().' (File: '.$e->getFile().', Line: '.$e->getLine().', Trace: '.($e->getTraceAsString()).')';
+            Log::error($logEntry);
+            $debugLogs[] = $logEntry;
+            
             return response()->json([
                 'success' => false,
                 'message' => 'Erreur lors de la création de la réservation walk-in',
-                'data' => null,
+                'error' => config('app.debug') ? $e->getMessage() : null,
+                'debug' => config('app.debug') ? $debugLogs : null,
                 'timestamp' => now()
             ], 500);
         }
