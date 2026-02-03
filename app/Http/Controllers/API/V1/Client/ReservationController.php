@@ -18,6 +18,7 @@ use App\Models\Service;
 use App\Models\Client;
 use App\Models\AuditLog;
 use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\Log;
 use Carbon\Carbon;
 
 class ReservationController extends Controller
