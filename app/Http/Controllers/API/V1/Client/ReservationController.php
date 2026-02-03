@@ -719,12 +719,12 @@ class ReservationController extends Controller
     public function getAvailableSlots(GetSlotsRequest $request)
     {
         try {
-            $salonId = $request->input('id_salon');
-            $barberId = $request->input('id_barber');
+            $salonId = (int)$request->input('id_salon');
+            $barberId = (int)$request->input('id_barber');
             $reservationDate = $request->input('reservation_date');
-            $durationMinutes = $request->input('duration_minutes');
-            $page = $request->input('page', 1);
-            $perPage = $request->input('per_page', 20);
+            $durationMinutes = (int)$request->input('duration_minutes');
+            $page = (int)$request->input('page', 1);
+            $perPage = (int)$request->input('per_page', 20);
 
             // Vérifier que le barbier appartient au salon
             $barber = DB::table('barbers')
