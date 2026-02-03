@@ -726,6 +726,13 @@ class ReservationController extends Controller
             $page = (int)$request->input('page', 1);
             $perPage = (int)$request->input('per_page', 20);
 
+            Log::info('🔄 getAvailableSlots: Starting slot search', [
+                'id_salon' => $salonId,
+                'id_barber' => $barberId,
+                'reservation_date' => $reservationDate,
+                'duration_minutes' => $durationMinutes
+            ]);
+
             // Vérifier que le barbier appartient au salon
             $barber = DB::table('barbers')
                 ->where('id_barber', $barberId)
@@ -733,17 +740,35 @@ class ReservationController extends Controller
                 ->first();
 
             if (!$barber) {
+                Log::error('❌ getAvailableSlots: Barber not found or not in salon', [
+                    'id_barber' => $barberId,
+                    'id_salon' => $salonId
+                ]);
                 return response()->json([
                     'success' => false,
                     'message' => 'Le barbier n\'appartient pas à ce salon',
                 ], 422);
             }
 
+            Log::info('✅ getAvailableSlots: Barber found', [
+                'id_barber' => $barber->id_barber,
+                'id_salon' => $barber->id_salon
+            ]);
+
             // Déterminer le jour de la semaine (0=dimanche, 1=lundi, etc.)
             try {
                 $date = Carbon::createFromFormat('Y-m-d', $reservationDate, 'UTC');
                 $dayOfWeek = $date->dayOfWeek;
+                Log::info('📅 getAvailableSlots: Date parsed', [
+                    'reservation_date' => $reservationDate,
+                    'day_of_week' => $dayOfWeek,
+                    'day_name' => ['Sunday', 'Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday'][$dayOfWeek]
+                ]);
             } catch (\Exception $dateException) {
+                Log::error('❌ getAvailableSlots: Invalid date format', [
+                    'reservation_date' => $reservationDate,
+                    'error' => $dateException->getMessage()
+                ]);
                 return response()->json([
                     'success' => false,
                     'message' => 'Format de date invalide. Utilisez YYYY-MM-DD',
@@ -758,7 +783,18 @@ class ReservationController extends Controller
                 ->orderBy('start_time', 'asc')
                 ->get();
 
+            Log::info('🔍 getAvailableSlots: Availabilities found', [
+                'id_barber' => $barberId,
+                'day_of_week' => $dayOfWeek,
+                'count' => $availabilities->count(),
+                'availabilities' => $availabilities->toArray()
+            ]);
+
             if ($availabilities->isEmpty()) {
+                Log::warning('⚠️ getAvailableSlots: No availabilities found for this day', [
+                    'id_barber' => $barberId,
+                    'day_of_week' => $dayOfWeek
+                ]);
                 return response()->json([
                     'success' => true,
                     'message' => 'Aucun créneau disponible pour cette date',
@@ -784,9 +820,21 @@ class ReservationController extends Controller
                     $endTime = Carbon::createFromFormat('H:i', $availability->end_time);
                 }
 
+                Log::info('📊 getAvailableSlots: Processing availability window', [
+                    'start_time' => $availability->start_time,
+                    'end_time' => $availability->end_time,
+                    'duration_minutes' => $durationMinutes
+                ]);
+
+                $slotsInWindow = 0;
                 while ($currentTime->copy()->addMinutes($durationMinutes)->lessThanOrEqualTo($endTime)) {
-                    $slotStart = $currentTime->copy()->subMinutes($durationMinutes);
-                    $slotEnd = $currentTime->copy();
+                    $slotStart = $currentTime->copy();
+                    $slotEnd = $currentTime->copy()->addMinutes($durationMinutes);
+
+                    Log::info('🔎 getAvailableSlots: Checking slot', [
+                        'slot_start' => $slotStart->format('H:i'),
+                        'slot_end' => $slotEnd->format('H:i')
+                    ]);
 
                     // Vérifier s'il n'y a pas de réservation conflictuelle (via reservation_service_items)
                     $conflict = DB::table('reservations as r')
@@ -797,21 +845,49 @@ class ReservationController extends Controller
                         ->whereRaw("? < r.end_time AND r.start_time < ?", [$slotStart->format('H:i'), $slotEnd->format('H:i')])
                         ->exists();
 
-                    if (!$conflict) {
+                    if ($conflict) {
+                        Log::info('⚠️ getAvailableSlots: Slot has conflict', [
+                            'slot_start' => $slotStart->format('H:i'),
+                            'slot_end' => $slotEnd->format('H:i')
+                        ]);
+                    } else {
+                        Log::info('✅ getAvailableSlots: Slot available', [
+                            'slot_start' => $slotStart->format('H:i'),
+                            'slot_end' => $slotEnd->format('H:i')
+                        ]);
                         $availableSlots[] = [
                             'start_time' => $slotStart->format('H:i'),
                             'end_time' => $slotEnd->format('H:i'),
                             'duration_minutes' => $durationMinutes,
                         ];
+                        $slotsInWindow++;
                     }
 
                     $currentTime->addMinutes(15); // Intervalles de 15 minutes
                 }
+
+                Log::info('📈 getAvailableSlots: Window processed', [
+                    'start_time' => $availability->start_time,
+                    'end_time' => $availability->end_time,
+                    'slots_generated' => $slotsInWindow
+                ]);
             }
+
+            Log::info('📊 getAvailableSlots: Slot generation complete', [
+                'total_slots' => count($availableSlots),
+                'slots' => $availableSlots
+            ]);
 
             // Paginer les résultats
             $paginatedSlots = array_slice($availableSlots, ($page - 1) * $perPage, $perPage);
             $totalSlots = count($availableSlots);
+
+            Log::info('✅ getAvailableSlots: Response ready', [
+                'total_slots' => $totalSlots,
+                'paginated_count' => count($paginatedSlots),
+                'current_page' => $page,
+                'per_page' => $perPage
+            ]);
 
             return response()->json([
                 'success' => true,
@@ -826,6 +902,12 @@ class ReservationController extends Controller
             ], 200);
 
         } catch (\Exception $e) {
+            Log::error('❌ getAvailableSlots: Exception occurred', [
+                'error' => $e->getMessage(),
+                'file' => $e->getFile(),
+                'line' => $e->getLine(),
+                'trace' => config('app.debug') ? $e->getTraceAsString() : null
+            ]);
             return response()->json([
                 'success' => false,
                 'message' => 'Erreur lors de la récupération des créneaux',
