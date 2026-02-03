@@ -90,9 +90,8 @@ class AvailabilityController extends Controller
                 ], 404);
             }
 
-            // Get weekly hours - assuming they're stored in a table
-            // This is a sample structure - adjust according to your actual DB
-            $weeklyHours = DB::table('salon_hours')
+            // Get weekly hours from salon_availabilities table
+            $weeklyHours = DB::table('salon_availabilities')
                 ->where('id_salon', $salon->id_salon)
                 ->orderBy('day_of_week')
                 ->get()
@@ -171,7 +170,7 @@ class AvailabilityController extends Controller
             DB::beginTransaction();
 
             // Update or create the weekly hours
-            DB::table('salon_hours')->updateOrInsert(
+            DB::table('salon_availabilities')->updateOrInsert(
                 [
                     'id_salon' => $salon->id_salon,
                     'day_of_week' => $request->input('day_of_week')
@@ -194,7 +193,7 @@ class AvailabilityController extends Controller
             // Register in audit trail
             DB::table('audit_logs')->insert([
                 'id_user' => $user->id_user,
-                'table_name' => 'salon_hours',
+                'table_name' => 'salon_availabilities',
                 'record_id' => $salon->id_salon,
                 'action' => 'update',
                 'new_values' => json_encode([
