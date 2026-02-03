@@ -221,12 +221,20 @@ class AvailabilityController extends Controller
         } catch (\Exception $e) {
             Log::error('Error in updateWeeklySchedule: ' . $e->getMessage(), [
                 'file' => $e->getFile(),
-                'line' => $e->getLine()
+                'line' => $e->getLine(),
+                'trace' => $e->getTraceAsString()
             ]);
 
             return response()->json([
                 'success' => false,
                 'message' => 'Erreur lors de la mise à jour du planning hebdomadaire',
+                'error' => [
+                    'type' => class_basename($e),
+                    'message' => $e->getMessage(),
+                    'file' => $e->getFile(),
+                    'line' => $e->getLine(),
+                    'trace' => config('app.debug') ? $e->getTraceAsString() : null
+                ],
                 'data' => null,
                 'timestamp' => now()
             ], 500);
