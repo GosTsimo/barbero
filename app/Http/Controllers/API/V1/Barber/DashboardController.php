@@ -1357,4 +1357,180 @@ class DashboardController extends Controller
             ], 500);
         }
     }
+
+    /**
+     * Assign services to authenticated barber
+     * 
+     * @param Request $request
+     * @return JsonResponse
+     */
+    public function assignServices(Request $request): JsonResponse
+    {
+        try {
+            // Get authenticated barber
+            $user = auth('sanctum')->user() ?? $request->user();
+
+            if (!$user) {
+                return response()->json([
+                    'success' => false,
+                    'message' => 'Authentification requise.',
+                    'error_code' => 'UNAUTHENTICATED',
+                ], 401);
+            }
+
+            $barber = Barber::where('id_user', $user->id_user)->first();
+
+            if (!$barber) {
+                return response()->json([
+                    'success' => false,
+                    'message' => 'Profil barbier non trouvé.',
+                    'error_code' => 'BARBER_NOT_FOUND',
+                ], 404);
+            }
+
+            // Validate services array
+            $services = $request->input('service_ids', []);
+            if (empty($services)) {
+                return response()->json([
+                    'success' => false,
+                    'message' => 'Au moins un service est requis',
+                    'error_code' => 'VALIDATION_ERROR',
+                ], 422);
+            }
+
+            // Verify all services exist and belong to the same salon
+            $validServices = Service::whereIn('id_service', $services)
+                ->where('id_salon', $barber->id_salon)
+                ->pluck('id_service')
+                ->toArray();
+
+            if (count($validServices) !== count($services)) {
+                return response()->json([
+                    'success' => false,
+                    'message' => 'Un ou plusieurs services n\'existent pas ou n\'appartiennent pas à votre salon',
+                    'error_code' => 'INVALID_SERVICES',
+                ], 422);
+            }
+
+            // Attach services (add without removing existing)
+            $barber->services()->attach($services);
+
+            \App\Models\ActivityLog::create([
+                'log_name' => 'barber',
+                'action' => 'attach_services',
+                'description' => 'Services ajoutés au profil du coiffeur',
+                'causer_type' => 'App\Models\User',
+                'causer_id' => $user->id_user,
+                'subject_type' => 'App\Models\Barber',
+                'subject_id' => $barber->id_barber,
+                'ip_address' => request()->ip(),
+                'user_agent' => request()->userAgent(),
+                'status' => 'success',
+            ]);
+
+            return response()->json([
+                'success' => true,
+                'message' => 'Services assignés avec succès',
+                'data' => [
+                    'barber_id' => $barber->id_barber,
+                    'services' => $barber->services()->pluck('services.id_service')->toArray(),
+                    'count' => $barber->services()->count(),
+                ],
+            ], 201);
+
+        } catch (\Exception $e) {
+            Log::error('Error assigning services to barber: ' . $e->getMessage(), [
+                'file' => $e->getFile(),
+                'line' => $e->getLine(),
+            ]);
+
+            return response()->json([
+                'success' => false,
+                'message' => 'Erreur lors de l\'assignation des services.',
+                'data' => null,
+            ], 500);
+        }
+    }
+
+    /**
+     * Remove service from authenticated barber
+     * 
+     * @param int $serviceId
+     * @param Request $request
+     * @return JsonResponse
+     */
+    public function unassignService($serviceId, Request $request): JsonResponse
+    {
+        try {
+            // Get authenticated barber
+            $user = auth('sanctum')->user() ?? $request->user();
+
+            if (!$user) {
+                return response()->json([
+                    'success' => false,
+                    'message' => 'Authentification requise.',
+                    'error_code' => 'UNAUTHENTICATED',
+                ], 401);
+            }
+
+            $barber = Barber::where('id_user', $user->id_user)->first();
+
+            if (!$barber) {
+                return response()->json([
+                    'success' => false,
+                    'message' => 'Profil barbier non trouvé.',
+                    'error_code' => 'BARBER_NOT_FOUND',
+                ], 404);
+            }
+
+            // Check if service is attached to barber
+            $isAttached = $barber->services()->where('services.id_service', $serviceId)->exists();
+            if (!$isAttached) {
+                return response()->json([
+                    'success' => false,
+                    'message' => 'Ce service n\'est pas associé à votre profil',
+                    'error_code' => 'SERVICE_NOT_ATTACHED',
+                ], 404);
+            }
+
+            // Detach the service
+            $barber->services()->detach($serviceId);
+
+            \App\Models\ActivityLog::create([
+                'log_name' => 'barber',
+                'action' => 'detach_service',
+                'description' => 'Service supprimé du profil du coiffeur (Service ID: ' . $serviceId . ')',
+                'causer_type' => 'App\Models\User',
+                'causer_id' => $user->id_user,
+                'subject_type' => 'App\Models\Barber',
+                'subject_id' => $barber->id_barber,
+                'ip_address' => request()->ip(),
+                'user_agent' => request()->userAgent(),
+                'status' => 'success',
+            ]);
+
+            return response()->json([
+                'success' => true,
+                'message' => 'Service supprimé avec succès',
+                'data' => [
+                    'barber_id' => $barber->id_barber,
+                    'service_id' => $serviceId,
+                    'remaining_services' => $barber->services()->pluck('services.id_service')->toArray(),
+                    'count' => $barber->services()->count(),
+                ],
+            ]);
+
+        } catch (\Exception $e) {
+            Log::error('Error unassigning service from barber: ' . $e->getMessage(), [
+                'file' => $e->getFile(),
+                'line' => $e->getLine(),
+            ]);
+
+            return response()->json([
+                'success' => false,
+                'message' => 'Erreur lors de la suppression du service.',
+                'data' => null,
+            ], 500);
+        }
+    }
 }

@@ -446,6 +446,8 @@ Route::middleware('auth:sanctum')->group(function () {
             
             // Services et rendez-vous
             Route::get('/services', [\App\Http\Controllers\BarberController::class, 'getMyServices'])->name('services');
+            Route::post('/services', [\App\Http\Controllers\API\V1\Barber\DashboardController::class, 'assignServices'])->name('services.assign');
+            Route::delete('/services/{serviceId}', [\App\Http\Controllers\API\V1\Barber\DashboardController::class, 'unassignService'])->name('services.unassign');
             Route::get('/appointments', [\App\Http\Controllers\BarberController::class, 'getAppointments'])->name('appointments');
             Route::get('/clients', [\App\Http\Controllers\BarberController::class, 'getClients'])->name('clients');
             Route::get('/clients/{clientId}', [\App\Http\Controllers\BarberController::class, 'showClient'])->name('show-client');
