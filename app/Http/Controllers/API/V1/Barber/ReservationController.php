@@ -1166,10 +1166,10 @@ class ReservationController extends Controller
             $totalDuration = $services->sum('duration');
             $totalPrice = $services->sum('price');
 
-            // Calculate end time
-            $startTime = now()->format('H:i');
-            $endDateTime = now()->addMinutes($totalDuration);
-            $endTime = $endDateTime->format('H:i');
+            // Get reservation date, start and end times from request
+            $reservationDate = $request->input('reservation_date');
+            $startTime = $request->input('start_time');
+            $endTime = $request->input('end_time');
 
             // Use database transaction for consistency
             DB::beginTransaction();
@@ -1181,11 +1181,11 @@ class ReservationController extends Controller
                     'id_client' => $client->id_client,
                     'id_salon' => $barber->id_salon,
                     'id_barber' => $barber->id_barber,
-                    'reservation_date' => now()->format('Y-m-d'),
+                    'reservation_date' => $reservationDate,
                     'start_time' => $startTime,
                     'end_time' => $endTime,
                     'total_price' => $totalPrice,
-                    'status' => 'confirmed',
+                    'status' => 'CONFIRMED',
                     'notes' => $request->input('notes'),
                     'is_walk_in' => true,
                     'source' => 'walk-in',

@@ -465,6 +465,12 @@ Route::middleware('auth:sanctum')->group(function () {
             // Apply to salon as staff member
             Route::post('/apply-salon', [\App\Http\Controllers\API\V1\Barber\DashboardController::class, 'applyToSalon'])->name('apply-salon');
             
+            // Walk-in Routes
+            Route::post('/walk-in/create', [\App\Http\Controllers\API\V1\Barber\ReservationController::class, 'createWalkIn'])
+                ->name('walk-in.create');
+            Route::get('/walk-ins', [\App\Http\Controllers\API\V1\Barber\ReservationController::class, 'getWalkIns'])
+                ->name('walk-ins.list');
+            
             Route::get('/appointments', [\App\Http\Controllers\BarberController::class, 'getAppointments'])->name('appointments');
             Route::get('/clients', [\App\Http\Controllers\BarberController::class, 'getClients'])->name('clients');
             Route::get('/clients/{clientId}', [\App\Http\Controllers\BarberController::class, 'showClient'])->name('show-client');
@@ -533,12 +539,6 @@ Route::middleware('auth:sanctum')->group(function () {
                         ->name('no-show');
                     Route::put('/{reservationId}/notes', [\App\Http\Controllers\API\V1\Barber\ReservationController::class, 'addNotes'])
                         ->name('add-notes');
-                    
-                    // Walk-in Routes
-                    Route::post('/walk-in/create', [\App\Http\Controllers\API\V1\Barber\ReservationController::class, 'createWalkIn'])
-                        ->name('walk-in.create');
-                    Route::get('/walk-ins', [\App\Http\Controllers\API\V1\Barber\ReservationController::class, 'getWalkIns'])
-                        ->name('walk-ins.list');
                 });
                 
                 // Client Management Routes
