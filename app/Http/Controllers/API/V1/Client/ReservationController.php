@@ -740,7 +740,16 @@ class ReservationController extends Controller
             }
 
             // Déterminer le jour de la semaine (0=dimanche, 1=lundi, etc.)
-            $dayOfWeek = Carbon::createFromFormat('Y-m-d', $reservationDate)->dayOfWeek;
+            try {
+                $date = Carbon::createFromFormat('Y-m-d', $reservationDate, 'UTC');
+                $dayOfWeek = $date->dayOfWeek;
+            } catch (\Exception $dateException) {
+                return response()->json([
+                    'success' => false,
+                    'message' => 'Format de date invalide. Utilisez YYYY-MM-DD',
+                    'error' => $dateException->getMessage(),
+                ], 422);
+            }
 
             // Récupérer les disponibilités du barbier pour ce jour de la semaine
             $availabilities = DB::table('barber_availabilities')
@@ -766,18 +775,26 @@ class ReservationController extends Controller
             // Générer les créneaux libres
             $availableSlots = [];
             foreach ($availabilities as $availability) {
-                $currentTime = Carbon::createFromFormat('H:i', $availability->start_time);
-                $endTime = Carbon::createFromFormat('H:i', $availability->end_time);
+                try {
+                    $currentTime = Carbon::createFromFormat('H:i:s', $availability->start_time);
+                    $endTime = Carbon::createFromFormat('H:i:s', $availability->end_time);
+                } catch (\Exception $timeException) {
+                    // Fallback si le format est H:i
+                    $currentTime = Carbon::createFromFormat('H:i', $availability->start_time);
+                    $endTime = Carbon::createFromFormat('H:i', $availability->end_time);
+                }
 
-                while ($currentTime->addMinutes($durationMinutes)->lessThanOrEqualTo($endTime)) {
+                while ($currentTime->copy()->addMinutes($durationMinutes)->lessThanOrEqualTo($endTime)) {
                     $slotStart = $currentTime->copy()->subMinutes($durationMinutes);
                     $slotEnd = $currentTime->copy();
 
-                    // Vérifier s'il n'y a pas de réservation conflictuelle
-                    $conflict = Reservation::where('id_barber', $barberId)
-                        ->where('reservation_date', $reservationDate)
-                        ->where('status', '!=', 'cancelled')
-                        ->whereRaw("? < end_time AND start_time < ?", [$slotStart->format('H:i'), $slotEnd->format('H:i')])
+                    // Vérifier s'il n'y a pas de réservation conflictuelle (via reservation_service_items)
+                    $conflict = DB::table('reservations as r')
+                        ->join('reservation_service_items as rsi', 'r.id_reservation', '=', 'rsi.id_reservation')
+                        ->where('rsi.id_barber', $barberId)
+                        ->where('r.reservation_date', $reservationDate)
+                        ->where('r.status', '!=', 'CANCELLED')
+                        ->whereRaw("? < r.end_time AND r.start_time < ?", [$slotStart->format('H:i'), $slotEnd->format('H:i')])
                         ->exists();
 
                     if (!$conflict) {
