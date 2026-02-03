@@ -859,7 +859,7 @@ class ReservationController extends Controller
                 $debugLogs[] = $logEntry;
             }
 
-            $logEntry = '📊 getAvailableSlots: Total '.$availableSlots.count().' slots available across all windows';
+            $logEntry = '📊 getAvailableSlots: Total '.count($availableSlots).' slots available across all windows';
             Log::info($logEntry);
             $debugLogs[] = $logEntry;
 
