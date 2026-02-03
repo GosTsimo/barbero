@@ -97,11 +97,12 @@ class AvailabilityController extends Controller
                 ->get()
                 ->map(function ($hour) {
                     return [
-                        'id' => $hour->id ?? null,
+                        'id_salon_availability' => $hour->id_salon_availability,
+                        'id_salon' => $hour->id_salon,
                         'day_of_week' => $hour->day_of_week,
                         'opening_time' => $hour->opening_time,
                         'closing_time' => $hour->closing_time,
-                        'is_closed' => $hour->is_closed ?? false,
+                        'is_closed' => (bool)$hour->is_closed,
                     ];
                 });
 
