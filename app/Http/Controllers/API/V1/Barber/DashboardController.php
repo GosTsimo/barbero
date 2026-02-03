@@ -1557,4 +1557,170 @@ class DashboardController extends Controller
             ], 500);
         }
     }
+
+    /**
+     * Apply to become a staff member of a salon
+     * 
+     * @param Request $request
+     * @return JsonResponse
+     */
+    public function applyToSalon(Request $request): JsonResponse
+    {
+        try {
+            // Validate request
+            $validated = $request->validate([
+                'id_salon' => 'required|integer|exists:salons,id_salon',
+                'role' => 'required|string|in:barber,manager,receptionist,accountant,admin',
+                'commission_percentage' => 'nullable|numeric|min:0|max:100',
+                'fixed_salary' => 'nullable|numeric|min:0',
+                'notes' => 'nullable|string|max:1000',
+            ]);
+
+            // Get authenticated user
+            $user = auth('sanctum')->user();
+
+            if (!$user) {
+                return response()->json([
+                    'success' => false,
+                    'message' => 'Non authentifié',
+                    'data' => null,
+                    'timestamp' => now()
+                ], 401);
+            }
+
+            // Check if user already has a barber profile
+            $barber = Barber::where('id_user', $user->id_user)->first();
+
+            if (!$barber) {
+                return response()->json([
+                    'success' => false,
+                    'message' => 'Profil barbier non trouvé. Veuillez d\'abord créer un profil barbier.',
+                    'data' => null,
+                    'timestamp' => now()
+                ], 404);
+            }
+
+            // Check if already a staff member of this salon
+            $existingStaff = DB::table('salon_staff')
+                ->where('salon_id', $validated['id_salon'])
+                ->where('user_id', $user->id_user)
+                ->first();
+
+            if ($existingStaff) {
+                return response()->json([
+                    'success' => false,
+                    'message' => 'Vous êtes déjà un membre du personnel de ce salon',
+                    'data' => null,
+                    'timestamp' => now()
+                ], 422);
+            }
+
+            DB::beginTransaction();
+
+            try {
+                // Insert into salon_staff table
+                $staffId = DB::table('salon_staff')->insertGetId([
+                    'salon_id' => $validated['id_salon'],
+                    'user_id' => $user->id_user,
+                    'role' => $validated['role'] ?? 'barber',
+                    'status' => 'active',
+                    'start_date' => now()->format('Y-m-d'),
+                    'commission_percentage' => $validated['commission_percentage'] ?? null,
+                    'fixed_salary' => $validated['fixed_salary'] ?? null,
+                    'notes' => $validated['notes'] ?? null,
+                    'created_at' => now(),
+                    'updated_at' => now(),
+                ]);
+
+                // If the user doesn't have a barber entry for this salon, create one
+                if ($barber->id_salon !== $validated['id_salon']) {
+                    // Create new barber entry for this salon
+                    Barber::create([
+                        'id_user' => $user->id_user,
+                        'id_salon' => $validated['id_salon'],
+                        'years_of_experience' => $barber->years_of_experience,
+                        'biography' => $barber->biography,
+                        'specialization' => $barber->specialization,
+                        'status' => 'active',
+                        'is_owner' => false,
+                        'commission_rate' => $validated['commission_percentage'] ?? 70,
+                    ]);
+                }
+
+                // Log activity
+                Log::info('Barber applied to salon', [
+                    'id_user' => $user->id_user,
+                    'id_salon' => $validated['id_salon'],
+                    'role' => $validated['role'] ?? 'barber',
+                    'staff_id' => $staffId,
+                ]);
+
+                // Register in audit trail
+                DB::table('audit_logs')->insert([
+                    'id_user' => $user->id_user,
+                    'table_name' => 'salon_staff',
+                    'record_id' => $staffId,
+                    'action' => 'create',
+                    'new_values' => json_encode([
+                        'salon_id' => $validated['id_salon'],
+                        'role' => $validated['role'] ?? 'barber',
+                        'status' => 'active',
+                    ]),
+                    'description' => 'Barbier ajouté au personnel du salon',
+                    'ip_address' => $request->ip(),
+                    'user_agent' => $request->userAgent(),
+                    'created_at' => now()
+                ]);
+
+                DB::commit();
+
+                return response()->json([
+                    'success' => true,
+                    'message' => 'Candidature soumise avec succès',
+                    'data' => [
+                        'id_staff' => $staffId,
+                        'id_salon' => $validated['id_salon'],
+                        'role' => $validated['role'] ?? 'barber',
+                        'status' => 'active',
+                        'start_date' => now()->format('Y-m-d'),
+                        'commission_percentage' => $validated['commission_percentage'],
+                        'fixed_salary' => $validated['fixed_salary'],
+                    ],
+                    'timestamp' => now()
+                ], 201);
+
+            } catch (\Exception $innerException) {
+                DB::rollBack();
+                throw $innerException;
+            }
+
+        } catch (\Illuminate\Validation\ValidationException $e) {
+            return response()->json([
+                'success' => false,
+                'message' => 'Erreur de validation',
+                'errors' => $e->errors(),
+                'data' => null,
+                'timestamp' => now()
+            ], 422);
+
+        } catch (\Exception $e) {
+            Log::error('Error in applyToSalon: ' . $e->getMessage(), [
+                'user_id' => auth('sanctum')->user()?->id_user,
+                'file' => $e->getFile(),
+                'line' => $e->getLine(),
+                'trace' => config('app.debug') ? $e->getTraceAsString() : null
+            ]);
+
+            return response()->json([
+                'success' => false,
+                'message' => 'Erreur lors de la soumission de la candidature',
+                'error' => config('app.debug') ? $e->getMessage() : null,
+                'file' => config('app.debug') ? $e->getFile() : null,
+                'line' => config('app.debug') ? $e->getLine() : null,
+                'data' => null,
+                'timestamp' => now()
+            ], 500);
+        }
+    }
 }
+
