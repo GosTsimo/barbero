@@ -171,8 +171,8 @@ class AvailabilityController extends Controller
                 if ($availability) {
                     // Update existing record
                     $availability->update([
-                        'opening_time' => $daySchedule['is_closed'] ? null : $daySchedule['opening_time'],
-                        'closing_time' => $daySchedule['is_closed'] ? null : $daySchedule['closing_time'],
+                        'opening_time' => $daySchedule['opening_time'] ?? '00:00:00',
+                        'closing_time' => $daySchedule['closing_time'] ?? '00:00:00',
                         'is_closed' => $daySchedule['is_closed'],
                     ]);
                 } else {
@@ -180,8 +180,8 @@ class AvailabilityController extends Controller
                     SalonAvailability::create([
                         'id_salon' => $barber->id_salon,
                         'day_of_week' => $daySchedule['day_of_week'],
-                        'opening_time' => $daySchedule['is_closed'] ? null : $daySchedule['opening_time'],
-                        'closing_time' => $daySchedule['is_closed'] ? null : $daySchedule['closing_time'],
+                        'opening_time' => $daySchedule['opening_time'] ?? '00:00:00',
+                        'closing_time' => $daySchedule['closing_time'] ?? '00:00:00',
                         'is_closed' => $daySchedule['is_closed'],
                     ]);
                 }
