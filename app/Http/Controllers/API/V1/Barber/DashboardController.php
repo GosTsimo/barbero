@@ -56,7 +56,7 @@ class DashboardController extends Controller
 
             // ===== RESERVATIONS STATISTICS =====
             // Using reservation_service_items as join to get reservations for this barber
-            
+        
             // Today's reservations (with proper join)
             $todayReservations = DB::table('reservations')
                 ->join('reservation_service_items', 'reservations.id_reservation', '=', 'reservation_service_items.id_reservation')
