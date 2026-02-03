@@ -66,10 +66,9 @@ class ProfileController extends Controller
                 'id_user' => $barber->id_user,
                 'id_salon' => $barber->id_salon,
                 'personal_info' => [
-                    'first_name' => $barber->user->first_name ?? null,
-                    'last_name' => $barber->user->last_name ?? null,
+                    'name' => $barber->user->name ?? null,
                     'email' => $barber->user->email ?? null,
-                    'phone' => $barber->user->phone ?? null,
+                    'phone_number' => $barber->user->phone_number ?? null,
                     'profile_picture_url' => $barber->user->profile_picture_url ?? null,
                 ],
                 'professional_info' => [
