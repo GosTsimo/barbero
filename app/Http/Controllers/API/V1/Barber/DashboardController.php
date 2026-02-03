@@ -1412,8 +1412,24 @@ class DashboardController extends Controller
                 ], 422);
             }
 
-            // Attach services (add without removing existing)
-            $barber->services()->attach($services);
+            // Get already assigned services to avoid duplicates
+            $existingServices = $barber->services()->pluck('services.id_service')->toArray();
+            $servicesToAdd = array_diff($validServices, $existingServices);
+
+            if (empty($servicesToAdd)) {
+                return response()->json([
+                    'success' => true,
+                    'message' => 'Ces services sont déjà assignés à votre profil',
+                    'data' => [
+                        'barber_id' => $barber->id_barber,
+                        'services' => $barber->services()->pluck('services.id_service')->toArray(),
+                        'count' => $barber->services()->count(),
+                    ],
+                ], 200);
+            }
+
+            // Attach only new services (add without removing existing)
+            $barber->services()->attach($servicesToAdd);
 
             \App\Models\ActivityLog::create([
                 'log_name' => 'barber',
