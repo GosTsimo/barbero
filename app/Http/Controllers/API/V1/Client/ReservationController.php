@@ -851,7 +851,7 @@ class ReservationController extends Controller
                         $slotsInWindow++;
                     }
 
-                    $currentTime->addMinutes(15); // Intervalles de 15 minutes
+                    $currentTime->addMinutes($durationMinutes); // Ajouter la durée pour éviter les chevauchements
                 }
 
                 $logEntry = '📈 Window processed: '.$slotsInWindow.' available slot(s) generated';
