@@ -1249,7 +1249,6 @@ class ReservationController extends Controller
                 $debugLogs[] = $logEntry;
                 
                 $reservation = Reservation::create([
-                    'id_user' => $user->id_user,
                     'id_client' => $client->id_client,
                     'id_salon' => $barber->id_salon,
                     'id_barber' => $barber->id_barber,
