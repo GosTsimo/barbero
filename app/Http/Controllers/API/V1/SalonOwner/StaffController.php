@@ -112,7 +112,7 @@ class StaffController extends Controller
                     'users.name',
                     'users.email',
                     'users.phone_number',
-                    'users.profile_photo_url',
+                    'users.profile_picture_url',
                     'salon_staff.created_at',
                     'salon_staff.updated_at'
                 );
@@ -226,7 +226,7 @@ class StaffController extends Controller
                     'users.name',
                     'users.email',
                     'users.phone_number',
-                    'users.profile_photo_url',
+                    'users.profile_picture_url',
                     'salon_staff.created_at',
                     'salon_staff.updated_at'
                 )
