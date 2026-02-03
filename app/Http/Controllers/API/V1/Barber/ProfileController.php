@@ -59,7 +59,7 @@ class ProfileController extends Controller
                     'timestamp' => now()
                 ], 404);
             }
-
+ 
             // Format response with all barber fields
             $profileData = [
                 'id_barber' => $barber->id_barber,
