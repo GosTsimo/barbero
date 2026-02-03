@@ -598,7 +598,15 @@ class StaffController extends Controller
                 'created_at' => now()
             ]);
 
+            Log::info('✅ updateStaff: Audit log recorded');
+
             DB::commit();
+
+            Log::info('✅ updateStaff: Transaction committed successfully', [
+                'staff_id' => $staffId,
+                'salon_id' => $salon->id_salon,
+                'updated_fields' => array_keys($updateData)
+            ]);
 
             return response()->json([
                 'success' => true,
@@ -610,11 +618,12 @@ class StaffController extends Controller
         } catch (\Exception $e) {
             DB::rollBack();
             
-            Log::error('Error in updateStaff: ' . $e->getMessage(), [
+            Log::error('❌ Error in updateStaff: ' . $e->getMessage(), [
                 'user_id' => auth('sanctum')->user()?->id_user,
                 'staff_id' => $staffId,
                 'file' => $e->getFile(),
                 'line' => $e->getLine(),
+                'exception' => get_class($e),
                 'trace' => config('app.debug') ? $e->getTraceAsString() : null
             ]);
 
