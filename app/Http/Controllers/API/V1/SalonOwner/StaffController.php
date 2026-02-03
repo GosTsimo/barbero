@@ -349,7 +349,7 @@ class StaffController extends Controller
                 'salon_id' => $salon->id_salon,
                 'user_id' => $staffUser->id_user,
                 'role' => $request->input('role', 'barber'),
-                'status' => 'active',
+                'status' => 'INACTIVE',
                 'start_date' => $request->input('start_date', now()->toDateString()),
                 'commission_percentage' => $request->input('commission_percentage'),
                 'fixed_salary' => $request->input('fixed_salary'),
@@ -393,7 +393,7 @@ class StaffController extends Controller
                     'name' => $staffUser->name,
                     'email' => $staffUser->email,
                     'role' => $request->input('role'),
-                    'status' => 'active',
+                    'status' => 'INACTIVE',
                     'start_date' => $request->input('start_date'),
                 ],
                 'timestamp' => now()
