@@ -537,42 +537,6 @@ Route::middleware('auth:sanctum')->group(function () {
                         ->name('walk-ins.list');
                 });
                 
-                // Weekly Availability Management Routes
-                Route::prefix('availability')->name('availability.')->group(function () {
-                    Route::get('/weekly', [\App\Http\Controllers\API\V1\Barber\AvailabilityController::class, 'getWeeklySchedule'])
-                        ->name('weekly-get');
-                    Route::put('/weekly', [\App\Http\Controllers\API\V1\Barber\AvailabilityController::class, 'updateWeeklySchedule'])
-                        ->name('weekly-update');
-                    Route::put('/day', [\App\Http\Controllers\API\V1\Barber\AvailabilityController::class, 'setDayAvailability'])
-                        ->name('day-set');
-                    
-                    // Blocked Times Routes
-                    Route::get('/blocked-times', [\App\Http\Controllers\API\V1\Barber\AvailabilityController::class, 'getBlockedTimes'])
-                        ->name('blocked-times.list');
-                    Route::post('/blocked-times', [\App\Http\Controllers\API\V1\Barber\AvailabilityController::class, 'blockTime'])
-                        ->name('blocked-times.block');
-                    Route::put('/blocked-times/{blockId}', [\App\Http\Controllers\API\V1\Barber\AvailabilityController::class, 'updateBlockedTime'])
-                        ->name('blocked-times.update');
-                    Route::delete('/blocked-times/{blockId}', [\App\Http\Controllers\API\V1\Barber\AvailabilityController::class, 'unblockTime'])
-                        ->name('blocked-times.unblock');
-                    
-                    // Holidays Routes
-                    Route::get('/holidays', [\App\Http\Controllers\API\V1\Barber\AvailabilityController::class, 'getHolidays'])
-                        ->name('holidays.list');
-                    Route::post('/holidays', [\App\Http\Controllers\API\V1\Barber\AvailabilityController::class, 'addHoliday'])
-                        ->name('holidays.add');
-                    Route::put('/holidays/{holidayId}', [\App\Http\Controllers\API\V1\Barber\AvailabilityController::class, 'updateHoliday'])
-                        ->name('holidays.update');
-                    Route::delete('/holidays/{holidayId}', [\App\Http\Controllers\API\V1\Barber\AvailabilityController::class, 'removeHoliday'])
-                        ->name('holidays.remove');
-                    
-                    // Availability Settings Routes
-                    Route::get('/settings', [\App\Http\Controllers\API\V1\Barber\AvailabilityController::class, 'getAvailabilitySettings'])
-                        ->name('settings.get');
-                    Route::put('/settings', [\App\Http\Controllers\API\V1\Barber\AvailabilityController::class, 'updateAvailabilitySettings'])
-                        ->name('settings.update');
-                });
-                
                 // Client Management Routes
                 Route::prefix('clients')->name('clients.')->group(function () {
                     Route::get('/', [\App\Http\Controllers\API\V1\Barber\ClientController::class, 'getClients'])
@@ -606,6 +570,42 @@ Route::middleware('auth:sanctum')->group(function () {
                             ->name('update');
                     });
                 });
+            });
+            
+            // Weekly Availability Management Routes
+            Route::prefix('availability')->name('availability.')->group(function () {
+                Route::get('/weekly', [\App\Http\Controllers\API\V1\Barber\AvailabilityController::class, 'getWeeklySchedule'])
+                    ->name('weekly-get');
+                Route::put('/weekly', [\App\Http\Controllers\API\V1\Barber\AvailabilityController::class, 'updateWeeklySchedule'])
+                    ->name('weekly-update');
+                Route::put('/day', [\App\Http\Controllers\API\V1\Barber\AvailabilityController::class, 'setDayAvailability'])
+                    ->name('day-set');
+                
+                // Blocked Times Routes
+                Route::get('/blocked-times', [\App\Http\Controllers\API\V1\Barber\AvailabilityController::class, 'getBlockedTimes'])
+                    ->name('blocked-times.list');
+                Route::post('/blocked-times', [\App\Http\Controllers\API\V1\Barber\AvailabilityController::class, 'blockTime'])
+                    ->name('blocked-times.block');
+                Route::put('/blocked-times/{blockId}', [\App\Http\Controllers\API\V1\Barber\AvailabilityController::class, 'updateBlockedTime'])
+                    ->name('blocked-times.update');
+                Route::delete('/blocked-times/{blockId}', [\App\Http\Controllers\API\V1\Barber\AvailabilityController::class, 'unblockTime'])
+                    ->name('blocked-times.unblock');
+                
+                // Holidays Routes
+                Route::get('/holidays', [\App\Http\Controllers\API\V1\Barber\AvailabilityController::class, 'getHolidays'])
+                    ->name('holidays.list');
+                Route::post('/holidays', [\App\Http\Controllers\API\V1\Barber\AvailabilityController::class, 'addHoliday'])
+                    ->name('holidays.add');
+                Route::put('/holidays/{holidayId}', [\App\Http\Controllers\API\V1\Barber\AvailabilityController::class, 'updateHoliday'])
+                    ->name('holidays.update');
+                Route::delete('/holidays/{holidayId}', [\App\Http\Controllers\API\V1\Barber\AvailabilityController::class, 'removeHoliday'])
+                    ->name('holidays.remove');
+                
+                // Availability Settings Routes
+                Route::get('/settings', [\App\Http\Controllers\API\V1\Barber\AvailabilityController::class, 'getAvailabilitySettings'])
+                    ->name('settings.get');
+                Route::put('/settings', [\App\Http\Controllers\API\V1\Barber\AvailabilityController::class, 'updateAvailabilitySettings'])
+                    ->name('settings.update');
             });
             
             // Routes pour les disponibilités & calendrier (coiffeur connecté)
