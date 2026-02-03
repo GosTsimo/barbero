@@ -428,9 +428,15 @@ class StaffController extends Controller
     public function updateStaff($staffId, UpdateStaffRequest $request)
     {
         try {
+            Log::info('🔄 updateStaff: Starting staff update', [
+                'staff_id' => $staffId,
+                'request_data' => $request->all()
+            ]);
+
             $user = auth('sanctum')->user();
             
             if (!$user) {
+                Log::warning('❌ updateStaff: User not authenticated');
                 return response()->json([
                     'success' => false,
                     'message' => 'Non authentifié',
@@ -439,11 +445,25 @@ class StaffController extends Controller
                 ], 401);
             }
 
+            Log::info('✅ updateStaff: User authenticated', [
+                'user_id' => $user->id_user,
+                'user_email' => $user->email
+            ]);
+
             // Get authenticated salon
             $salonId = $request->input('salon_id');
+            Log::info('📍 updateStaff: Getting salon', [
+                'requested_salon_id' => $salonId,
+                'user_id' => $user->id_user
+            ]);
+
             $salon = $this->getAuthenticatedSalon($salonId);
             
             if (!$salon) {
+                Log::error('❌ updateStaff: Salon not found or not owned by user', [
+                    'user_id' => $user->id_user,
+                    'requested_salon_id' => $salonId
+                ]);
                 return response()->json([
                     'success' => false,
                     'message' => 'Salon non trouvé',
@@ -452,13 +472,41 @@ class StaffController extends Controller
                 ], 404);
             }
 
+            Log::info('✅ updateStaff: Salon found', [
+                'salon_id' => $salon->id_salon,
+                'salon_name' => $salon->name
+            ]);
+
             // Verify staff exists and belongs to salon
+            Log::info('🔍 updateStaff: Searching for staff member', [
+                'staff_id' => $staffId,
+                'salon_id' => $salon->id_salon
+            ]);
+
             $staff = DB::table('salon_staff')
                 ->where('id', $staffId)
                 ->where('salon_id', $salon->id_salon)
                 ->first();
 
             if (!$staff) {
+                // Get all details for better debugging
+                $allStaffInSalon = DB::table('salon_staff')
+                    ->where('salon_id', $salon->id_salon)
+                    ->get();
+                
+                $staffWithId = DB::table('salon_staff')
+                    ->where('id', $staffId)
+                    ->first();
+
+                Log::error('❌ updateStaff: Staff member not found or doesn\'t belong to salon', [
+                    'requested_staff_id' => $staffId,
+                    'salon_id' => $salon->id_salon,
+                    'staff_found_with_id' => $staffWithId ? true : false,
+                    'staff_exists_in_other_salon' => $staffWithId ? $staffWithId->salon_id : null,
+                    'all_staff_in_salon_count' => $allStaffInSalon->count(),
+                    'all_staff_ids_in_salon' => $allStaffInSalon->pluck('id')->toArray()
+                ]);
+
                 return response()->json([
                     'success' => false,
                     'message' => 'Membre du personnel non trouvé',
@@ -466,6 +514,13 @@ class StaffController extends Controller
                     'timestamp' => now()
                 ], 404);
             }
+
+            Log::info('✅ updateStaff: Staff member found', [
+                'staff_id' => $staff->id,
+                'user_id' => $staff->user_id,
+                'role' => $staff->role,
+                'status' => $staff->status
+            ]);
 
             DB::beginTransaction();
 
@@ -481,10 +536,21 @@ class StaffController extends Controller
                 return $value !== null;
             });
 
+            Log::info('📝 updateStaff: Preparing update data', [
+                'update_fields' => array_keys($updateData),
+                'update_values' => $updateData
+            ]);
+
             // Update staff
-            DB::table('salon_staff')
+            $updateResult = DB::table('salon_staff')
                 ->where('id', $staffId)
                 ->update($updateData);
+
+            Log::info('✅ updateStaff: Staff table updated', [
+                'staff_id' => $staffId,
+                'rows_affected' => $updateResult,
+                'updated_fields' => $updateData
+            ]);
 
             // Update user info if provided
             $userUpdateData = array_filter([
@@ -496,13 +562,25 @@ class StaffController extends Controller
             });
 
             if (!empty($userUpdateData)) {
-                DB::table('users')
+                Log::info('📝 updateStaff: Preparing user info update', [
+                    'user_id' => $staff->user_id,
+                    'update_fields' => array_keys($userUpdateData)
+                ]);
+
+                $userUpdateResult = DB::table('users')
                     ->where('id_user', $staff->user_id)
                     ->update($userUpdateData);
+
+                Log::info('✅ updateStaff: User table updated', [
+                    'user_id' => $staff->user_id,
+                    'rows_affected' => $userUpdateResult
+                ]);
+            } else {
+                Log::info('ℹ️ updateStaff: No user info update provided');
             }
 
             // Log the activity
-            Log::info('Staff member updated', [
+            Log::info('📋 updateStaff: Recording audit log', [
                 'id_owner' => $user->id_user,
                 'id_salon' => $salon->id_salon,
                 'staff_id' => $staffId,
