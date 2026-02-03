@@ -1442,11 +1442,15 @@ class DashboardController extends Controller
             Log::error('Error assigning services to barber: ' . $e->getMessage(), [
                 'file' => $e->getFile(),
                 'line' => $e->getLine(),
+                'trace' => $e->getTraceAsString(),
             ]);
 
             return response()->json([
                 'success' => false,
                 'message' => 'Erreur lors de l\'assignation des services.',
+                'error' => $e->getMessage(),
+                'file' => $e->getFile(),
+                'line' => $e->getLine(),
                 'data' => null,
             ], 500);
         }
@@ -1524,11 +1528,15 @@ class DashboardController extends Controller
             Log::error('Error unassigning service from barber: ' . $e->getMessage(), [
                 'file' => $e->getFile(),
                 'line' => $e->getLine(),
+                'trace' => $e->getTraceAsString(),
             ]);
 
             return response()->json([
                 'success' => false,
                 'message' => 'Erreur lors de la suppression du service.',
+                'error' => $e->getMessage(),
+                'file' => $e->getFile(),
+                'line' => $e->getLine(),
                 'data' => null,
             ], 500);
         }
