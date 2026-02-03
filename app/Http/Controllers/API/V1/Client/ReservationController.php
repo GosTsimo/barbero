@@ -739,11 +739,13 @@ class ReservationController extends Controller
                 ], 422);
             }
 
-            // Récupérer les disponibilités du barbier
+            // Déterminer le jour de la semaine (0=dimanche, 1=lundi, etc.)
+            $dayOfWeek = Carbon::createFromFormat('Y-m-d', $reservationDate)->dayOfWeek;
+
+            // Récupérer les disponibilités du barbier pour ce jour de la semaine
             $availabilities = DB::table('barber_availabilities')
                 ->where('id_barber', $barberId)
-                ->whereDate('available_date', $reservationDate)
-                ->where('is_available', true)
+                ->where('day_of_week', $dayOfWeek)
                 ->orderBy('start_time', 'asc')
                 ->get();
 
