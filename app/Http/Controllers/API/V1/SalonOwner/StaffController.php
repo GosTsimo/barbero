@@ -498,19 +498,22 @@ class StaffController extends Controller
                     ->where('id', $staffId)
                     ->first();
 
-                Log::error('❌ updateStaff: Staff member not found or doesn\'t belong to salon', [
+                $debugInfo = [
                     'requested_staff_id' => $staffId,
                     'salon_id' => $salon->id_salon,
                     'staff_found_with_id' => $staffWithId ? true : false,
                     'staff_exists_in_other_salon' => $staffWithId ? $staffWithId->salon_id : null,
                     'all_staff_in_salon_count' => $allStaffInSalon->count(),
                     'all_staff_ids_in_salon' => $allStaffInSalon->pluck('id')->toArray()
-                ]);
+                ];
+
+                Log::error('❌ updateStaff: Staff member not found or doesn\'t belong to salon', $debugInfo);
 
                 return response()->json([
                     'success' => false,
                     'message' => 'Membre du personnel non trouvé',
                     'data' => null,
+                    'debug' => config('app.debug') ? $debugInfo : null,
                     'timestamp' => now()
                 ], 404);
             }
