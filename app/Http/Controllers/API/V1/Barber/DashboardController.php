@@ -1683,8 +1683,8 @@ class DashboardController extends Controller
                         'role' => $validated['role'] ?? 'barber',
                         'status' => 'active',
                         'start_date' => now()->format('Y-m-d'),
-                        'commission_percentage' => $validated['commission_percentage'],
-                        'fixed_salary' => $validated['fixed_salary'],
+                        'commission_percentage' => $validated['commission_percentage'] ?? null,
+                        'fixed_salary' => $validated['fixed_salary'] ?? null,
                     ],
                     'timestamp' => now()
                 ], 201);
