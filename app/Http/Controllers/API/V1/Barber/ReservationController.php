@@ -698,92 +698,158 @@ class ReservationController extends Controller
      */
     public function declineReservation($reservationId, DeclineRequest $request)
     {
+        $debugLogs = [];
+        
         try {
+            $logEntry = '🔄 declineReservation: Starting decline with payload: ' . json_encode($request->all());
+            Log::info($logEntry);
+            $debugLogs[] = $logEntry;
+            
             // Get authenticated user
             $user = auth('sanctum')->user();
             
             if (!$user) {
+                $logEntry = '❌ declineReservation: User not authenticated';
+                Log::error($logEntry);
+                $debugLogs[] = $logEntry;
                 return response()->json([
                     'success' => false,
                     'message' => 'Non authentifié',
                     'data' => null,
+                    'debug' => config('app.debug') ? $debugLogs : null,
                     'timestamp' => now()
                 ], 401);
             }
+
+            $logEntry = '✅ declineReservation: User authenticated (id_user='.$user->id_user.')';
+            Log::info($logEntry);
+            $debugLogs[] = $logEntry;
 
             // Get barber profile
             $barber = Barber::where('id_user', $user->id_user)->first();
             
             if (!$barber) {
+                $logEntry = '❌ declineReservation: Barber profile not found for user (id_user='.$user->id_user.')';
+                Log::error($logEntry);
+                $debugLogs[] = $logEntry;
                 return response()->json([
                     'success' => false,
                     'message' => 'Profil barbier non trouvé',
                     'data' => null,
+                    'debug' => config('app.debug') ? $debugLogs : null,
                     'timestamp' => now()
                 ], 404);
             }
 
+            $logEntry = '✅ declineReservation: Barber found (id_barber='.$barber->id_barber.')';
+            Log::info($logEntry);
+            $debugLogs[] = $logEntry;
+
             // Get reservation
+            $logEntry = '🔍 declineReservation: Searching for reservation (id_reservation='.$reservationId.', id_barber='.$barber->id_barber.')';
+            Log::info($logEntry);
+            $debugLogs[] = $logEntry;
+            
             $reservation = Reservation::where('id_reservation', $reservationId)
                 ->where('id_barber', $barber->id_barber)
                 ->with(['client', 'services'])
                 ->first();
 
             if (!$reservation) {
+                $logEntry = '❌ declineReservation: Reservation not found (id_reservation='.$reservationId.', id_barber='.$barber->id_barber.')';
+                Log::error($logEntry);
+                $debugLogs[] = $logEntry;
                 return response()->json([
                     'success' => false,
                     'message' => 'Réservation non trouvée',
                     'data' => null,
+                    'debug' => config('app.debug') ? $debugLogs : null,
                     'timestamp' => now()
                 ], 404);
             }
 
+            $logEntry = '✅ declineReservation: Reservation found (id_reservation='.$reservationId.', status='.$reservation->status.')';
+            Log::info($logEntry);
+            $debugLogs[] = $logEntry;
+
             // Check if reservation can be declined
             if (!in_array($reservation->status, ['pending', 'confirmed'])) {
+                $logEntry = '❌ declineReservation: Invalid status for decline (current_status='.$reservation->status.', allowed=[pending,confirmed])';
+                Log::error($logEntry);
+                $debugLogs[] = $logEntry;
                 return response()->json([
                     'success' => false,
                     'message' => 'Seules les réservations en attente ou confirmées peuvent être annulées',
                     'data' => null,
+                    'debug' => config('app.debug') ? $debugLogs : null,
                     'timestamp' => now()
                 ], 409);
             }
 
+            $logEntry = '✅ declineReservation: Status validation passed';
+            Log::info($logEntry);
+            $debugLogs[] = $logEntry;
+
             // Update reservation status
+            $logEntry = '📝 declineReservation: Updating reservation status (old_status='.$reservation->status.', new_status=cancelled)';
+            Log::info($logEntry);
+            $debugLogs[] = $logEntry;
+            
             $oldStatus = $reservation->status;
+            $cancellationReason = $request->input('cancellation_reason', 'No reason provided');
+            $reasonCodeId = $request->input('reason_code_id');
+            
             $reservation->update([
                 'status' => 'cancelled',
-                'cancellation_reason' => $request->input('cancellation_reason'),
-                'reason_code_id' => $request->input('reason_code_id'),
-                'status_notes' => 'Annulée par le barbier: ' . $request->input('cancellation_reason'),
+                'cancellation_reason' => $cancellationReason,
+                'reason_code_id' => $reasonCodeId,
+                'status_notes' => 'Annulée par le barbier: ' . $cancellationReason,
                 'cancelled_at' => now()
             ]);
 
+            $logEntry = '✅ declineReservation: Reservation updated successfully (id_reservation='.$reservationId.')';
+            Log::info($logEntry);
+            $debugLogs[] = $logEntry;
+
             $responseData = $this->formatReservationResponse($reservation);
+
+            $logEntry = '✅ declineReservation: Response data formatted successfully';
+            Log::info($logEntry);
+            $debugLogs[] = $logEntry;
 
             Log::info('Reservation declined by barber', [
                 'id_barber' => $barber->id_barber,
                 'id_reservation' => $reservationId,
                 'old_status' => $oldStatus,
-                'cancellation_reason' => $request->input('cancellation_reason')
+                'cancellation_reason' => $cancellationReason
             ]);
+
+            $logEntry = '🎉 declineReservation: Reservation declined successfully (id_reservation='.$reservationId.')';
+            Log::info($logEntry);
+            $debugLogs[] = $logEntry;
 
             return response()->json([
                 'success' => true,
                 'message' => 'Réservation annulée avec succès',
                 'data' => $responseData,
+                'debug' => config('app.debug') ? $debugLogs : null,
                 'timestamp' => now()
             ], 200);
 
         } catch (\Exception $e) {
-            Log::error('Error in declineReservation: ' . $e->getMessage(), [
-                'file' => $e->getFile(),
-                'line' => $e->getLine()
-            ]);
+            $logEntry = '❌ declineReservation: Exception - '.$e->getMessage().' (File: '.$e->getFile().', Line: '.$e->getLine().')';
+            Log::error($logEntry);
+            $debugLogs[] = $logEntry;
+            
+            $logEntry = '❌ declineReservation: Stack trace: '.$e->getTraceAsString();
+            Log::error($logEntry);
+            $debugLogs[] = $logEntry;
 
             return response()->json([
                 'success' => false,
                 'message' => 'Erreur lors de l\'annulation de la réservation',
-                'data' => null,
+                'error' => config('app.debug') ? $e->getMessage() : null,
+                'debug' => config('app.debug') ? $debugLogs : null,
                 'timestamp' => now()
             ], 500);
         }
