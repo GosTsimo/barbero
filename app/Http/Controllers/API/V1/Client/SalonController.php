@@ -1090,12 +1090,16 @@ class SalonController extends Controller
                     ->get(['id_reservation', 'start_time', 'end_time', 'status']);
 
                 // Générer les créneaux disponibles
-                $startTime = $workingHours->start_time instanceof \Carbon\Carbon 
-                    ? clone $workingHours->start_time 
-                    : Carbon::createFromFormat('H:i', $workingHours->start_time);
-                $endTime = $workingHours->end_time instanceof \Carbon\Carbon 
-                    ? clone $workingHours->end_time 
-                    : Carbon::createFromFormat('H:i', $workingHours->end_time);
+                // Extraire les heures en string (H:i format)
+                $startTimeStr = $workingHours->start_time instanceof \Carbon\Carbon 
+                    ? $workingHours->start_time->format('H:i')
+                    : (is_string($workingHours->start_time) ? $workingHours->start_time : \Carbon\Carbon::parse($workingHours->start_time)->format('H:i'));
+                $endTimeStr = $workingHours->end_time instanceof \Carbon\Carbon 
+                    ? $workingHours->end_time->format('H:i')
+                    : (is_string($workingHours->end_time) ? $workingHours->end_time : \Carbon\Carbon::parse($workingHours->end_time)->format('H:i'));
+                
+                $startTime = Carbon::createFromFormat('H:i', $startTimeStr);
+                $endTime = Carbon::createFromFormat('H:i', $endTimeStr);
                 $slotDuration = $service->duration ?? 30;
 
                 $availableSlots = [];
@@ -1108,8 +1112,12 @@ class SalonController extends Controller
                     // Vérifier si ce créneau chevauche une réservation existante
                     $isAvailable = true;
                     foreach ($reservations as $reservation) {
-                        $resStart = Carbon::createFromFormat('H:i', $reservation->start_time);
-                        $resEnd = Carbon::createFromFormat('H:i', $reservation->end_time);
+                        // Extraire les heures de la réservation en string
+                        $resStartStr = is_string($reservation->start_time) ? $reservation->start_time : \Carbon\Carbon::parse($reservation->start_time)->format('H:i');
+                        $resEndStr = is_string($reservation->end_time) ? $reservation->end_time : \Carbon\Carbon::parse($reservation->end_time)->format('H:i');
+                        
+                        $resStart = Carbon::createFromFormat('H:i', $resStartStr);
+                        $resEnd = Carbon::createFromFormat('H:i', $resEndStr);
                         $currentStart = Carbon::createFromFormat('H:i', $slotStart);
                         $currentEnd = Carbon::createFromFormat('H:i', $slotEnd);
 
@@ -1143,8 +1151,8 @@ class SalonController extends Controller
                         'number_of_reviews' => $barber->number_of_reviews,
                         'is_owner' => $barber->is_owner,
                         'working_hours' => [
-                            'start' => $workingHours->start_time instanceof \Carbon\Carbon ? $workingHours->start_time->format('H:i') : $workingHours->start_time,
-                            'end' => $workingHours->end_time instanceof \Carbon\Carbon ? $workingHours->end_time->format('H:i') : $workingHours->end_time
+                            'start' => $startTimeStr,
+                            'end' => $endTimeStr
                         ],
                         'available_slots' => $availableSlots,
                         'available_count' => count($availableSlots)
