@@ -1003,12 +1003,26 @@ class SalonController extends Controller
      */
     public function getAvailableBarbers($salonId, Request $request)
     {
+        $debugLogs = [];
         try {
+            $logEntry = "🔄 getAvailableBarbers: Starting (salonId=$salonId)";
+            Log::info($logEntry);
+            $debugLogs[] = $logEntry;
+
             // Valider les paramètres requis
+            $logEntry = "🔍 getAvailableBarbers: Validating parameters...";
+            Log::info($logEntry);
+            $debugLogs[] = $logEntry;
+            
             $validated = $request->validate([
                 'service_id' => 'required|integer|exists:services,id_service',
                 'date' => 'nullable|date_format:Y-m-d'
             ]);
+
+            $dateDisplay = $validated['date'] ?? 'today';
+            $logEntry = "✅ getAvailableBarbers: Parameters validated (service_id={$validated['service_id']}, date={$dateDisplay})";
+            Log::info($logEntry);
+            $debugLogs[] = $logEntry;
 
             // Vérifier que le salon existe et est actif
             $salon = Salon::where('id_salon', $salonId)
@@ -1017,12 +1031,20 @@ class SalonController extends Controller
                 ->first();
 
             if (!$salon) {
+                $logEntry = "❌ getAvailableBarbers: Salon not found or not active (id_salon=$salonId)";
+                Log::error($logEntry);
+                $debugLogs[] = $logEntry;
                 return response()->json([
                     'success' => false,
                     'message' => 'Salon non trouvé ou non actif',
-                    'data' => null
+                    'data' => null,
+                    'debug' => config('app.debug') ? $debugLogs : null
                 ], 404);
             }
+
+            $logEntry = "✅ getAvailableBarbers: Salon found (id_salon=$salonId, name={$salon->name})";
+            Log::info($logEntry);
+            $debugLogs[] = $logEntry;
 
             // Vérifier que le service existe et appartient au salon
             $service = Service::where('id_service', $validated['service_id'])
@@ -1030,17 +1052,33 @@ class SalonController extends Controller
                 ->first();
 
             if (!$service) {
+                $logEntry = "❌ getAvailableBarbers: Service not found for this salon (id_service={$validated['service_id']}, id_salon=$salonId)";
+                Log::error($logEntry);
+                $debugLogs[] = $logEntry;
                 return response()->json([
                     'success' => false,
                     'message' => 'Service non trouvé pour ce salon',
-                    'data' => null
+                    'data' => null,
+                    'debug' => config('app.debug') ? $debugLogs : null
                 ], 404);
             }
 
+            $logEntry = "✅ getAvailableBarbers: Service found (id_service={$service->id_service}, name={$service->name}, duration={$service->duration}min)";
+            Log::info($logEntry);
+            $debugLogs[] = $logEntry;
+
             $date = $validated['date'] ?? now()->format('Y-m-d');
             $dateObj = Carbon::createFromFormat('Y-m-d', $date)->startOfDay();
+            
+            $logEntry = "📅 getAvailableBarbers: Using date=$date (dayOfWeek={$dateObj->dayOfWeek})";
+            Log::info($logEntry);
+            $debugLogs[] = $logEntry;
 
             // Récupérer tous les barbiers actifs du salon qui offrent ce service
+            $logEntry = "🔍 getAvailableBarbers: Fetching barbers for salon...";
+            Log::info($logEntry);
+            $debugLogs[] = $logEntry;
+
             $barbersWithService = Barber::where('id_salon', $salonId)
                 ->where('status', 'active')
                 ->with(['user', 'services' => function ($query) use ($validated) {
@@ -1053,7 +1091,14 @@ class SalonController extends Controller
                 })
                 ->values();
 
+            $logEntry = "✅ getAvailableBarbers: Found {$barbersWithService->count()} barber(s) offering this service";
+            Log::info($logEntry);
+            $debugLogs[] = $logEntry;
+
             if ($barbersWithService->isEmpty()) {
+                $logEntry = "⚠️ getAvailableBarbers: No barbers found offering this service";
+                Log::warning($logEntry);
+                $debugLogs[] = $logEntry;
                 return response()->json([
                     'success' => true,
                     'message' => 'Aucun barbier disponible pour ce service',
@@ -1062,23 +1107,35 @@ class SalonController extends Controller
                         'date' => $date,
                         'service_id' => $validated['service_id'],
                         'service_name' => $service->name
-                    ]
+                    ],
+                    'debug' => config('app.debug') ? $debugLogs : null
                 ], 200);
             }
 
             // Récupérer les horaires de travail pour chaque barbier
             $availableBarbers = [];
+            $logEntry = "🔄 getAvailableBarbers: Processing {$barbersWithService->count()} barber(s)...";
+            Log::info($logEntry);
+            $debugLogs[] = $logEntry;
             
             foreach ($barbersWithService as $barber) {
+                $barberLogPrefix = "  👨‍💼 Barber {$barber->id_barber} ({$barber->user->name})";
+                
                 // Récupérer les horaires disponibles pour ce barbier ce jour-là
                 $workingHours = BarberAvailability::where('id_barber', $barber->id_barber)
                     ->where('day_of_week', $dateObj->dayOfWeek)
                     ->first();
 
                 if (!$workingHours) {
-                    // Le barbier n'a pas d'horaires définis pour ce jour
+                    $logEntry = "$barberLogPrefix: ⏭️  No working hours defined for this day (dayOfWeek={$dateObj->dayOfWeek})";
+                    Log::info($logEntry);
+                    $debugLogs[] = $logEntry;
                     continue;
                 }
+
+                $logEntry = "$barberLogPrefix: ✅ Working hours found";
+                Log::info($logEntry);
+                $debugLogs[] = $logEntry;
 
                 // Récupérer les réservations confirmées du barbier pour ce jour
                 $reservations = Reservation::where('id_salon', $salonId)
@@ -1089,18 +1146,34 @@ class SalonController extends Controller
                     })
                     ->get(['id_reservation', 'start_time', 'end_time', 'status']);
 
+                $logEntry = "$barberLogPrefix: Found {$reservations->count()} reservation(s) for this day";
+                Log::info($logEntry);
+                $debugLogs[] = $logEntry;
+
                 // Générer les créneaux disponibles
                 // Extraire les heures en string (H:i format)
-                $startTimeStr = $workingHours->start_time instanceof \Carbon\Carbon 
-                    ? $workingHours->start_time->format('H:i')
-                    : (is_string($workingHours->start_time) ? $workingHours->start_time : \Carbon\Carbon::parse($workingHours->start_time)->format('H:i'));
-                $endTimeStr = $workingHours->end_time instanceof \Carbon\Carbon 
-                    ? $workingHours->end_time->format('H:i')
-                    : (is_string($workingHours->end_time) ? $workingHours->end_time : \Carbon\Carbon::parse($workingHours->end_time)->format('H:i'));
+                try {
+                    $startTimeStr = $workingHours->start_time instanceof \Carbon\Carbon 
+                        ? $workingHours->start_time->format('H:i')
+                        : (is_string($workingHours->start_time) ? $workingHours->start_time : \Carbon\Carbon::parse($workingHours->start_time)->format('H:i'));
+                    $endTimeStr = $workingHours->end_time instanceof \Carbon\Carbon 
+                        ? $workingHours->end_time->format('H:i')
+                        : (is_string($workingHours->end_time) ? $workingHours->end_time : \Carbon\Carbon::parse($workingHours->end_time)->format('H:i'));
+                    
+                    $logEntry = "$barberLogPrefix: Parsed times: $startTimeStr - $endTimeStr";
+                    Log::info($logEntry);
+                    $debugLogs[] = $logEntry;
+                } catch (\Exception $timeParseError) {
+                    $logEntry = "$barberLogPrefix: ❌ Error parsing times: {$timeParseError->getMessage()}";
+                    Log::error($logEntry);
+                    $debugLogs[] = $logEntry;
+                    continue;
+                }
                 
                 $startTime = Carbon::createFromFormat('H:i', $startTimeStr);
                 $endTime = Carbon::createFromFormat('H:i', $endTimeStr);
                 $slotDuration = $service->duration ?? 30;
+
 
                 $availableSlots = [];
                 $currentTime = clone $startTime;
@@ -1141,6 +1214,11 @@ class SalonController extends Controller
 
                 // Ajouter le barbier à la liste si des créneaux sont disponibles
                 if (!empty($availableSlots)) {
+                    $slotCount = count($availableSlots);
+                    $logEntry = "$barberLogPrefix: ✅ Added to available list ($slotCount slots)";
+                    Log::info($logEntry);
+                    $debugLogs[] = $logEntry;
+
                     $availableBarbers[] = [
                         'id_barber' => $barber->id_barber,
                         'name' => $barber->user ? $barber->user->name : 'N/A',
@@ -1157,8 +1235,16 @@ class SalonController extends Controller
                         'available_slots' => $availableSlots,
                         'available_count' => count($availableSlots)
                     ];
+                } else {
+                    $logEntry = "$barberLogPrefix: ⏭️  No available slots for this day";
+                    Log::info($logEntry);
+                    $debugLogs[] = $logEntry;
                 }
             }
+
+            $logEntry = "🎉 getAvailableBarbers: Completed processing. Found " . count($availableBarbers) . " barber(s) with available slots";
+            Log::info($logEntry);
+            $debugLogs[] = $logEntry;
 
             Log::info('Available barbers retrieved', [
                 'id_salon' => $salonId,
@@ -1179,17 +1265,31 @@ class SalonController extends Controller
                     'service_name' => $service->name,
                     'service_duration' => $service->duration,
                     'total_available' => count($availableBarbers)
-                ]
+                ],
+                'debug' => config('app.debug') ? $debugLogs : null
             ], 200);
 
         } catch (\Illuminate\Validation\ValidationException $e) {
+            $logEntry = "❌ getAvailableBarbers: Validation error: " . json_encode($e->errors());
+            Log::error($logEntry);
+            $debugLogs[] = $logEntry;
+
             return response()->json([
                 'success' => false,
                 'message' => 'Paramètres invalides',
-                'errors' => $e->errors()
+                'errors' => $e->errors(),
+                'debug' => config('app.debug') ? $debugLogs : null
             ], 422);
 
         } catch (\Exception $e) {
+            $logEntry = "❌ getAvailableBarbers: Exception - " . $e->getMessage() . " (File: " . $e->getFile() . ", Line: " . $e->getLine() . ")";
+            Log::error($logEntry);
+            $debugLogs[] = $logEntry;
+
+            $logEntry = "❌ getAvailableBarbers: Stack trace: " . $e->getTraceAsString();
+            Log::error($logEntry);
+            $debugLogs[] = $logEntry;
+
             Log::error('Get available barbers error: ' . $e->getMessage(), [
                 'exception' => $e,
                 'salon_id' => $salonId ?? null
@@ -1198,7 +1298,11 @@ class SalonController extends Controller
             return response()->json([
                 'success' => false,
                 'message' => 'Erreur lors de la récupération des barbiers disponibles',
-                'error' => config('app.debug') ? $e->getMessage() : null
+                'error' => config('app.debug') ? $e->getMessage() : null,
+                'debug' => config('app.debug') ? $debugLogs : null,
+                'file' => config('app.debug') ? $e->getFile() : null,
+                'line' => config('app.debug') ? $e->getLine() : null,
+                'trace' => config('app.debug') ? $e->getTraceAsString() : null
             ], 500);
         }
     }
