@@ -202,8 +202,8 @@ class ReservationController extends Controller
             // Check availability - verify no overlapping reservations for this barber on this date/time
             $reservationStart = Carbon::createFromFormat('Y-m-d H:i', "$reservationDate $startTime");
             
-            // Calculate total duration
-            $totalDuration = Service::whereIn('id_service', $services)
+            // Calculate total duration (ensure it's an integer)
+            $totalDuration = (int)Service::whereIn('id_service', $services)
                 ->sum('duration');
 
             $reservationEnd = $reservationStart->copy()->addMinutes($totalDuration);
