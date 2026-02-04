@@ -1256,10 +1256,8 @@ class ReservationController extends Controller
                     'end_time' => $endTime,
                     'total_price' => $totalPrice,
                     'status' => 'CONFIRMED',
-                    'notes' => $request->input('notes'),
                     'is_walk_in' => true,
-                    'source' => 'walk-in',
-                    'reminder_enabled' => $request->input('reminder_enabled', false)
+                    'source' => 'walk-in'
                 ]);
 
                 $logEntry = '✅ createWalkIn: Reservation created (id_reservation='.$reservation->id_reservation.')';
