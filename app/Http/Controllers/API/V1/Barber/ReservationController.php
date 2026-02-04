@@ -1251,7 +1251,6 @@ class ReservationController extends Controller
                 $reservation = Reservation::create([
                     'id_client' => $client->id_client,
                     'id_salon' => $barber->id_salon,
-                    'id_barber' => $barber->id_barber,
                     'reservation_date' => $reservationDate,
                     'start_time' => $startTime,
                     'end_time' => $endTime,
