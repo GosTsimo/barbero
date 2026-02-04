@@ -16,6 +16,7 @@ use App\Http\Requests\API\V1\CreateWalkInRequest;
 use App\Models\Reservation;
 use App\Models\Service;
 use App\Models\Client;
+use App\Models\Barber;
 use App\Models\AuditLog;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Log;
@@ -628,6 +629,16 @@ class ReservationController extends Controller
     private function formatReservation($reservation)
     {
         try {
+            // Get barber from the first service's pivot data
+            $barber = null;
+            if ($reservation->services && $reservation->services->count() > 0) {
+                $firstService = $reservation->services->first();
+                $barberId = $firstService->pivot->id_barber ?? null;
+                if ($barberId) {
+                    $barber = Barber::find($barberId);
+                }
+            }
+            
             return [
                 'id' => $reservation->id_reservation ?? null,
                 'salon' => [
@@ -637,9 +648,9 @@ class ReservationController extends Controller
                     'phone' => $reservation->salon?->phone_number ?? null,
                 ],
                 'barber' => [
-                    'id' => $reservation->barber?->id_barber ?? null,
-                    'name' => $reservation->barber?->name ?? null,
-                    'rating' => $reservation->barber?->rating ?? null,
+                    'id' => $barber?->id_barber ?? null,
+                    'name' => $barber?->name ?? null,
+                    'rating' => $barber?->rating ?? null,
                 ],
                 'services' => $reservation->services ? $reservation->services->map(function ($service) {
                     return [
