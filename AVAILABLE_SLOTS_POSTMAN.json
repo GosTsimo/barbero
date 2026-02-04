@@ -1,0 +1,260 @@
+{
+  "info": {
+    "name": "Barbero - Available Slots API",
+    "description": "API pour récupérer les créneaux disponibles pour un barber spécifique",
+    "schema": "https://schema.getpostman.com/json/collection/v2.1.0/collection.json"
+  },
+  "item": [
+    {
+      "name": "Get Available Slots - Example 1",
+      "request": {
+        "method": "GET",
+        "url": {
+          "raw": "{{base_url}}/api/v1/client/salons/12/services/15/barbers/6/available-slots?date=2026-02-04",
+          "protocol": "https",
+          "host": ["{{base_url}}"],
+          "path": ["api", "v1", "client", "salons", "12", "services", "15", "barbers", "6", "available-slots"],
+          "query": [
+            {
+              "key": "date",
+              "value": "2026-02-04"
+            }
+          ]
+        },
+        "header": [
+          {
+            "key": "Content-Type",
+            "value": "application/json"
+          },
+          {
+            "key": "Accept",
+            "value": "application/json"
+          }
+        ],
+        "description": "Récupère les créneaux disponibles pour le barber 6, service 15, salon 12, pour la date 2026-02-04"
+      },
+      "response": []
+    },
+    {
+      "name": "Get Available Slots - Salon 12, Service 15, Barber 6, Date Today",
+      "request": {
+        "method": "GET",
+        "url": {
+          "raw": "{{base_url}}/api/v1/client/salons/12/services/15/barbers/6/available-slots?date={{today}}",
+          "protocol": "https",
+          "host": ["{{base_url}}"],
+          "path": ["api", "v1", "client", "salons", "12", "services", "15", "barbers", "6", "available-slots"],
+          "query": [
+            {
+              "key": "date",
+              "value": "{{today}}"
+            }
+          ]
+        },
+        "header": [
+          {
+            "key": "Content-Type",
+            "value": "application/json"
+          },
+          {
+            "key": "Accept",
+            "value": "application/json"
+          }
+        ],
+        "description": "Récupère les créneaux disponibles pour aujourd'hui"
+      },
+      "response": []
+    },
+    {
+      "name": "Get Available Slots - Salon 12, Service 15, Barber 6, Date Tomorrow",
+      "request": {
+        "method": "GET",
+        "url": {
+          "raw": "{{base_url}}/api/v1/client/salons/12/services/15/barbers/6/available-slots?date={{tomorrow}}",
+          "protocol": "https",
+          "host": ["{{base_url}}"],
+          "path": ["api", "v1", "client", "salons", "12", "services", "15", "barbers", "6", "available-slots"],
+          "query": [
+            {
+              "key": "date",
+              "value": "{{tomorrow}}"
+            }
+          ]
+        },
+        "header": [
+          {
+            "key": "Content-Type",
+            "value": "application/json"
+          },
+          {
+            "key": "Accept",
+            "value": "application/json"
+          }
+        ],
+        "description": "Récupère les créneaux disponibles pour demain"
+      },
+      "response": []
+    },
+    {
+      "name": "Get Available Slots - Legacy Route",
+      "request": {
+        "method": "GET",
+        "url": {
+          "raw": "{{base_url}}/api/v1/salons/12/services/15/barbers/6/available-slots?date=2026-02-04",
+          "protocol": "https",
+          "host": ["{{base_url}}"],
+          "path": ["api", "v1", "salons", "12", "services", "15", "barbers", "6", "available-slots"],
+          "query": [
+            {
+              "key": "date",
+              "value": "2026-02-04"
+            }
+          ]
+        },
+        "header": [
+          {
+            "key": "Content-Type",
+            "value": "application/json"
+          },
+          {
+            "key": "Accept",
+            "value": "application/json"
+          }
+        ],
+        "description": "Route alternative (legacy alias) pour récupérer les créneaux"
+      },
+      "response": []
+    },
+    {
+      "name": "Get Available Slots - Invalid Date (Past)",
+      "request": {
+        "method": "GET",
+        "url": {
+          "raw": "{{base_url}}/api/v1/client/salons/12/services/15/barbers/6/available-slots?date=2020-01-01",
+          "protocol": "https",
+          "host": ["{{base_url}}"],
+          "path": ["api", "v1", "client", "salons", "12", "services", "15", "barbers", "6", "available-slots"],
+          "query": [
+            {
+              "key": "date",
+              "value": "2020-01-01"
+            }
+          ]
+        },
+        "header": [
+          {
+            "key": "Content-Type",
+            "value": "application/json"
+          },
+          {
+            "key": "Accept",
+            "value": "application/json"
+          }
+        ],
+        "description": "Teste avec une date passée (doit retourner une erreur 422)"
+      },
+      "response": []
+    },
+    {
+      "name": "Get Available Slots - Missing Date Parameter",
+      "request": {
+        "method": "GET",
+        "url": {
+          "raw": "{{base_url}}/api/v1/client/salons/12/services/15/barbers/6/available-slots",
+          "protocol": "https",
+          "host": ["{{base_url}}"],
+          "path": ["api", "v1", "client", "salons", "12", "services", "15", "barbers", "6", "available-slots"]
+        },
+        "header": [
+          {
+            "key": "Content-Type",
+            "value": "application/json"
+          },
+          {
+            "key": "Accept",
+            "value": "application/json"
+          }
+        ],
+        "description": "Teste sans le paramètre date (doit retourner une erreur 422)"
+      },
+      "response": []
+    },
+    {
+      "name": "Get Available Slots - Non-existent Salon",
+      "request": {
+        "method": "GET",
+        "url": {
+          "raw": "{{base_url}}/api/v1/client/salons/99999/services/15/barbers/6/available-slots?date=2026-02-04",
+          "protocol": "https",
+          "host": ["{{base_url}}"],
+          "path": ["api", "v1", "client", "salons", "99999", "services", "15", "barbers", "6", "available-slots"],
+          "query": [
+            {
+              "key": "date",
+              "value": "2026-02-04"
+            }
+          ]
+        },
+        "header": [
+          {
+            "key": "Content-Type",
+            "value": "application/json"
+          },
+          {
+            "key": "Accept",
+            "value": "application/json"
+          }
+        ],
+        "description": "Teste avec un salon inexistant (doit retourner une erreur 404)"
+      },
+      "response": []
+    },
+    {
+      "name": "Get Available Slots - Non-existent Barber",
+      "request": {
+        "method": "GET",
+        "url": {
+          "raw": "{{base_url}}/api/v1/client/salons/12/services/15/barbers/99999/available-slots?date=2026-02-04",
+          "protocol": "https",
+          "host": ["{{base_url}}"],
+          "path": ["api", "v1", "client", "salons", "12", "services", "15", "barbers", "99999", "available-slots"],
+          "query": [
+            {
+              "key": "date",
+              "value": "2026-02-04"
+            }
+          ]
+        },
+        "header": [
+          {
+            "key": "Content-Type",
+            "value": "application/json"
+          },
+          {
+            "key": "Accept",
+            "value": "application/json"
+          }
+        ],
+        "description": "Teste avec un barber inexistant (doit retourner une erreur 404)"
+      },
+      "response": []
+    }
+  ],
+  "variable": [
+    {
+      "key": "base_url",
+      "value": "https://barbero-api.herokuapp.com",
+      "type": "string"
+    },
+    {
+      "key": "today",
+      "value": "2026-02-04",
+      "type": "string"
+    },
+    {
+      "key": "tomorrow",
+      "value": "2026-02-05",
+      "type": "string"
+    }
+  ]
+}

@@ -239,6 +239,11 @@ Route::prefix('v1/client/salons')->name('v1.client.salons.')->group(function () 
             ->middleware('throttle:protected')
             ->name('remove');
     });
+
+    // Nested routes for available slots (AVANT les routes paramétrées)
+    Route::get('/{salonId}/services/{serviceId}/barbers/{barberId}/available-slots', [SalonController::class, 'getAvailableSlots'])
+        ->middleware('throttle:public')
+        ->name('available-slots');
     
     // Salon Details Routes (APRÈS les routes spécifiques)
     Route::get('/{salonId}', [SalonController::class, 'getSalonDetails'])
@@ -279,6 +284,11 @@ Route::prefix('v1/salons')->name('v1.salons.')->group(function () {
         ->middleware('throttle:public')
         ->name('by-city');
     
+    // Nested routes for available slots (AVANT les routes paramétrées)
+    Route::get('/{salonId}/services/{serviceId}/barbers/{barberId}/available-slots', [SalonController::class, 'getAvailableSlots'])
+        ->middleware('throttle:public')
+        ->name('available-slots');
+
     // Salon Details Routes
     Route::get('/{salonId}', [SalonController::class, 'getSalonDetails'])
         ->middleware('throttle:public')
