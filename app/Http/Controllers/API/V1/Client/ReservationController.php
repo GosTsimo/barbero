@@ -471,21 +471,14 @@ class ReservationController extends Controller
                 $hoursUntilReservation = $reservationDateTime->diffInHours(now());
                 $debugLogs[] = 'Hours until reservation: ' . $hoursUntilReservation;
 
-                if ($hoursUntilReservation < 2) {
-                    DB::rollBack();
-                    $debugLogs[] = 'Cannot cancel: less than 2 hours before reservation';
-                    return response()->json([
-                        'success' => false,
-                        'message' => 'Les annulations doivent être effectuées au moins 2 heures avant la réservation',
-                        'debug' => config('app.debug') ? $debugLogs : null
-                    ], 422);
-                }
+                // Note: Pas de vérification de délai minimum d'annulation
+                // Les clients peuvent annuler à tout moment
             } catch (\Exception $e) {
                 DB::rollBack();
                 $debugLogs[] = 'Error parsing date: ' . $e->getMessage();
                 return response()->json([
                     'success' => false,
-                    'message' => 'Erreur lors de la vérification du délai d\'annulation',
+                    'message' => 'Erreur lors de la vérification de la réservation',
                     'error' => $e->getMessage(),
                     'debug' => config('app.debug') ? $debugLogs : null
                 ], 500);
