@@ -1271,7 +1271,7 @@ class ReservationController extends Controller
                     'total_price' => $totalPrice,
                     'status' => 'CONFIRMED',
                     'is_walk_in' => true,
-                    'source' => 'walk-in'
+                    'source' => 'walk_in'
                 ]);
 
                 $logEntry = '✅ createWalkIn: Reservation created (id_reservation='.$reservation->id_reservation.')';
