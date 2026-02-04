@@ -486,13 +486,11 @@ class ReservationController extends Controller
 
             $oldValues = $reservation->toArray();
             $reason = $request->input('reason');
-            $reasonCodeId = $request->input('reason_code_id');
             
             $debugLogs[] = 'Updating reservation: status=CANCELLED, reason=' . $reason;
 
             $reservation->status = 'CANCELLED';
             $reservation->cancellation_reason = $reason;
-            $reservation->reason_code_id = $reasonCodeId;
             $reservation->cancelled_at = now();
             $reservation->updated_at = now();
             $reservation->save();
