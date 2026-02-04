@@ -1387,9 +1387,17 @@ class ReservationController extends Controller
                     
                     $debugLogs[] = '  - formatReservation OK: ' . json_encode($formatted);
                     
+                    // Parse the reservation datetime - handle both string and Carbon instances
+                    $reservationDate = $reservation->reservation_date instanceof \Carbon\Carbon 
+                        ? $reservation->reservation_date->format('Y-m-d')
+                        : $reservation->reservation_date;
+                    $reservationTime = $reservation->start_time;
+                    
+                    $debugLogs[] = '  - Parsing date: ' . $reservationDate . ' ' . $reservationTime;
+                    
                     $reservationDateTime = Carbon::createFromFormat(
-                        'Y-m-d H:i',
-                        $reservation->reservation_date . ' ' . $reservation->start_time
+                        'Y-m-d H:i:s',
+                        $reservationDate . ' ' . $reservationTime
                     );
                     $formatted['days_until'] = now()->diffInDays($reservationDateTime, false);
                     $formatted['hours_until'] = now()->diffInHours($reservationDateTime, false);
@@ -1513,9 +1521,14 @@ class ReservationController extends Controller
                     ] : null;
 
                     // Ajouter les jours écoulés depuis la réservation
+                    $reservationDate = $reservation->reservation_date instanceof \Carbon\Carbon 
+                        ? $reservation->reservation_date->format('Y-m-d')
+                        : $reservation->reservation_date;
+                    $reservationTime = $reservation->start_time;
+                    
                     $reservationDateTime = Carbon::createFromFormat(
-                        'Y-m-d H:i',
-                        $reservation->reservation_date . ' ' . $reservation->start_time
+                        'Y-m-d H:i:s',
+                        $reservationDate . ' ' . $reservationTime
                     );
                     $formatted['days_since'] = $reservationDateTime->diffInDays(now());
 
