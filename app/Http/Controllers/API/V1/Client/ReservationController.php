@@ -1308,16 +1308,24 @@ class ReservationController extends Controller
     public function getUpcomingReservations()
     {
         try {
+            $debugLogs = [];
+            
             $userId = auth('sanctum')->id();
+            $debugLogs[] = 'userId: ' . $userId;
+            
             $client = Client::where('id_user', $userId)->first();
             
             if (!$client) {
+                $debugLogs[] = 'Client not found for userId: ' . $userId;
                 return response()->json([
                     'success' => false,
                     'message' => 'Profil client non trouvé',
-                    'data' => []
+                    'data' => [],
+                    'debug' => config('app.debug') ? $debugLogs : null
                 ], 404);
             }
+            
+            $debugLogs[] = 'Client found: id_clients=' . $client->id_clients;
             
             $page = request()->input('page', 1);
             $perPage = request()->input('per_page', 15);
@@ -1329,6 +1337,9 @@ class ReservationController extends Controller
             }
 
             $endDate = now()->addDays($daysAhead);
+            
+            $debugLogs[] = 'Today: ' . now()->format('Y-m-d');
+            $debugLogs[] = 'EndDate: ' . $endDate->format('Y-m-d');
 
             $reservations = Reservation::where('id_client', $client->id_clients)
                 ->where('reservation_date', '>=', now()->format('Y-m-d'))
@@ -1339,7 +1350,12 @@ class ReservationController extends Controller
                 ->orderBy('start_time', 'asc')
                 ->paginate($perPage);
 
+            $debugLogs[] = 'Query total: ' . $reservations->total();
+            $debugLogs[] = 'Query count: ' . $reservations->count();
+            $debugLogs[] = 'Items count: ' . count($reservations->items());
+
             if ($reservations->isEmpty()) {
+                $debugLogs[] = 'No reservations found';
                 return response()->json([
                     'success' => true,
                     'message' => 'Aucune réservation à venir',
@@ -1350,48 +1366,68 @@ class ReservationController extends Controller
                         'current_page' => $page,
                         'last_page' => 0,
                     ],
+                    'debug' => config('app.debug') ? $debugLogs : null
                 ], 200);
             }
 
             // Calculer le nombre de jours avant chaque réservation
-            $formatted = array_map(function ($reservation) {
+            $formatted = array_map(function ($reservation) use (&$debugLogs) {
                 try {
+                    $debugLogs[] = 'Processing reservation ID: ' . $reservation->id_reservation;
+                    $debugLogs[] = '  - Date: ' . $reservation->reservation_date;
+                    $debugLogs[] = '  - Time: ' . $reservation->start_time;
+                    $debugLogs[] = '  - Services count: ' . ($reservation->services ? $reservation->services->count() : 0);
+                    
                     $formatted = $this->formatReservation($reservation);
+                    
+                    if (empty($formatted)) {
+                        $debugLogs[] = '  - ERROR: formatReservation returned empty';
+                        return null;
+                    }
+                    
+                    $debugLogs[] = '  - formatReservation OK: ' . json_encode($formatted);
+                    
                     $reservationDateTime = Carbon::createFromFormat(
                         'Y-m-d H:i',
                         $reservation->reservation_date . ' ' . $reservation->start_time
                     );
                     $formatted['days_until'] = now()->diffInDays($reservationDateTime, false);
                     $formatted['hours_until'] = now()->diffInHours($reservationDateTime, false);
+                    
                     return $formatted;
                 } catch (\Exception $e) {
-                    Log::error('Error formatting upcoming reservation: ' . $e->getMessage());
+                    $debugLogs[] = '  - EXCEPTION: ' . $e->getMessage();
                     return null;
                 }
             }, $reservations->items());
+            
+            $debugLogs[] = 'After array_map: ' . count($formatted) . ' items';
             
             // Filter out null entries
             $formatted = array_filter($formatted, function ($item) {
                 return $item !== null;
             });
+            
+            $debugLogs[] = 'After array_filter: ' . count($formatted) . ' items';
 
             return response()->json([
                 'success' => true,
                 'message' => 'Réservations à venir récupérées avec succès',
-                'data' => $formatted,
+                'data' => array_values($formatted),
                 'pagination' => [
                     'total' => $reservations->total(),
                     'per_page' => $reservations->perPage(),
                     'current_page' => $reservations->currentPage(),
                     'last_page' => $reservations->lastPage(),
                 ],
+                'debug' => config('app.debug') ? $debugLogs : null
             ]);
-
         } catch (\Exception $e) {
             return response()->json([
                 'success' => false,
                 'message' => 'Erreur lors de la récupération des réservations à venir',
                 'error' => $e->getMessage(),
+                'trace' => config('app.debug') ? $e->getTraceAsString() : null
             ], 500);
         }
     }
