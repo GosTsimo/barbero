@@ -245,7 +245,7 @@ class ReservationController extends Controller
                 'end_time' => $reservationEnd->format('H:i'),
                 'total_price' => 0, // Will be calculated when attaching services
                 'status' => 'PENDING',
-                'source' => 'app',
+                'source' => 'mobile_app',
             ]);
 
             // Attach services with barber info
