@@ -1508,7 +1508,7 @@ class ReservationController extends Controller
                                 ->where('start_time', '<', now()->format('H:i'));
                         });
                 })
-                ->whereIn('status', ['COMPLETED', 'NO_SHOW', 'CANCELLED', 'REJECTED', 'RESCHEDULED'])
+                ->whereIn('status', ['CANCELLED', 'REJECTED', 'RESCHEDULED'])
                 ->with(['salon', 'barber', 'services', 'client', 'review']);
 
             // Appliquer le tri
@@ -1591,6 +1591,7 @@ class ReservationController extends Controller
                                 ->where('start_time', '<', now()->format('H:i'));
                         });
                 })
+                ->whereIn('status', ['CANCELLED', 'REJECTED', 'RESCHEDULED'])
                 ->get();
 
             $reviewedCount = DB::table('reviews')
@@ -1603,9 +1604,9 @@ class ReservationController extends Controller
                 'data' => $formatted,
                 'statistics' => [
                     'total_past_reservations' => $allPastReservations->count(),
-                    'completed' => $allPastReservations->where('status', 'completed')->count(),
-                    'cancelled' => $allPastReservations->where('status', 'cancelled')->count(),
-                    'no_show' => $allPastReservations->where('status', 'no_show')->count(),
+                    'cancelled' => $allPastReservations->where('status', 'CANCELLED')->count(),
+                    'rejected' => $allPastReservations->where('status', 'REJECTED')->count(),
+                    'rescheduled' => $allPastReservations->where('status', 'RESCHEDULED')->count(),
                     'reviewed_count' => $reviewedCount,
                     'average_rating' => DB::table('reviews')
                         ->whereIn('id_reservation', $allPastReservations->pluck('id_reservation'))
