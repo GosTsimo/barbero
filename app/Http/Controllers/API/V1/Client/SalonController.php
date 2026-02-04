@@ -1045,7 +1045,7 @@ class SalonController extends Controller
             $barbersWithService = Barber::where('id_salon', $salonId)
                 ->where('status', 'active')
                 ->with(['user', 'services' => function ($query) use ($validated) {
-                    $query->where('id_service', $validated['service_id']);
+                    $query->where('services.id_service', $validated['service_id']);
                 }])
                 ->get()
                 ->filter(function ($barber) {
@@ -1086,7 +1086,7 @@ class SalonController extends Controller
                     ->whereDate('reservation_date', $date)
                     ->whereIn('status', ['PENDING', 'CONFIRMED', 'COMPLETED'])
                     ->whereHas('services', function ($query) use ($barber) {
-                        $query->where('id_barber', $barber->id_barber);
+                        $query->where('barber_services.id_barber', $barber->id_barber);
                     })
                     ->get(['id_reservation', 'start_time', 'end_time', 'status']);
 
