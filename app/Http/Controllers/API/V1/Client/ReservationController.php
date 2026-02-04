@@ -408,16 +408,22 @@ class ReservationController extends Controller
         DB::beginTransaction();
 
         try {
+            $debugLogs = [];
             $userId = auth('sanctum')->id();
+            $debugLogs[] = 'userId: ' . $userId;
+            
             $client = Client::where('id_user', $userId)->first();
             
             if (!$client) {
                 DB::rollBack();
                 return response()->json([
                     'success' => false,
-                    'message' => 'Profil client non trouvé'
+                    'message' => 'Profil client non trouvé',
+                    'debug' => config('app.debug') ? $debugLogs : null
                 ], 404);
             }
+
+            $debugLogs[] = 'Client found: id_clients=' . $client->id_clients;
 
             $reservation = Reservation::where('id_client', $client->id_clients)
                 ->where('id_reservation', $reservationId)
@@ -425,44 +431,80 @@ class ReservationController extends Controller
 
             if (!$reservation) {
                 DB::rollBack();
+                $debugLogs[] = 'Reservation not found';
                 return response()->json([
                     'success' => false,
                     'message' => 'Réservation non trouvée',
+                    'debug' => config('app.debug') ? $debugLogs : null
                 ], 404);
             }
 
-            if (in_array($reservation->status, ['cancelled', 'completed', 'no_show'])) {
+            $debugLogs[] = 'Reservation found: ' . $reservationId;
+            $debugLogs[] = 'Current status: ' . $reservation->status;
+
+            if (in_array($reservation->status, ['CANCELLED', 'COMPLETED', 'NO_SHOW'])) {
                 DB::rollBack();
+                $debugLogs[] = 'Cannot cancel: status is ' . $reservation->status;
                 return response()->json([
                     'success' => false,
                     'message' => 'Cette réservation ne peut pas être annulée',
+                    'debug' => config('app.debug') ? $debugLogs : null
                 ], 422);
             }
 
             // Check if cancellation is within allowed time
-            $reservationDateTime = Carbon::createFromFormat(
-                'Y-m-d H:i',
-                $reservation->reservation_date . ' ' . $reservation->start_time
-            );
+            try {
+                $reservationDate = $reservation->reservation_date instanceof \Carbon\Carbon 
+                    ? $reservation->reservation_date->format('Y-m-d')
+                    : $reservation->reservation_date;
+                $reservationTime = $reservation->start_time;
+                
+                $debugLogs[] = 'Parsing date: ' . $reservationDate . ' ' . $reservationTime;
+                
+                $reservationDateTime = Carbon::createFromFormat(
+                    'Y-m-d H:i:s',
+                    $reservationDate . ' ' . $reservationTime
+                );
+                
+                $debugLogs[] = 'Reservation DateTime: ' . $reservationDateTime->format('Y-m-d H:i:s');
+                
+                $hoursUntilReservation = $reservationDateTime->diffInHours(now());
+                $debugLogs[] = 'Hours until reservation: ' . $hoursUntilReservation;
 
-            if ($reservationDateTime->diffInHours(now()) < 2) {
+                if ($hoursUntilReservation < 2) {
+                    DB::rollBack();
+                    $debugLogs[] = 'Cannot cancel: less than 2 hours before reservation';
+                    return response()->json([
+                        'success' => false,
+                        'message' => 'Les annulations doivent être effectuées au moins 2 heures avant la réservation',
+                        'debug' => config('app.debug') ? $debugLogs : null
+                    ], 422);
+                }
+            } catch (\Exception $e) {
                 DB::rollBack();
+                $debugLogs[] = 'Error parsing date: ' . $e->getMessage();
                 return response()->json([
                     'success' => false,
-                    'message' => 'Les annulations doivent être effectuées au moins 2 heures avant la réservation',
-                ], 422);
+                    'message' => 'Erreur lors de la vérification du délai d\'annulation',
+                    'error' => $e->getMessage(),
+                    'debug' => config('app.debug') ? $debugLogs : null
+                ], 500);
             }
 
             $oldValues = $reservation->toArray();
             $reason = $request->input('reason');
             $reasonCodeId = $request->input('reason_code_id');
+            
+            $debugLogs[] = 'Updating reservation: status=CANCELLED, reason=' . $reason;
 
-            $reservation->status = 'cancelled';
+            $reservation->status = 'CANCELLED';
             $reservation->cancellation_reason = $reason;
             $reservation->reason_code_id = $reasonCodeId;
             $reservation->cancelled_at = now();
             $reservation->updated_at = now();
             $reservation->save();
+
+            $debugLogs[] = 'Reservation saved';
 
             // Log audit
             AuditLog::create([
@@ -477,12 +519,15 @@ class ReservationController extends Controller
                 'created_at' => now(),
             ]);
 
+            $debugLogs[] = 'Audit logged';
+
             DB::commit();
 
             return response()->json([
                 'success' => true,
                 'message' => 'Réservation annulée avec succès',
                 'data' => $this->formatReservation($reservation->load(['salon', 'barber', 'services'])),
+                'debug' => config('app.debug') ? $debugLogs : null
             ]);
         } catch (\Exception $e) {
             DB::rollBack();
@@ -490,6 +535,8 @@ class ReservationController extends Controller
                 'success' => false,
                 'message' => 'Erreur lors de l\'annulation de la réservation',
                 'error' => $e->getMessage(),
+                'trace' => config('app.debug') ? $e->getTraceAsString() : null,
+                'debug' => config('app.debug') ? ($debugLogs ?? []) : null
             ], 500);
         }
     }
