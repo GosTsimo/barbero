@@ -1471,6 +1471,7 @@ class ReservationController extends Controller
                                 ->where('start_time', '<', now()->format('H:i'));
                         });
                 })
+                ->whereIn('status', ['COMPLETED', 'NO_SHOW', 'CANCELLED', 'REJECTED', 'RESCHEDULED'])
                 ->with(['salon', 'barber', 'services', 'client', 'review']);
 
             // Appliquer le tri
