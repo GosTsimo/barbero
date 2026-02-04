@@ -741,22 +741,22 @@ class ReservationController extends Controller
                 ], 404);
             }
 
-            $logEntry = '✅ declineReservation: Barber found (id_barber='.$barber->id_barber.')';
+            $logEntry = '✅ declineReservation: Barber found (id_barber='.$barber->id_barber.', id_salon='.$barber->id_salon.')';
             Log::info($logEntry);
             $debugLogs[] = $logEntry;
 
-            // Get reservation
-            $logEntry = '🔍 declineReservation: Searching for reservation (id_reservation='.$reservationId.', id_barber='.$barber->id_barber.')';
+            // Get reservation by ID and salon (reservations are linked to salons, not barbers)
+            $logEntry = '🔍 declineReservation: Searching for reservation (id_reservation='.$reservationId.', id_salon='.$barber->id_salon.')';
             Log::info($logEntry);
             $debugLogs[] = $logEntry;
             
             $reservation = Reservation::where('id_reservation', $reservationId)
-                ->where('id_barber', $barber->id_barber)
+                ->where('id_salon', $barber->id_salon)
                 ->with(['client', 'services'])
                 ->first();
 
             if (!$reservation) {
-                $logEntry = '❌ declineReservation: Reservation not found (id_reservation='.$reservationId.', id_barber='.$barber->id_barber.')';
+                $logEntry = '❌ declineReservation: Reservation not found (id_reservation='.$reservationId.', id_salon='.$barber->id_salon.')';
                 Log::error($logEntry);
                 $debugLogs[] = $logEntry;
                 return response()->json([
@@ -773,8 +773,8 @@ class ReservationController extends Controller
             $debugLogs[] = $logEntry;
 
             // Check if reservation can be declined
-            if (!in_array($reservation->status, ['pending', 'confirmed'])) {
-                $logEntry = '❌ declineReservation: Invalid status for decline (current_status='.$reservation->status.', allowed=[pending,confirmed])';
+            if (!in_array($reservation->status, ['PENDING', 'CONFIRMED'])) {
+                $logEntry = '❌ declineReservation: Invalid status for decline (current_status='.$reservation->status.', allowed=[PENDING,CONFIRMED])';
                 Log::error($logEntry);
                 $debugLogs[] = $logEntry;
                 return response()->json([
@@ -791,7 +791,7 @@ class ReservationController extends Controller
             $debugLogs[] = $logEntry;
 
             // Update reservation status
-            $logEntry = '📝 declineReservation: Updating reservation status (old_status='.$reservation->status.', new_status=cancelled)';
+            $logEntry = '📝 declineReservation: Updating reservation status (old_status='.$reservation->status.', new_status=CANCELLED)';
             Log::info($logEntry);
             $debugLogs[] = $logEntry;
             
@@ -800,11 +800,10 @@ class ReservationController extends Controller
             $reasonCodeId = $request->input('reason_code_id');
             
             $reservation->update([
-                'status' => 'cancelled',
+                'status' => 'CANCELLED',
                 'cancellation_reason' => $cancellationReason,
-                'reason_code_id' => $reasonCodeId,
-                'status_notes' => 'Annulée par le barbier: ' . $cancellationReason,
-                'cancelled_at' => now()
+                'id_reason' => $reasonCodeId,
+                'status_notes' => 'Annulée par le barbier: ' . $cancellationReason
             ]);
 
             $logEntry = '✅ declineReservation: Reservation updated successfully (id_reservation='.$reservationId.')';
@@ -863,100 +862,63 @@ class ReservationController extends Controller
      */
     public function markAsCompleted($reservationId)
     {
+        $debugLogs = [];
+        
         try {
-            // Get authenticated user
+            $logEntry = '🔄 markAsCompleted: Starting (id_reservation='.$reservationId.')';
+            Log::info($logEntry);
+            $debugLogs[] = $logEntry;
+            
             $user = auth('sanctum')->user();
-            
             if (!$user) {
-                return response()->json([
-                    'success' => false,
-                    'message' => 'Non authentifié',
-                    'data' => null,
-                    'timestamp' => now()
-                ], 401);
+                $logEntry = '❌ markAsCompleted: User not authenticated';
+                Log::error($logEntry);
+                $debugLogs[] = $logEntry;
+                return response()->json(['success' => false, 'message' => 'Non authentifié', 'data' => null, 'debug' => config('app.debug') ? $debugLogs : null, 'timestamp' => now()], 401);
             }
 
-            // Get barber profile
             $barber = Barber::where('id_user', $user->id_user)->first();
-            
             if (!$barber) {
-                return response()->json([
-                    'success' => false,
-                    'message' => 'Profil barbier non trouvé',
-                    'data' => null,
-                    'timestamp' => now()
-                ], 404);
+                $logEntry = '❌ markAsCompleted: Barber not found';
+                Log::error($logEntry);
+                $debugLogs[] = $logEntry;
+                return response()->json(['success' => false, 'message' => 'Profil barbier non trouvé', 'data' => null, 'debug' => config('app.debug') ? $debugLogs : null, 'timestamp' => now()], 404);
             }
 
-            // Get reservation
-            $reservation = Reservation::where('id_reservation', $reservationId)
-                ->where('id_barber', $barber->id_barber)
-                ->with(['client', 'services'])
-                ->first();
-
+            $reservation = Reservation::where('id_reservation', $reservationId)->where('id_barber', $barber->id_barber)->with(['client', 'services'])->first();
             if (!$reservation) {
-                return response()->json([
-                    'success' => false,
-                    'message' => 'Réservation non trouvée',
-                    'data' => null,
-                    'timestamp' => now()
-                ], 404);
+                $logEntry = '❌ markAsCompleted: Reservation not found';
+                Log::error($logEntry);
+                $debugLogs[] = $logEntry;
+                return response()->json(['success' => false, 'message' => 'Réservation non trouvée', 'data' => null, 'debug' => config('app.debug') ? $debugLogs : null, 'timestamp' => now()], 404);
             }
 
-            // Check if reservation can be marked as completed
             if ($reservation->status === 'completed') {
-                return response()->json([
-                    'success' => false,
-                    'message' => 'Cette réservation est déjà marquée comme complétée',
-                    'data' => null,
-                    'timestamp' => now()
-                ], 409);
+                $logEntry = '❌ markAsCompleted: Already completed';
+                Log::error($logEntry);
+                $debugLogs[] = $logEntry;
+                return response()->json(['success' => false, 'message' => 'Cette réservation est déjà marquée comme complétée', 'data' => null, 'debug' => config('app.debug') ? $debugLogs : null, 'timestamp' => now()], 409);
             }
 
             if (!in_array($reservation->status, ['confirmed', 'pending'])) {
-                return response()->json([
-                    'success' => false,
-                    'message' => 'Seules les réservations confirmées ou en attente peuvent être marquées comme complétées',
-                    'data' => null,
-                    'timestamp' => now()
-                ], 409);
+                $logEntry = '❌ markAsCompleted: Invalid status (current='.$reservation->status.')';
+                Log::error($logEntry);
+                $debugLogs[] = $logEntry;
+                return response()->json(['success' => false, 'message' => 'Seules les réservations confirmées ou en attente peuvent être marquées comme complétées', 'data' => null, 'debug' => config('app.debug') ? $debugLogs : null, 'timestamp' => now()], 409);
             }
 
-            // Update reservation status
-            $oldStatus = $reservation->status;
-            $reservation->update([
-                'status' => 'completed',
-                'status_notes' => 'Réservation complétée'
-            ]);
+            $reservation->update(['status' => 'completed', 'status_notes' => 'Réservation complétée']);
+            $logEntry = '✅ markAsCompleted: Status updated to completed';
+            Log::info($logEntry);
+            $debugLogs[] = $logEntry;
 
-            $responseData = $this->formatReservationResponse($reservation);
-
-            Log::info('Reservation marked as completed', [
-                'id_barber' => $barber->id_barber,
-                'id_reservation' => $reservationId,
-                'old_status' => $oldStatus,
-                'completed_at' => now()
-            ]);
-
-            return response()->json([
-                'success' => true,
-                'message' => 'Réservation marquée comme complétée',
-                'data' => $responseData,
-                'timestamp' => now()
-            ], 200);
+            return response()->json(['success' => true, 'message' => 'Réservation marquée comme complétée', 'data' => $this->formatReservationResponse($reservation), 'debug' => config('app.debug') ? $debugLogs : null, 'timestamp' => now()], 200);
 
         } catch (\Exception $e) {
-            Log::error('Error in markAsCompleted: ' . $e->getMessage(), [
-                'file' => $e->getFile(),
-                'line' => $e->getLine()
-            ]);
-
-            return response()->json([
-                'success' => false,
-                'message' => 'Erreur lors du marquage de la réservation comme complétée',
-                'data' => null,
-                'timestamp' => now()
-            ], 500);
+            $logEntry = '❌ markAsCompleted: Exception - '.$e->getMessage().' at '.$e->getFile().':'.$e->getLine();
+            Log::error($logEntry);
+            $debugLogs[] = $logEntry;
+            return response()->json(['success' => false, 'message' => 'Erreur lors du marquage de la réservation comme complétée', 'error' => config('app.debug') ? $e->getMessage() : null, 'debug' => config('app.debug') ? $debugLogs : null, 'timestamp' => now()], 500);
         }
     }
 
