@@ -282,6 +282,7 @@ class ReservationController extends Controller
                 'new_values' => json_encode($reservation->toArray()),
                 'ip_address' => $this->getClientIp(),
                 'user_agent' => request()->userAgent(),
+                'created_at' => now(),
             ]);
 
             DB::commit();
@@ -367,13 +368,14 @@ class ReservationController extends Controller
             // Log audit
             AuditLog::create([
                 'id_user' => $userId,
-                'action' => 'update_reservation',
-                'model_type' => 'Reservation',
-                'model_id' => $reservationId,
+                'table_name' => 'reservations',
+                'record_id' => $reservationId,
+                'action' => 'update',
                 'old_values' => json_encode($oldValues),
                 'new_values' => json_encode($reservation->toArray()),
                 'ip_address' => $this->getClientIp(),
                 'user_agent' => request()->userAgent(),
+                'created_at' => now(),
             ]);
 
             DB::commit();
@@ -464,13 +466,14 @@ class ReservationController extends Controller
             // Log audit
             AuditLog::create([
                 'id_user' => $userId,
-                'action' => 'cancel_reservation',
-                'model_type' => 'Reservation',
-                'model_id' => $reservationId,
+                'table_name' => 'reservations',
+                'record_id' => $reservationId,
+                'action' => 'delete',
                 'old_values' => json_encode($oldValues),
                 'new_values' => json_encode($reservation->toArray()),
                 'ip_address' => $this->getClientIp(),
                 'user_agent' => request()->userAgent(),
+                'created_at' => now(),
             ]);
 
             DB::commit();
@@ -589,13 +592,14 @@ class ReservationController extends Controller
             // Log audit
             AuditLog::create([
                 'id_user' => $userId,
-                'action' => 'reschedule_reservation',
-                'model_type' => 'Reservation',
-                'model_id' => $reservationId,
+                'table_name' => 'reservations',
+                'record_id' => $reservationId,
+                'action' => 'update',
                 'old_values' => json_encode($oldValues),
                 'new_values' => json_encode($reservation->toArray()),
                 'ip_address' => $this->getClientIp(),
                 'user_agent' => request()->userAgent(),
+                'created_at' => now(),
             ]);
 
             DB::commit();
@@ -1166,13 +1170,14 @@ class ReservationController extends Controller
             // Log audit
             AuditLog::create([
                 'id_user' => $userId,
-                'action' => 'validate_promo_code',
-                'model_type' => 'PromotionCode',
-                'model_id' => $promo->id,
+                'table_name' => 'promotion_codes',
+                'record_id' => $promo->id,
+                'action' => 'create',
                 'old_values' => null,
                 'new_values' => json_encode(['code' => $promoCode, 'discount' => $discount]),
                 'ip_address' => $this->getClientIp(),
                 'user_agent' => request()->userAgent(),
+                'created_at' => now(),
             ]);
 
             return response()->json([
@@ -1596,9 +1601,9 @@ class ReservationController extends Controller
             // Log audit
             AuditLog::create([
                 'id_user' => auth('sanctum')->id() ?? null, // Pour un utilisateur ou null si invité
-                'action' => 'create_walk_in',
-                'model_type' => 'Reservation',
-                'model_id' => $reservation->id_reservation,
+                'table_name' => 'reservations',
+                'record_id' => $reservation->id_reservation,
+                'action' => 'create',
                 'old_values' => null,
                 'new_values' => json_encode([
                     'reservation' => $reservation->toArray(),
@@ -1607,6 +1612,7 @@ class ReservationController extends Controller
                 ]),
                 'ip_address' => $this->getClientIp(),
                 'user_agent' => request()->userAgent(),
+                'created_at' => now(),
             ]);
 
             DB::commit();

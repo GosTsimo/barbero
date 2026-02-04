@@ -10,6 +10,8 @@ class AuditLog extends Model
     use SoftDeletes;
 
     protected $table = 'audit_logs';
+    
+    public $timestamps = false;
 
     protected $fillable = [
         'id_user',
