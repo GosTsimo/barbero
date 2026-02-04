@@ -491,7 +491,6 @@ class ReservationController extends Controller
 
             $reservation->status = 'CANCELLED';
             $reservation->cancellation_reason = $reason;
-            $reservation->cancelled_at = now();
             $reservation->updated_at = now();
             $reservation->save();
 
