@@ -56,8 +56,8 @@ class ReservationController extends Controller
                 ], 404);
             }
 
-            // Build query for reservations
-            $query = Reservation::where('id_barber', $barber->id_barber)
+            // Build query for reservations - filter by salon (barber works at a salon)
+            $query = Reservation::where('id_salon', $barber->id_salon)
                 ->with(['client', 'services', 'review']);
 
             // Filter by status if provided
@@ -170,9 +170,9 @@ class ReservationController extends Controller
                 ], 404);
             }
 
-            // Get reservation with all relationships
+            // Get reservation with all relationships - filter by salon
             $reservation = Reservation::where('id_reservation', $reservationId)
-                ->where('id_barber', $barber->id_barber)
+                ->where('id_salon', $barber->id_salon)
                 ->with(['client', 'services', 'review', 'reason_code', 'salon'])
                 ->first();
 
