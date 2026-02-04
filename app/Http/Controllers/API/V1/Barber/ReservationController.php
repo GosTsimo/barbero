@@ -1173,7 +1173,22 @@ class ReservationController extends Controller
                     'is_verified' => false
                 ]);
                 
-                $logEntry = '✅ createWalkIn: New client created (id_client='.$client->id_client.')';
+                $clientId = $client->id ?? $client->id_client ?? null;
+                
+                if (!$clientId) {
+                    $logEntry = '❌ createWalkIn: New client created but has no ID (client object: '.json_encode($client->toArray()).')';
+                    Log::error($logEntry);
+                    $debugLogs[] = $logEntry;
+                    return response()->json([
+                        'success' => false,
+                        'message' => 'Impossible de créer le client',
+                        'data' => null,
+                        'debug' => config('app.debug') ? $debugLogs : null,
+                        'timestamp' => now()
+                    ], 400);
+                }
+                
+                $logEntry = '✅ createWalkIn: New client created (id='.$clientId.')';
                 Log::info($logEntry);
                 $debugLogs[] = $logEntry;
             }
@@ -1249,7 +1264,7 @@ class ReservationController extends Controller
                 $debugLogs[] = $logEntry;
                 
                 $reservation = Reservation::create([
-                    'id_client' => $client->id_client,
+                    'id_client' => $client->id_clients,
                     'id_salon' => $barber->id_salon,
                     'reservation_date' => $reservationDate,
                     'start_time' => $startTime,
