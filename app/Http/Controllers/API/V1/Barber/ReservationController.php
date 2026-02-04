@@ -250,7 +250,7 @@ class ReservationController extends Controller
 
             // Get today's reservations
             $today = now()->format('Y-m-d');
-            $reservations = Reservation::where('id_barber', $barber->id_barber)
+            $reservations = Reservation::where('id_salon', $barber->id_salon)
                 ->whereDate('reservation_date', $today)
                 ->with(['client', 'services'])
                 ->orderBy('start_time', 'asc')
@@ -337,7 +337,7 @@ class ReservationController extends Controller
 
             // Get upcoming reservations (from tomorrow onwards)
             $tomorrow = now()->addDay()->startOfDay()->format('Y-m-d H:i:s');
-            $reservations = Reservation::where('id_barber', $barber->id_barber)
+            $reservations = Reservation::where('id_salon', $barber->id_salon)
                 ->where('reservation_date', '>=', $tomorrow)
                 ->whereIn('status', ['pending', 'confirmed'])
                 ->with(['client', 'services'])
@@ -434,7 +434,7 @@ class ReservationController extends Controller
 
             // Get past reservations (before today)
             $today = now()->startOfDay()->format('Y-m-d');
-            $reservations = Reservation::where('id_barber', $barber->id_barber)
+            $reservations = Reservation::where('id_salon', $barber->id_salon)
                 ->where('reservation_date', '<', $today)
                 ->with(['client', 'services', 'review'])
                 ->orderBy('reservation_date', 'desc')
@@ -628,7 +628,7 @@ class ReservationController extends Controller
 
             // Get reservation
             $reservation = Reservation::where('id_reservation', $reservationId)
-                ->where('id_barber', $barber->id_barber)
+                ->where('id_salon', $barber->id_salon)
                 ->with(['client', 'services'])
                 ->first();
 
