@@ -1401,9 +1401,10 @@ class SalonController extends Controller
                     }
                 }
 
-                // Si c'est aujourd'hui, exclure les créneaux qui sont dans le passé
+                // Si c'est aujourd'hui, exclure les créneaux qui sont dans le passé ou trop proches
                 if ($isAvailable && $date->isToday()) {
-                    if ($currentTime <= now()) {
+                    // Les créneaux doivent commencer au moins 1 heure dans le futur
+                    if ($currentTime < now()->addHours(1)) {
                         $isAvailable = false;
                     }
                 }
