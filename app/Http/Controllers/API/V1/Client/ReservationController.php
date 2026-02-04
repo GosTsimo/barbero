@@ -245,8 +245,6 @@ class ReservationController extends Controller
                 'end_time' => $reservationEnd->format('H:i'),
                 'total_price' => 0, // Will be calculated when attaching services
                 'status' => 'PENDING',
-                'notes' => $notes,
-                'reminder_enabled' => $reminderEnabled,
                 'source' => 'mobile',
             ]);
 
