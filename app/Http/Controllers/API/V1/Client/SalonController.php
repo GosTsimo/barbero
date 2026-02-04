@@ -1282,9 +1282,9 @@ class SalonController extends Controller
 
             // Récupérer la date et déterminer le jour de la semaine
             $date = Carbon::createFromFormat('Y-m-d', $validated['date']);
-            $dayOfWeek = strtolower($date->format('l')); // monday, tuesday, etc.
+            $dayOfWeek = (int)$date->format('N'); // 1=Monday, 7=Sunday
 
-            $logEntry = "🔍 getAvailableSlots: Getting working hours for $dayOfWeek";
+            $logEntry = "🔍 getAvailableSlots: Getting working hours for day $dayOfWeek";
             Log::info($logEntry);
             $debugLogs[] = $logEntry;
 
@@ -1294,7 +1294,7 @@ class SalonController extends Controller
                 ->first();
 
             if (!$workingHours) {
-                $logEntry = "⚠️ getAvailableSlots: Barber is not working on $dayOfWeek";
+                $logEntry = "⚠️ getAvailableSlots: Barber is not working on day $dayOfWeek";
                 Log::warning($logEntry);
                 $debugLogs[] = $logEntry;
                 return response()->json([
@@ -1318,23 +1318,23 @@ class SalonController extends Controller
             $debugLogs[] = $logEntry;
 
             // Déterminer les heures de début et fin
-            // Les heures sont soit des strings "HH:MM", soit des Carbon objects
+            // Les times sont stockées comme datetime, extraire juste l'heure/minute
             if ($workingHours->start_time instanceof \Carbon\Carbon) {
                 $startHour = (int)$workingHours->start_time->format('H');
                 $startMinute = (int)$workingHours->start_time->format('i');
             } else {
-                $parts = explode(':', $workingHours->start_time);
-                $startHour = (int)$parts[0];
-                $startMinute = (int)($parts[1] ?? 0);
+                $time = Carbon::parse($workingHours->start_time);
+                $startHour = (int)$time->format('H');
+                $startMinute = (int)$time->format('i');
             }
 
             if ($workingHours->end_time instanceof \Carbon\Carbon) {
                 $endHour = (int)$workingHours->end_time->format('H');
                 $endMinute = (int)$workingHours->end_time->format('i');
             } else {
-                $parts = explode(':', $workingHours->end_time);
-                $endHour = (int)$parts[0];
-                $endMinute = (int)($parts[1] ?? 0);
+                $time = Carbon::parse($workingHours->end_time);
+                $endHour = (int)$time->format('H');
+                $endMinute = (int)$time->format('i');
             }
 
             $logEntry = "✅ getAvailableSlots: Parsed working hours ({$startHour}:{$startMinute} - {$endHour}:{$endMinute})";
@@ -1354,17 +1354,20 @@ class SalonController extends Controller
             $debugLogs[] = $logEntry;
 
             // Récupérer toutes les réservations du barber pour cette date
-            $reservations = Reservation::whereHas('serviceItems', function ($query) use ($barberId) {
-                $query->where('id_barber', $barberId);
-            })
-            ->where('id_salon', $salonId)
-            ->whereDate('date', $date)
-            ->where(function ($query) {
-                // Exclure les réservations annulées ou no-show
-                $query->where('status', '!=', 'CANCELLED')
-                      ->where('status', '!=', 'NO_SHOW');
-            })
-            ->get();
+            $reservations = Reservation::where('id_salon', $salonId)
+                ->whereDate('reservation_date', $date->format('Y-m-d'))
+                ->where(function ($query) {
+                    // Exclure les réservations annulées ou no-show
+                    $query->where('status', '!=', 'CANCELLED')
+                          ->where('status', '!=', 'NO_SHOW');
+                })
+                ->whereHas('services', function ($query) use ($barberId) {
+                    $query->wherePivot('id_barber', $barberId);
+                })
+                ->with(['services' => function ($query) use ($barberId) {
+                    $query->wherePivot('id_barber', $barberId);
+                }])
+                ->get();
 
             $logEntry = "✅ getAvailableSlots: Found {$reservations->count()} reservation(s) for this date";
             Log::info($logEntry);
@@ -1379,14 +1382,13 @@ class SalonController extends Controller
                 $isAvailable = true;
                 foreach ($reservations as $reservation) {
                     // Récupérer les temps de cette réservation
-                    $reservationStart = Carbon::parse($reservation->time);
+                    $reservationStart = Carbon::parse($reservation->start_time);
                     $reservationDuration = 0;
 
-                    // Calculer la durée totale de cette réservation
-                    foreach ($reservation->serviceItems as $item) {
-                        if ($item->id_barber == $barberId) {
-                            $serviceItem = Service::find($item->id_service);
-                            $reservationDuration += (int)$serviceItem->duration;
+                    // Calculer la durée totale de cette réservation pour ce barber
+                    foreach ($reservation->services as $service) {
+                        if ((int)$service->pivot->id_barber == $barberId) {
+                            $reservationDuration += (int)$service->duration;
                         }
                     }
 
