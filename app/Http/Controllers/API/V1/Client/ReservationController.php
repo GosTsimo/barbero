@@ -627,37 +627,41 @@ class ReservationController extends Controller
      */
     private function formatReservation($reservation)
     {
-        return [
-            'id' => $reservation->id_reservation,
-            'salon' => [
-                'id' => $reservation->salon->id_salon ?? null,
-                'name' => $reservation->salon->name ?? null,
-                'address' => $reservation->salon->address ?? null,
-                'phone' => $reservation->salon->phone_number ?? null,
-            ],
-            'barber' => [
-                'id' => $reservation->barber->id_barber ?? null,
-                'name' => $reservation->barber->name ?? null,
-                'rating' => $reservation->barber->rating ?? null,
-            ],
-            'services' => $reservation->services->map(function ($service) {
-                return [
-                    'id' => $service->id_service,
-                    'name' => $service->name,
-                    'duration' => $service->duration_minutes,
-                    'price' => $service->price,
-                ];
-            })->toArray(),
-            'date' => $reservation->reservation_date,
-            'time' => $reservation->start_time,
-            'end_time' => $reservation->end_time,
-            'status' => $reservation->status,
-            'notes' => $reservation->notes,
-            'reminder_enabled' => $reservation->reminder_enabled,
-            'created_at' => $reservation->created_at?->toIso8601String(),
-            'updated_at' => $reservation->updated_at?->toIso8601String(),
-            'cancelled_at' => $reservation->cancelled_at?->toIso8601String(),
-        ];
+        try {
+            return [
+                'id' => $reservation->id_reservation ?? null,
+                'salon' => [
+                    'id' => $reservation->salon?->id_salon ?? null,
+                    'name' => $reservation->salon?->name ?? null,
+                    'address' => $reservation->salon?->address ?? null,
+                    'phone' => $reservation->salon?->phone_number ?? null,
+                ],
+                'barber' => [
+                    'id' => $reservation->barber?->id_barber ?? null,
+                    'name' => $reservation->barber?->name ?? null,
+                    'rating' => $reservation->barber?->rating ?? null,
+                ],
+                'services' => $reservation->services ? $reservation->services->map(function ($service) {
+                    return [
+                        'id' => $service->id_service ?? null,
+                        'name' => $service->name ?? null,
+                        'duration' => $service->duration ?? null,
+                        'price' => $service->price ?? null,
+                    ];
+                })->toArray() : [],
+                'date' => $reservation->reservation_date ?? null,
+                'time' => $reservation->start_time ?? null,
+                'end_time' => $reservation->end_time ?? null,
+                'status' => $reservation->status ?? null,
+                'total_price' => (float)($reservation->total_price ?? 0),
+            ];
+        } catch (\Exception $e) {
+            Log::error('Error formatting reservation: ' . $e->getMessage(), [
+                'reservation_id' => $reservation->id_reservation ?? null,
+                'error' => $e->getTraceAsString(),
+            ]);
+            return [];
+        }
     }
 
     /**
@@ -1340,15 +1344,25 @@ class ReservationController extends Controller
 
             // Calculer le nombre de jours avant chaque réservation
             $formatted = array_map(function ($reservation) {
-                $formatted = $this->formatReservation($reservation);
-                $reservationDateTime = Carbon::createFromFormat(
-                    'Y-m-d H:i',
-                    $reservation->reservation_date . ' ' . $reservation->start_time
-                );
-                $formatted['days_until'] = now()->diffInDays($reservationDateTime, false);
-                $formatted['hours_until'] = now()->diffInHours($reservationDateTime, false);
-                return $formatted;
+                try {
+                    $formatted = $this->formatReservation($reservation);
+                    $reservationDateTime = Carbon::createFromFormat(
+                        'Y-m-d H:i',
+                        $reservation->reservation_date . ' ' . $reservation->start_time
+                    );
+                    $formatted['days_until'] = now()->diffInDays($reservationDateTime, false);
+                    $formatted['hours_until'] = now()->diffInHours($reservationDateTime, false);
+                    return $formatted;
+                } catch (\Exception $e) {
+                    Log::error('Error formatting upcoming reservation: ' . $e->getMessage());
+                    return null;
+                }
             }, $reservations->items());
+            
+            // Filter out null entries
+            $formatted = array_filter($formatted, function ($item) {
+                return $item !== null;
+            });
 
             return response()->json([
                 'success' => true,
@@ -1438,27 +1452,37 @@ class ReservationController extends Controller
 
             // Ajouter les informations d'avis
             $formatted = array_map(function ($reservation) {
-                $formatted = $this->formatReservation($reservation);
-                $review = DB::table('reviews')
-                    ->where('id_reservation', $reservation->id_reservation)
-                    ->first();
+                try {
+                    $formatted = $this->formatReservation($reservation);
+                    $review = DB::table('reviews')
+                        ->where('id_reservation', $reservation->id_reservation)
+                        ->first();
 
-                $formatted['review'] = $review ? [
-                    'id' => $review->id_review,
-                    'rating' => $review->rating,
-                    'comment' => $review->comment,
-                    'created_at' => $review->created_at,
-                ] : null;
+                    $formatted['review'] = $review ? [
+                        'id' => $review->id_review,
+                        'rating' => $review->rating,
+                        'comment' => $review->comment,
+                        'created_at' => $review->created_at,
+                    ] : null;
 
-                // Ajouter les jours écoulés depuis la réservation
-                $reservationDateTime = Carbon::createFromFormat(
-                    'Y-m-d H:i',
-                    $reservation->reservation_date . ' ' . $reservation->start_time
-                );
-                $formatted['days_since'] = $reservationDateTime->diffInDays(now());
+                    // Ajouter les jours écoulés depuis la réservation
+                    $reservationDateTime = Carbon::createFromFormat(
+                        'Y-m-d H:i',
+                        $reservation->reservation_date . ' ' . $reservation->start_time
+                    );
+                    $formatted['days_since'] = $reservationDateTime->diffInDays(now());
 
-                return $formatted;
+                    return $formatted;
+                } catch (\Exception $e) {
+                    Log::error('Error formatting past reservation: ' . $e->getMessage());
+                    return null;
+                }
             }, $reservations->items());
+            
+            // Filter out null entries
+            $formatted = array_filter($formatted, function ($item) {
+                return $item !== null;
+            });
 
             // Statistiques pour les réservations passées
             $allPastReservations = Reservation::where('id_client', $client->id_clients)
