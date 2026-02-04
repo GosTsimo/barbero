@@ -167,6 +167,16 @@ class ReservationController extends Controller
 
         try {
             $userId = auth('sanctum')->id();
+            $client = Client::where('id_user', $userId)->first();
+            
+            if (!$client) {
+                DB::rollBack();
+                return response()->json([
+                    'success' => false,
+                    'message' => 'Profil client non trouvé'
+                ], 404);
+            }
+
             $salonId = $request->input('id_salon');
             $barberId = $request->input('id_barber');
             $services = $request->input('services');
@@ -189,11 +199,33 @@ class ReservationController extends Controller
                 ], 422);
             }
 
-            // Check availability
-            $existingReservation = Reservation::where('id_barber', $barberId)
-                ->where('reservation_date', $reservationDate)
-                ->where('start_time', $startTime)
-                ->where('status', '!=', 'cancelled')
+            // Check availability - verify no overlapping reservations for this barber on this date/time
+            $reservationStart = Carbon::createFromFormat('Y-m-d H:i', "$reservationDate $startTime");
+            
+            // Calculate total duration
+            $totalDuration = Service::whereIn('id_service', $services)
+                ->sum('duration');
+
+            $reservationEnd = $reservationStart->copy()->addMinutes($totalDuration);
+
+            // Check for overlapping reservations with this barber
+            $existingReservation = Reservation::where('id_salon', $salonId)
+                ->whereDate('reservation_date', $reservationDate)
+                ->where('status', '!=', 'CANCELLED')
+                ->where('status', '!=', 'NO_SHOW')
+                ->whereHas('services', function ($query) use ($barberId) {
+                    $query->wherePivot('id_barber', $barberId);
+                })
+                ->with(['services' => function ($query) use ($barberId) {
+                    $query->wherePivot('id_barber', $barberId);
+                }])
+                ->get()
+                ->filter(function ($reservation) use ($reservationStart, $reservationEnd) {
+                    $existingStart = Carbon::parse($reservation->start_time);
+                    $existingEnd = Carbon::parse($reservation->end_time);
+                    // Check if times overlap
+                    return $existingStart < $reservationEnd && $existingEnd > $reservationStart;
+                })
                 ->first();
 
             if ($existingReservation) {
@@ -204,29 +236,30 @@ class ReservationController extends Controller
                 ], 422);
             }
 
-            // Calculate total duration
-            $totalDuration = Service::whereIn('id_service', $services)
-                ->sum('duration_minutes');
-
             // Create reservation
             $reservation = Reservation::create([
                 'id_user' => $userId,
+                'id_client' => $client->id_clients,
                 'id_salon' => $salonId,
-                'id_barber' => $barberId,
                 'reservation_date' => $reservationDate,
                 'start_time' => $startTime,
-                'end_time' => Carbon::createFromFormat('H:i', $startTime)
-                    ->addMinutes($totalDuration)
-                    ->format('H:i'),
-                'status' => 'pending',
+                'end_time' => $reservationEnd->format('H:i'),
+                'total_price' => 0, // Will be calculated when attaching services
+                'status' => 'PENDING',
                 'notes' => $notes,
                 'reminder_enabled' => $reminderEnabled,
-                'created_at' => now(),
-                'updated_at' => now(),
+                'source' => 'mobile',
             ]);
 
-            // Attach services
-            $reservation->services()->sync($services);
+            // Attach services with barber info
+            $serviceData = [];
+            foreach ($services as $serviceId) {
+                $serviceData[$serviceId] = [
+                    'id_barber' => $barberId,
+                    'status' => 'PENDING'
+                ];
+            }
+            $reservation->services()->sync($serviceData);
 
             // Log audit
             AuditLog::create([
@@ -245,7 +278,7 @@ class ReservationController extends Controller
             return response()->json([
                 'success' => true,
                 'message' => 'Réservation créée avec succès',
-                'data' => $this->formatReservation($reservation->load(['salon', 'barber', 'services'])),
+                'data' => $this->formatReservation($reservation->load(['salon', 'services'])),
             ], 201);
         } catch (\Exception $e) {
             DB::rollBack();
