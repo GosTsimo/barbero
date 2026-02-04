@@ -248,14 +248,28 @@ class ReservationController extends Controller
                 'source' => 'mobile_app',
             ]);
 
-            // Attach services with barber info
+            // Attach services with barber info and pricing
             $serviceData = [];
+            $totalPrice = 0;
+            
             foreach ($services as $serviceId) {
-                $serviceData[$serviceId] = [
-                    'id_barber' => $barberId,
-                    'status' => 'PENDING'
-                ];
+                $service = Service::find($serviceId);
+                if ($service) {
+                    $serviceData[$serviceId] = [
+                        'id_barber' => $barberId,
+                        'price_at_booking' => $service->price,
+                        'discounted_price' => $service->price,
+                        'duration_at_booking' => $service->duration,
+                        'status' => 'PENDING'
+                    ];
+                    $totalPrice += $service->price;
+                }
             }
+            
+            // Update reservation total price
+            $reservation->update(['total_price' => $totalPrice]);
+            
+            // Attach services
             $reservation->services()->sync($serviceData);
 
             // Log audit
