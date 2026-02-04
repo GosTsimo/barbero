@@ -238,7 +238,6 @@ class ReservationController extends Controller
 
             // Create reservation
             $reservation = Reservation::create([
-                'id_user' => $userId,
                 'id_client' => $client->id_clients,
                 'id_salon' => $salonId,
                 'reservation_date' => $reservationDate,
