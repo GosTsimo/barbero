@@ -1401,6 +1401,13 @@ class SalonController extends Controller
                     }
                 }
 
+                // Si c'est aujourd'hui, exclure les créneaux qui sont dans le passé
+                if ($isAvailable && $date->isToday()) {
+                    if ($currentTime <= now()) {
+                        $isAvailable = false;
+                    }
+                }
+
                 if ($isAvailable) {
                     $slots[] = [
                         'start_time' => $slotStart,
