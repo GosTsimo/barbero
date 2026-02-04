@@ -1471,7 +1471,7 @@ class ReservationController extends Controller
                                 ->where('start_time', '<', now()->format('H:i'));
                         });
                 })
-                ->with(['salon', 'barber', 'services', 'client', 'reviews']);
+                ->with(['salon', 'barber', 'services', 'client', 'review']);
 
             // Appliquer le tri
             switch ($sortBy) {
