@@ -471,6 +471,16 @@ Route::middleware('auth:sanctum')->group(function () {
             Route::get('/walk-ins', [\App\Http\Controllers\API\V1\Barber\ReservationController::class, 'getWalkIns'])
                 ->name('walk-ins.list');
             
+            // Reservation Management Routes (Direct)
+            Route::post('/reservations/{reservationId}/decline', [\App\Http\Controllers\API\V1\Barber\ReservationController::class, 'declineReservation'])
+                ->name('reservations.decline');
+            Route::post('/reservations/{reservationId}/mark-as-completed', [\App\Http\Controllers\API\V1\Barber\ReservationController::class, 'markAsCompleted'])
+                ->name('reservations.mark-as-completed');
+            Route::post('/reservations/{reservationId}/no-show', [\App\Http\Controllers\API\V1\Barber\ReservationController::class, 'markAsNoShow'])
+                ->name('reservations.no-show');
+            Route::post('/reservations/{reservationId}/accept', [\App\Http\Controllers\API\V1\Barber\ReservationController::class, 'acceptReservation'])
+                ->name('reservations.accept');
+            
             Route::get('/appointments', [\App\Http\Controllers\BarberController::class, 'getAppointments'])->name('appointments');
             Route::get('/clients', [\App\Http\Controllers\BarberController::class, 'getClients'])->name('clients');
             Route::get('/clients/{clientId}', [\App\Http\Controllers\BarberController::class, 'showClient'])->name('show-client');
