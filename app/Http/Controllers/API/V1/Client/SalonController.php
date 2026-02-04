@@ -1362,7 +1362,7 @@ class SalonController extends Controller
                           ->where('status', '!=', 'NO_SHOW');
                 })
                 ->whereHas('services', function ($query) use ($barberId) {
-                    $query->wherePivot('id_barber', $barberId);
+                    $query->where('reservation_service_items.id_barber', $barberId);
                 })
                 ->with(['services' => function ($query) use ($barberId) {
                     $query->wherePivot('id_barber', $barberId);
