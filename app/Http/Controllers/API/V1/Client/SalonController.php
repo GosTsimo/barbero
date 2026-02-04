@@ -1085,7 +1085,7 @@ class SalonController extends Controller
                     ->whereDate('reservation_date', $date)
                     ->whereIn('status', ['PENDING', 'CONFIRMED', 'COMPLETED'])
                     ->whereHas('services', function ($query) use ($barber) {
-                        $query->where('barber_services.id_barber', $barber->id_barber);
+                        $query->whereRaw('reservation_service_items.id_barber = ?', [$barber->id_barber]);
                     })
                     ->get(['id_reservation', 'start_time', 'end_time', 'status']);
 
