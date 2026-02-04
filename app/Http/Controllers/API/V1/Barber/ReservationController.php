@@ -264,10 +264,10 @@ class ReservationController extends Controller
             // Calculate statistics
             $stats = [
                 'total_today' => $reservations->count(),
-                'confirmed_count' => $reservations->where('status', 'confirmed')->count(),
-                'pending_count' => $reservations->where('status', 'pending')->count(),
-                'completed_count' => $reservations->where('status', 'completed')->count(),
-                'cancelled_count' => $reservations->where('status', 'cancelled')->count(),
+                'confirmed_count' => $reservations->where('status', 'CONFIRMED')->count(),
+                'pending_count' => $reservations->where('status', 'PENDING')->count(),
+                'completed_count' => $reservations->where('status', 'COMPLETED')->count(),
+                'cancelled_count' => $reservations->where('status', 'CANCELLED')->count(),
                 'total_revenue' => $reservations->sum('total_price')
             ];
 
@@ -339,7 +339,7 @@ class ReservationController extends Controller
             $tomorrow = now()->addDay()->startOfDay()->format('Y-m-d H:i:s');
             $reservations = Reservation::where('id_salon', $barber->id_salon)
                 ->where('reservation_date', '>=', $tomorrow)
-                ->whereIn('status', ['pending', 'confirmed'])
+                ->whereIn('status', ['PENDING', 'CONFIRMED'])
                 ->with(['client', 'services'])
                 ->orderBy('reservation_date', 'asc')
                 ->orderBy('start_time', 'asc')
@@ -642,7 +642,7 @@ class ReservationController extends Controller
             }
 
             // Check if reservation can be accepted
-            if ($reservation->status !== 'pending') {
+            if ($reservation->status !== 'PENDING') {
                 return response()->json([
                     'success' => false,
                     'message' => 'Seules les réservations en attente peuvent être acceptées',
@@ -654,7 +654,7 @@ class ReservationController extends Controller
             // Update reservation status
             $oldStatus = $reservation->status;
             $reservation->update([
-                'status' => 'confirmed',
+                'status' => 'CONFIRMED',
                 'status_notes' => 'Réservation confirmée par le barbier'
             ]);
 
@@ -664,7 +664,7 @@ class ReservationController extends Controller
                 'id_barber' => $barber->id_barber,
                 'id_reservation' => $reservationId,
                 'old_status' => $oldStatus,
-                'new_status' => 'confirmed'
+                'new_status' => 'CONFIRMED'
             ]);
 
             return response()->json([
@@ -893,21 +893,21 @@ class ReservationController extends Controller
                 return response()->json(['success' => false, 'message' => 'Réservation non trouvée', 'data' => null, 'debug' => config('app.debug') ? $debugLogs : null, 'timestamp' => now()], 404);
             }
 
-            if ($reservation->status === 'completed') {
+            if ($reservation->status === 'COMPLETED') {
                 $logEntry = '❌ markAsCompleted: Already completed';
                 Log::error($logEntry);
                 $debugLogs[] = $logEntry;
                 return response()->json(['success' => false, 'message' => 'Cette réservation est déjà marquée comme complétée', 'data' => null, 'debug' => config('app.debug') ? $debugLogs : null, 'timestamp' => now()], 409);
             }
 
-            if (!in_array($reservation->status, ['confirmed', 'pending'])) {
+            if (!in_array($reservation->status, ['CONFIRMED', 'PENDING'])) {
                 $logEntry = '❌ markAsCompleted: Invalid status (current='.$reservation->status.')';
                 Log::error($logEntry);
                 $debugLogs[] = $logEntry;
                 return response()->json(['success' => false, 'message' => 'Seules les réservations confirmées ou en attente peuvent être marquées comme complétées', 'data' => null, 'debug' => config('app.debug') ? $debugLogs : null, 'timestamp' => now()], 409);
             }
 
-            $reservation->update(['status' => 'completed', 'status_notes' => 'Réservation complétée']);
+            $reservation->update(['status' => 'COMPLETED', 'status_notes' => 'Réservation complétée']);
             $logEntry = '✅ markAsCompleted: Status updated to completed';
             Log::info($logEntry);
             $debugLogs[] = $logEntry;
@@ -971,7 +971,7 @@ class ReservationController extends Controller
             }
 
             // Check if reservation can be marked as no-show
-            if ($reservation->status === 'no-show') {
+            if ($reservation->status === 'NO_SHOW') {
                 return response()->json([
                     'success' => false,
                     'message' => 'Cette réservation est déjà marquée comme no-show',
@@ -980,7 +980,7 @@ class ReservationController extends Controller
                 ], 409);
             }
 
-            if (!in_array($reservation->status, ['confirmed', 'pending'])) {
+            if (!in_array($reservation->status, ['CONFIRMED', 'PENDING'])) {
                 return response()->json([
                     'success' => false,
                     'message' => 'Seules les réservations confirmées ou en attente peuvent être marquées comme no-show',
@@ -992,7 +992,7 @@ class ReservationController extends Controller
             // Update reservation status
             $oldStatus = $reservation->status;
             $reservation->update([
-                'status' => 'no-show',
+                'status' => 'NO_SHOW',
                 'status_notes' => 'Client absent (no-show)'
             ]);
 
@@ -1445,19 +1445,19 @@ class ReservationController extends Controller
                 'total_walk_ins' => $walkIns->total(),
                 'confirmed_count' => Reservation::where('id_salon', $barber->id_salon)
                     ->where('is_walk_in', true)
-                    ->where('status', 'confirmed')
+                    ->where('status', 'CONFIRMED')
                     ->count(),
                 'completed_count' => Reservation::where('id_salon', $barber->id_salon)
                     ->where('is_walk_in', true)
-                    ->where('status', 'completed')
+                    ->where('status', 'COMPLETED')
                     ->count(),
                 'cancelled_count' => Reservation::where('id_salon', $barber->id_salon)
                     ->where('is_walk_in', true)
-                    ->where('status', 'cancelled')
+                    ->where('status', 'CANCELLED')
                     ->count(),
                 'total_walk_in_revenue' => Reservation::where('id_salon', $barber->id_salon)
                     ->where('is_walk_in', true)
-                    ->where('status', 'completed')
+                    ->where('status', 'COMPLETED')
                     ->sum('total_price')
             ];
 
