@@ -9,7 +9,6 @@ use App\Models\Barber;
 use App\Models\Review;
 use App\Models\ClientGallery;
 use App\Models\BarberAvailability;
-use App\Models\WorkingHours;
 use App\Models\Reservation;
 use App\Http\Requests\API\V1\ListSalonsRequest;
 use App\Http\Requests\API\V1\SearchSalonsRequest;
@@ -1072,12 +1071,12 @@ class SalonController extends Controller
             
             foreach ($barbersWithService as $barber) {
                 // Récupérer les horaires disponibles pour ce barbier ce jour-là
-                $workingHours = WorkingHours::where('id_barber', $barber->id_barber)
+                $workingHours = BarberAvailability::where('id_barber', $barber->id_barber)
                     ->where('day_of_week', $dateObj->dayOfWeek)
                     ->first();
 
-                if (!$workingHours || !$workingHours->is_working_day) {
-                    // Le barbier ne travaille pas ce jour
+                if (!$workingHours) {
+                    // Le barbier n'a pas d'horaires définis pour ce jour
                     continue;
                 }
 
@@ -1091,9 +1090,13 @@ class SalonController extends Controller
                     ->get(['id_reservation', 'start_time', 'end_time', 'status']);
 
                 // Générer les créneaux disponibles
-                $startTime = Carbon::createFromFormat('H:i', $workingHours->start_time);
-                $endTime = Carbon::createFromFormat('H:i', $workingHours->end_time);
-                $slotDuration = $service->duration ?? 30; // Durée du service en minutes
+                $startTime = $workingHours->start_time instanceof \Carbon\Carbon 
+                    ? clone $workingHours->start_time 
+                    : Carbon::createFromFormat('H:i', $workingHours->start_time);
+                $endTime = $workingHours->end_time instanceof \Carbon\Carbon 
+                    ? clone $workingHours->end_time 
+                    : Carbon::createFromFormat('H:i', $workingHours->end_time);
+                $slotDuration = $service->duration ?? 30;
 
                 $availableSlots = [];
                 $currentTime = clone $startTime;
@@ -1140,10 +1143,8 @@ class SalonController extends Controller
                         'number_of_reviews' => $barber->number_of_reviews,
                         'is_owner' => $barber->is_owner,
                         'working_hours' => [
-                            'start' => $workingHours->start_time,
-                            'end' => $workingHours->end_time,
-                            'break_start' => $workingHours->break_start,
-                            'break_end' => $workingHours->break_end
+                            'start' => $workingHours->start_time instanceof \Carbon\Carbon ? $workingHours->start_time->format('H:i') : $workingHours->start_time,
+                            'end' => $workingHours->end_time instanceof \Carbon\Carbon ? $workingHours->end_time->format('H:i') : $workingHours->end_time
                         ],
                         'available_slots' => $availableSlots,
                         'available_count' => count($availableSlots)
