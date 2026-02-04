@@ -1289,7 +1289,7 @@ class ReservationController extends Controller
                         'price_at_booking' => $service->price,
                         'discounted_price' => $service->price,
                         'duration_at_booking' => $service->duration,
-                        'status' => 'confirmed'
+                        'status' => 'pending'
                     ]);
                     $logEntry = '  ✅ Service attached (id_service='.$service->id_service.')';
                     Log::info($logEntry);

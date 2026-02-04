@@ -135,7 +135,7 @@ class Reservation extends Model
 
 	public function services()
 	{
-		return $this->belongsToMany(Service::class, 'reservation_services', 'id_reservation', 'id_service')
+		return $this->belongsToMany(Service::class, 'reservation_service_items', 'id_reservation', 'id_service')
 					->withPivot('id_res_service', 'id_barber', 'id_promotion', 'price_at_booking', 'discounted_price', 'duration_at_booking', 'order_index', 'status', 'start_time', 'end_time')
 					->withTimestamps();
 	}
