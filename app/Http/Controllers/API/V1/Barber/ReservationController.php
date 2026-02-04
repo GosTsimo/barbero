@@ -1161,19 +1161,18 @@ class ReservationController extends Controller
                     $debugLogs[] = $logEntry;
                 }
             } else {
-                $logEntry = '👤 createWalkIn: Creating new guest client (name='.$request->input('client_name').')';
+                $logEntry = '👤 createWalkIn: Creating new guest client (phone='.$request->input('client_phone').')';
                 Log::info($logEntry);
                 $debugLogs[] = $logEntry;
                 
                 // Create guest client for walk-in
                 $client = Client::create([
-                    'name' => $request->input('client_name'),
-                    'phone' => $request->input('client_phone'),
-                    'email' => $request->input('client_email'),
-                    'is_verified' => false
+                    'guest_phone' => $request->input('client_phone'),
+                    'is_guest' => true,
+                    'guest_created_at' => now()
                 ]);
                 
-                $clientId = $client->id ?? $client->id_client ?? null;
+                $clientId = $client->id_clients ?? null;
                 
                 if (!$clientId) {
                     $logEntry = '❌ createWalkIn: New client created but has no ID (client object: '.json_encode($client->toArray()).')';
@@ -1188,7 +1187,7 @@ class ReservationController extends Controller
                     ], 400);
                 }
                 
-                $logEntry = '✅ createWalkIn: New client created (id='.$clientId.')';
+                $logEntry = '✅ createWalkIn: New guest client created (id_clients='.$clientId.')';
                 Log::info($logEntry);
                 $debugLogs[] = $logEntry;
             }
