@@ -259,6 +259,9 @@ Route::prefix('v1/client/salons')->name('v1.client.salons.')->group(function () 
     Route::get('/{salonId}/availability', [SalonController::class, 'getSalonAvailability'])
         ->middleware('throttle:public')
         ->name('availability');
+    Route::get('/{salonId}/available-barbers', [SalonController::class, 'getAvailableBarbers'])
+        ->middleware('throttle:public')
+        ->name('available-barbers');
 });
 
 // Routes API V1 - Salons (publiques - pas d'authentification requise) - LEGACY ALIAS
@@ -295,6 +298,9 @@ Route::prefix('v1/salons')->name('v1.salons.')->group(function () {
     Route::get('/{salonId}/availability', [SalonController::class, 'getSalonAvailability'])
         ->middleware('throttle:public')
         ->name('availability');
+    Route::get('/{salonId}/available-barbers', [SalonController::class, 'getAvailableBarbers'])
+        ->middleware('throttle:public')
+        ->name('available-barbers');
 });
 
 // Routes protégées pour les notifications

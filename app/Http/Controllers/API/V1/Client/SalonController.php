@@ -9,6 +9,8 @@ use App\Models\Barber;
 use App\Models\Review;
 use App\Models\ClientGallery;
 use App\Models\BarberAvailability;
+use App\Models\WorkingHours;
+use App\Models\Reservation;
 use App\Http\Requests\API\V1\ListSalonsRequest;
 use App\Http\Requests\API\V1\SearchSalonsRequest;
 use App\Http\Requests\API\V1\ListReviewsRequest;
@@ -17,6 +19,8 @@ use App\Http\Requests\API\V1\NearbyRequest;
 use App\Http\Requests\API\V1\AddToFavoritesRequest;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Log;
+use Carbon\Carbon;
+use Illuminate\Http\Request;
 
 class SalonController extends Controller
 {
@@ -986,6 +990,206 @@ class SalonController extends Controller
                 'success' => false,
                 'message' => 'Erreur lors de la récupération des catégories',
                 'error' => $e->getMessage()
+            ], 500);
+        }
+    }
+
+    /**
+     * Obtenir les barbiers disponibles pour un salon et un service spécifiques
+     * Filtre par: disponibilité du jour, compétences requises pour le service
+     * 
+     * @param int $salonId
+     * @param Request $request - Paramètres: service_id (requis), date (optionnel, format Y-m-d)
+     * @return \Illuminate\Http\JsonResponse
+     */
+    public function getAvailableBarbers($salonId, Request $request)
+    {
+        try {
+            // Valider les paramètres requis
+            $validated = $request->validate([
+                'service_id' => 'required|integer|exists:services,id_service',
+                'date' => 'nullable|date_format:Y-m-d'
+            ]);
+
+            // Vérifier que le salon existe et est actif
+            $salon = Salon::where('id_salon', $salonId)
+                ->where('is_active', true)
+                ->where('status', 'APPROVED')
+                ->first();
+
+            if (!$salon) {
+                return response()->json([
+                    'success' => false,
+                    'message' => 'Salon non trouvé ou non actif',
+                    'data' => null
+                ], 404);
+            }
+
+            // Vérifier que le service existe et appartient au salon
+            $service = Service::where('id_service', $validated['service_id'])
+                ->where('id_salon', $salonId)
+                ->first();
+
+            if (!$service) {
+                return response()->json([
+                    'success' => false,
+                    'message' => 'Service non trouvé pour ce salon',
+                    'data' => null
+                ], 404);
+            }
+
+            $date = $validated['date'] ?? now()->format('Y-m-d');
+            $dateObj = Carbon::createFromFormat('Y-m-d', $date)->startOfDay();
+
+            // Récupérer tous les barbiers actifs du salon qui offrent ce service
+            $barbersWithService = Barber::where('id_salon', $salonId)
+                ->where('status', 'active')
+                ->with(['user', 'services' => function ($query) use ($validated) {
+                    $query->where('id_service', $validated['service_id']);
+                }])
+                ->get()
+                ->filter(function ($barber) {
+                    // Filtrer seulement les barbiers qui offrent le service
+                    return $barber->services->count() > 0;
+                })
+                ->values();
+
+            if ($barbersWithService->isEmpty()) {
+                return response()->json([
+                    'success' => true,
+                    'message' => 'Aucun barbier disponible pour ce service',
+                    'data' => [
+                        'available_barbers' => [],
+                        'date' => $date,
+                        'service_id' => $validated['service_id'],
+                        'service_name' => $service->name
+                    ]
+                ], 200);
+            }
+
+            // Récupérer les horaires de travail pour chaque barbier
+            $availableBarbers = [];
+            
+            foreach ($barbersWithService as $barber) {
+                // Récupérer les horaires disponibles pour ce barbier ce jour-là
+                $workingHours = WorkingHours::where('id_barber', $barber->id_barber)
+                    ->where('day_of_week', $dateObj->dayOfWeek)
+                    ->first();
+
+                if (!$workingHours || !$workingHours->is_working_day) {
+                    // Le barbier ne travaille pas ce jour
+                    continue;
+                }
+
+                // Récupérer les réservations confirmées du barbier pour ce jour
+                $reservations = Reservation::where('id_salon', $salonId)
+                    ->whereDate('reservation_date', $date)
+                    ->whereIn('status', ['PENDING', 'CONFIRMED', 'COMPLETED'])
+                    ->whereHas('services', function ($query) use ($barber) {
+                        $query->where('id_barber', $barber->id_barber);
+                    })
+                    ->get(['id_reservation', 'start_time', 'end_time', 'status']);
+
+                // Générer les créneaux disponibles
+                $startTime = Carbon::createFromFormat('H:i', $workingHours->start_time);
+                $endTime = Carbon::createFromFormat('H:i', $workingHours->end_time);
+                $slotDuration = $service->duration ?? 30; // Durée du service en minutes
+
+                $availableSlots = [];
+                $currentTime = clone $startTime;
+
+                while ($currentTime->copy()->addMinutes($slotDuration) <= $endTime) {
+                    $slotStart = $currentTime->format('H:i');
+                    $slotEnd = $currentTime->copy()->addMinutes($slotDuration)->format('H:i');
+
+                    // Vérifier si ce créneau chevauche une réservation existante
+                    $isAvailable = true;
+                    foreach ($reservations as $reservation) {
+                        $resStart = Carbon::createFromFormat('H:i', $reservation->start_time);
+                        $resEnd = Carbon::createFromFormat('H:i', $reservation->end_time);
+                        $currentStart = Carbon::createFromFormat('H:i', $slotStart);
+                        $currentEnd = Carbon::createFromFormat('H:i', $slotEnd);
+
+                        // Vérifier chevauchement
+                        if ($currentStart < $resEnd && $currentEnd > $resStart) {
+                            $isAvailable = false;
+                            break;
+                        }
+                    }
+
+                    if ($isAvailable) {
+                        $availableSlots[] = [
+                            'start_time' => $slotStart,
+                            'end_time' => $slotEnd,
+                            'formatted' => $slotStart . ' - ' . $slotEnd
+                        ];
+                    }
+
+                    $currentTime->addMinutes($slotDuration);
+                }
+
+                // Ajouter le barbier à la liste si des créneaux sont disponibles
+                if (!empty($availableSlots)) {
+                    $availableBarbers[] = [
+                        'id_barber' => $barber->id_barber,
+                        'name' => $barber->user ? $barber->user->name : 'N/A',
+                        'biography' => $barber->biography,
+                        'specialization' => $barber->specialization,
+                        'years_of_experience' => $barber->years_of_experience,
+                        'average_rating' => $barber->average_rating,
+                        'number_of_reviews' => $barber->number_of_reviews,
+                        'is_owner' => $barber->is_owner,
+                        'working_hours' => [
+                            'start' => $workingHours->start_time,
+                            'end' => $workingHours->end_time,
+                            'break_start' => $workingHours->break_start,
+                            'break_end' => $workingHours->break_end
+                        ],
+                        'available_slots' => $availableSlots,
+                        'available_count' => count($availableSlots)
+                    ];
+                }
+            }
+
+            Log::info('Available barbers retrieved', [
+                'id_salon' => $salonId,
+                'service_id' => $validated['service_id'],
+                'date' => $date,
+                'barbers_found' => count($availableBarbers)
+            ]);
+
+            return response()->json([
+                'success' => true,
+                'message' => count($availableBarbers) > 0 
+                    ? 'Barbiers disponibles récupérés avec succès'
+                    : 'Aucun barbier disponible pour cette date',
+                'data' => [
+                    'available_barbers' => $availableBarbers,
+                    'date' => $date,
+                    'service_id' => $validated['service_id'],
+                    'service_name' => $service->name,
+                    'service_duration' => $service->duration,
+                    'total_available' => count($availableBarbers)
+                ]
+            ], 200);
+
+        } catch (\Illuminate\Validation\ValidationException $e) {
+            return response()->json([
+                'success' => false,
+                'message' => 'Paramètres invalides',
+                'errors' => $e->errors()
+            ], 422);
+
+        } catch (\Exception $e) {
+            Log::error('Get available barbers error: ' . $e->getMessage(), [
+                'exception' => $e,
+                'salon_id' => $salonId ?? null
+            ]);
+
+            return response()->json([
+                'success' => false,
+                'message' => 'Erreur lors de la récupération des barbiers disponibles',
+                'error' => config('app.debug') ? $e->getMessage() : null
             ], 500);
         }
     }
