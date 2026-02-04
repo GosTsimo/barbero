@@ -275,9 +275,9 @@ class ReservationController extends Controller
             // Log audit
             AuditLog::create([
                 'id_user' => $userId,
-                'action' => 'create_reservation',
-                'model_type' => 'Reservation',
-                'model_id' => $reservation->id_reservation,
+                'table_name' => 'reservations',
+                'record_id' => $reservation->id_reservation,
+                'action' => 'create',
                 'old_values' => null,
                 'new_values' => json_encode($reservation->toArray()),
                 'ip_address' => $this->getClientIp(),
