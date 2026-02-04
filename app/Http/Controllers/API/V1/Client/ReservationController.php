@@ -1242,6 +1242,7 @@ class ReservationController extends Controller
             $sortBy = request()->input('sort_by', 'newest');
 
             $query = Reservation::where('id_client', $client->id_clients)
+                ->whereIn('status', ['CANCELLED', 'REJECTED', 'RESCHEDULED'])
                 ->with(['salon', 'barber', 'services', 'client']);
 
             // Appliquer le tri
@@ -1263,15 +1264,14 @@ class ReservationController extends Controller
 
             $reservations = $query->paginate($perPage);
 
-            // Compter les réservations par statut
-            $allReservations = Reservation::where('id_client', $client->id_clients)->get();
+            // Compter les réservations annulées/rejetées par statut
+            $allReservations = Reservation::where('id_client', $client->id_clients)
+                ->whereIn('status', ['CANCELLED', 'REJECTED', 'RESCHEDULED'])
+                ->get();
             $statusCounts = [
-                'pending' => $allReservations->where('status', 'pending')->count(),
-                'confirmed' => $allReservations->where('status', 'confirmed')->count(),
-                'completed' => $allReservations->where('status', 'completed')->count(),
-                'cancelled' => $allReservations->where('status', 'cancelled')->count(),
-                'no_show' => $allReservations->where('status', 'no_show')->count(),
-                'rescheduled' => $allReservations->where('status', 'rescheduled')->count(),
+                'cancelled' => $allReservations->where('status', 'CANCELLED')->count(),
+                'rejected' => $allReservations->where('status', 'REJECTED')->count(),
+                'rescheduled' => $allReservations->where('status', 'RESCHEDULED')->count(),
             ];
 
             return response()->json([
