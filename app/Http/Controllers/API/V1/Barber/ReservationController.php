@@ -885,7 +885,7 @@ class ReservationController extends Controller
                 return response()->json(['success' => false, 'message' => 'Profil barbier non trouvé', 'data' => null, 'debug' => config('app.debug') ? $debugLogs : null, 'timestamp' => now()], 404);
             }
 
-            $reservation = Reservation::where('id_reservation', $reservationId)->where('id_barber', $barber->id_barber)->with(['client', 'services'])->first();
+            $reservation = Reservation::where('id_reservation', $reservationId)->where('id_salon', $barber->id_salon)->with(['client', 'services'])->first();
             if (!$reservation) {
                 $logEntry = '❌ markAsCompleted: Reservation not found';
                 Log::error($logEntry);
@@ -957,7 +957,7 @@ class ReservationController extends Controller
 
             // Get reservation
             $reservation = Reservation::where('id_reservation', $reservationId)
-                ->where('id_barber', $barber->id_barber)
+                ->where('id_salon', $barber->id_salon)
                 ->with(['client', 'services'])
                 ->first();
 
@@ -1063,7 +1063,7 @@ class ReservationController extends Controller
 
             // Get reservation
             $reservation = Reservation::where('id_reservation', $reservationId)
-                ->where('id_barber', $barber->id_barber)
+                ->where('id_salon', $barber->id_salon)
                 ->with(['client', 'services'])
                 ->first();
 
@@ -1408,7 +1408,7 @@ class ReservationController extends Controller
             }
 
             // Build query for walk-in reservations
-            $query = Reservation::where('id_barber', $barber->id_barber)
+            $query = Reservation::where('id_salon', $barber->id_salon)
                 ->where('is_walk_in', true)
                 ->with(['client', 'services']);
 
@@ -1443,19 +1443,19 @@ class ReservationController extends Controller
             // Calculate statistics
             $stats = [
                 'total_walk_ins' => $walkIns->total(),
-                'confirmed_count' => Reservation::where('id_barber', $barber->id_barber)
+                'confirmed_count' => Reservation::where('id_salon', $barber->id_salon)
                     ->where('is_walk_in', true)
                     ->where('status', 'confirmed')
                     ->count(),
-                'completed_count' => Reservation::where('id_barber', $barber->id_barber)
+                'completed_count' => Reservation::where('id_salon', $barber->id_salon)
                     ->where('is_walk_in', true)
                     ->where('status', 'completed')
                     ->count(),
-                'cancelled_count' => Reservation::where('id_barber', $barber->id_barber)
+                'cancelled_count' => Reservation::where('id_salon', $barber->id_salon)
                     ->where('is_walk_in', true)
                     ->where('status', 'cancelled')
                     ->count(),
-                'total_walk_in_revenue' => Reservation::where('id_barber', $barber->id_barber)
+                'total_walk_in_revenue' => Reservation::where('id_salon', $barber->id_salon)
                     ->where('is_walk_in', true)
                     ->where('status', 'completed')
                     ->sum('total_price')
