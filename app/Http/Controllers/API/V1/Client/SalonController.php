@@ -1263,7 +1263,7 @@ class SalonController extends Controller
             $debugLogs[] = $logEntry;
 
             // Vérifier que le barber offre ce service
-            $barbersServices = $barber->services()->where('id_service', $serviceId)->first();
+            $barbersServices = $barber->services()->where('services.id_service', $serviceId)->first();
             if (!$barbersServices) {
                 $logEntry = "❌ getAvailableSlots: Barber does not offer this service (id_barber=$barberId, id_service=$serviceId)";
                 Log::error($logEntry);
