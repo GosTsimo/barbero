@@ -320,7 +320,7 @@ class NotificationController extends Controller
             // Vérifier si le token existe déjà pour cet utilisateur et ce type d'appareil
             $existingToken = UserDevice::where('id_user', $user->id_user)
                 ->where('device_type', $request->device_type)
-                ->where('push_token', $request->token)
+                ->where('push_token', $request->expo_push_token)
                 ->first();
 
             if ($existingToken) {
@@ -336,7 +336,7 @@ class NotificationController extends Controller
                 'id_user' => $user->id_user,
                 'device_type' => $request->device_type,
                 'device_name' => $request->input('device_name', 'Unknown Device'),
-                'push_token' => $request->token,
+                'push_token' => $request->expo_push_token,
                 'is_active' => true,
                 'last_used_at' => now(),
             ]);

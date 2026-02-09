@@ -24,8 +24,8 @@ class RegisterPushTokenRequest extends FormRequest
     public function rules()
     {
         return [
-            'token' => 'required|string|min:10|max:500',
-            'device_type' => 'required|string|in:ios,android,web',
+            'expo_push_token' => 'required|string|min:10|max:500',
+            'device_type' => 'required|string|in:ios,android,web,mobile',
             'device_name' => 'nullable|string|max:255',
         ];
     }
@@ -38,12 +38,12 @@ class RegisterPushTokenRequest extends FormRequest
     public function messages()
     {
         return [
-            'token.required' => 'Le token push est obligatoire.',
-            'token.string' => 'Le token push doit être une chaîne de caractères.',
-            'token.min' => 'Le token push est trop court.',
-            'token.max' => 'Le token push est trop long.',
+            'expo_push_token.required' => 'Le token push Expo est obligatoire.',
+            'expo_push_token.string' => 'Le token push Expo doit être une chaîne de caractères.',
+            'expo_push_token.min' => 'Le token push Expo est trop court.',
+            'expo_push_token.max' => 'Le token push Expo est trop long.',
             'device_type.required' => 'Le type d\'appareil est obligatoire.',
-            'device_type.in' => 'Le type d\'appareil doit être iOS, Android ou Web.',
+            'device_type.in' => 'Le type d\'appareil doit être iOS, Android, Web ou Mobile.',
             'device_name.max' => 'Le nom de l\'appareil ne peut pas dépasser 255 caractères.',
         ];
     }

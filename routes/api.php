@@ -345,6 +345,11 @@ Route::prefix('v1/client/notifications')->name('v1.client.notifications.')->midd
         ->middleware('throttle:protected')
         ->name('unregister-push-token');
 });
+
+// Push notification token registration endpoint - Enregistrement du token push
+Route::post('/v1/notifications/register-token', [NotificationController::class, 'registerPushToken'])
+    ->middleware(['api', \App\Http\Middleware\ApiUnauthenticated::class, 'throttle:protected'])
+    ->name('v1.notifications.register-token');
 /////////////////////////////////////////////////////////////////////
 
 /*
