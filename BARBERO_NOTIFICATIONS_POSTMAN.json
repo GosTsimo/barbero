@@ -1,0 +1,548 @@
+{
+  "info": {
+    "name": "Barbero Notification System",
+    "description": "Complete testing collection for Barbero Notification System",
+    "schema": "https://schema.getpostman.com/json/collection/v2.1.0/collection.json"
+  },
+  "item": [
+    {
+      "name": "Auth",
+      "item": [
+        {
+          "name": "Login Client",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"email\": \"client@example.com\",\n  \"password\": \"password123\"\n}"
+            },
+            "url": {
+              "raw": "{{base_url}}/api/v1/auth/login",
+              "host": ["{{base_url}}"],
+              "path": ["api", "v1", "auth", "login"]
+            }
+          },
+          "response": []
+        }
+      ]
+    },
+    {
+      "name": "Reservations - Trigger Notifications",
+      "item": [
+        {
+          "name": "Create Reservation (new_booking notification)",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              },
+              {
+                "key": "Authorization",
+                "value": "Bearer {{token}}"
+              }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"id_salon\": 1,\n  \"id_barber\": 5,\n  \"services\": [1, 2],\n  \"reservation_date\": \"2024-02-20\",\n  \"start_time\": \"14:30\",\n  \"notes\": \"Coupe avec dégradé\"\n}"
+            },
+            "url": {
+              "raw": "{{base_url}}/api/v1/client/reservations",
+              "host": ["{{base_url}}"],
+              "path": ["api", "v1", "client", "reservations"]
+            }
+          },
+          "response": []
+        },
+        {
+          "name": "Cancel Reservation (booking_cancelled notification)",
+          "request": {
+            "method": "DELETE",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              },
+              {
+                "key": "Authorization",
+                "value": "Bearer {{token}}"
+              }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"reason\": \"Je ne peux pas venir\"\n}"
+            },
+            "url": {
+              "raw": "{{base_url}}/api/v1/client/reservations/{{reservation_id}}",
+              "host": ["{{base_url}}"],
+              "path": ["api", "v1", "client", "reservations", "{{reservation_id}}"]
+            }
+          },
+          "response": []
+        },
+        {
+          "name": "Reschedule Reservation (booking_rescheduled notification)",
+          "request": {
+            "method": "PUT",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              },
+              {
+                "key": "Authorization",
+                "value": "Bearer {{token}}"
+              }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"new_reservation_date\": \"2024-02-21\",\n  \"new_start_time\": \"15:00\",\n  \"reason\": \"Conflit d'horaire\"\n}"
+            },
+            "url": {
+              "raw": "{{base_url}}/api/v1/client/reservations/{{reservation_id}}/reschedule",
+              "host": ["{{base_url}}"],
+              "path": ["api", "v1", "client", "reservations", "{{reservation_id}}", "reschedule"]
+            }
+          },
+          "response": []
+        }
+      ]
+    },
+    {
+      "name": "Notifications - CRUD",
+      "item": [
+        {
+          "name": "List All Notifications",
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "Authorization",
+                "value": "Bearer {{token}}"
+              }
+            ],
+            "url": {
+              "raw": "{{base_url}}/api/v1/client/notifications?page=1&per_page=15",
+              "host": ["{{base_url}}"],
+              "path": ["api", "v1", "client", "notifications"],
+              "query": [
+                {
+                  "key": "page",
+                  "value": "1"
+                },
+                {
+                  "key": "per_page",
+                  "value": "15"
+                }
+              ]
+            }
+          },
+          "response": []
+        },
+        {
+          "name": "List Unread Notifications",
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "Authorization",
+                "value": "Bearer {{token}}"
+              }
+            ],
+            "url": {
+              "raw": "{{base_url}}/api/v1/client/notifications?page=1&per_page=15&unread_only=true",
+              "host": ["{{base_url}}"],
+              "path": ["api", "v1", "client", "notifications"],
+              "query": [
+                {
+                  "key": "page",
+                  "value": "1"
+                },
+                {
+                  "key": "per_page",
+                  "value": "15"
+                },
+                {
+                  "key": "unread_only",
+                  "value": "true"
+                }
+              ]
+            }
+          },
+          "response": []
+        },
+        {
+          "name": "Filter by Type (new_booking)",
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "Authorization",
+                "value": "Bearer {{token}}"
+              }
+            ],
+            "url": {
+              "raw": "{{base_url}}/api/v1/client/notifications?type=new_booking",
+              "host": ["{{base_url}}"],
+              "path": ["api", "v1", "client", "notifications"],
+              "query": [
+                {
+                  "key": "type",
+                  "value": "new_booking"
+                }
+              ]
+            }
+          },
+          "response": []
+        },
+        {
+          "name": "Get Unread Count",
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "Authorization",
+                "value": "Bearer {{token}}"
+              }
+            ],
+            "url": {
+              "raw": "{{base_url}}/api/v1/client/notifications/unread-count",
+              "host": ["{{base_url}}"],
+              "path": ["api", "v1", "client", "notifications", "unread-count"]
+            }
+          },
+          "response": []
+        },
+        {
+          "name": "Mark as Read",
+          "request": {
+            "method": "PUT",
+            "header": [
+              {
+                "key": "Authorization",
+                "value": "Bearer {{token}}"
+              }
+            ],
+            "url": {
+              "raw": "{{base_url}}/api/v1/client/notifications/{{notification_id}}/read",
+              "host": ["{{base_url}}"],
+              "path": ["api", "v1", "client", "notifications", "{{notification_id}}", "read"]
+            }
+          },
+          "response": []
+        },
+        {
+          "name": "Mark All as Read",
+          "request": {
+            "method": "PUT",
+            "header": [
+              {
+                "key": "Authorization",
+                "value": "Bearer {{token}}"
+              }
+            ],
+            "url": {
+              "raw": "{{base_url}}/api/v1/client/notifications/mark-all-read",
+              "host": ["{{base_url}}"],
+              "path": ["api", "v1", "client", "notifications", "mark-all-read"]
+            }
+          },
+          "response": []
+        },
+        {
+          "name": "Delete Notification",
+          "request": {
+            "method": "DELETE",
+            "header": [
+              {
+                "key": "Authorization",
+                "value": "Bearer {{token}}"
+              }
+            ],
+            "url": {
+              "raw": "{{base_url}}/api/v1/client/notifications/{{notification_id}}",
+              "host": ["{{base_url}}"],
+              "path": ["api", "v1", "client", "notifications", "{{notification_id}}"]
+            }
+          },
+          "response": []
+        },
+        {
+          "name": "Delete All Read Notifications",
+          "request": {
+            "method": "DELETE",
+            "header": [
+              {
+                "key": "Authorization",
+                "value": "Bearer {{token}}"
+              }
+            ],
+            "url": {
+              "raw": "{{base_url}}/api/v1/client/notifications",
+              "host": ["{{base_url}}"],
+              "path": ["api", "v1", "client", "notifications"]
+            }
+          },
+          "response": []
+        }
+      ]
+    },
+    {
+      "name": "Notification Preferences",
+      "item": [
+        {
+          "name": "Get Current Preferences",
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "Authorization",
+                "value": "Bearer {{token}}"
+              }
+            ],
+            "url": {
+              "raw": "{{base_url}}/api/v1/client/notification-preferences",
+              "host": ["{{base_url}}"],
+              "path": ["api", "v1", "client", "notification-preferences"]
+            }
+          },
+          "response": []
+        },
+        {
+          "name": "Disable Email Notifications",
+          "request": {
+            "method": "PATCH",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              },
+              {
+                "key": "Authorization",
+                "value": "Bearer {{token}}"
+              }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"email_enabled\": false\n}"
+            },
+            "url": {
+              "raw": "{{base_url}}/api/v1/client/notification-preferences",
+              "host": ["{{base_url}}"],
+              "path": ["api", "v1", "client", "notification-preferences"]
+            }
+          },
+          "response": []
+        },
+        {
+          "name": "Disable Specific Notification Type",
+          "request": {
+            "method": "PATCH",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              },
+              {
+                "key": "Authorization",
+                "value": "Bearer {{token}}"
+              }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"email_new_booking\": false,\n  \"push_new_booking\": false\n}"
+            },
+            "url": {
+              "raw": "{{base_url}}/api/v1/client/notification-preferences",
+              "host": ["{{base_url}}"],
+              "path": ["api", "v1", "client", "notification-preferences"]
+            }
+          },
+          "response": []
+        },
+        {
+          "name": "Enable Quiet Hours",
+          "request": {
+            "method": "PATCH",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              },
+              {
+                "key": "Authorization",
+                "value": "Bearer {{token}}"
+              }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"quiet_hours_enabled\": true,\n  \"quiet_hours_start_time\": \"22:00:00\",\n  \"quiet_hours_end_time\": \"08:00:00\"\n}"
+            },
+            "url": {
+              "raw": "{{base_url}}/api/v1/client/notification-preferences",
+              "host": ["{{base_url}}"],
+              "path": ["api", "v1", "client", "notification-preferences"]
+            }
+          },
+          "response": []
+        },
+        {
+          "name": "Set Reminder to 1 Hour Before",
+          "request": {
+            "method": "PATCH",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              },
+              {
+                "key": "Authorization",
+                "value": "Bearer {{token}}"
+              }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"reminder_time_hours\": 1\n}"
+            },
+            "url": {
+              "raw": "{{base_url}}/api/v1/client/notification-preferences",
+              "host": ["{{base_url}}"],
+              "path": ["api", "v1", "client", "notification-preferences"]
+            }
+          },
+          "response": []
+        },
+        {
+          "name": "Set All Preferences (Complete)",
+          "request": {
+            "method": "PATCH",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              },
+              {
+                "key": "Authorization",
+                "value": "Bearer {{token}}"
+              }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"email_enabled\": true,\n  \"email_new_booking\": true,\n  \"email_booking_cancelled\": true,\n  \"email_booking_rescheduled\": true,\n  \"email_reminder_before\": true,\n  \"email_client_message\": true,\n  \"email_promotions\": false,\n  \"sms_enabled\": false,\n  \"push_enabled\": true,\n  \"push_new_booking\": true,\n  \"push_booking_cancelled\": true,\n  \"push_reminder_before\": true,\n  \"in_app_enabled\": true,\n  \"quiet_hours_enabled\": true,\n  \"quiet_hours_start_time\": \"22:00:00\",\n  \"quiet_hours_end_time\": \"08:00:00\",\n  \"reminder_time_hours\": 24\n}"
+            },
+            "url": {
+              "raw": "{{base_url}}/api/v1/client/notification-preferences",
+              "host": ["{{base_url}}"],
+              "path": ["api", "v1", "client", "notification-preferences"]
+            }
+          },
+          "response": []
+        },
+        {
+          "name": "Reset to Default Preferences",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Authorization",
+                "value": "Bearer {{token}}"
+              }
+            ],
+            "url": {
+              "raw": "{{base_url}}/api/v1/client/notification-preferences/reset",
+              "host": ["{{base_url}}"],
+              "path": ["api", "v1", "client", "notification-preferences", "reset"]
+            }
+          },
+          "response": []
+        }
+      ]
+    },
+    {
+      "name": "Test Scenarios",
+      "item": [
+        {
+          "name": "Scenario 1: Full Reservation + Notification Flow",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Authorization",
+                "value": "Bearer {{token}}"
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"scenario\": \"Complete flow\",\n  \"steps\": [\n    \"1. Create reservation - should trigger 'new_booking' notification\",\n    \"2. Check notifications - should see 'new_booking' notification\",\n    \"3. Mark as read - notification marked as read\",\n    \"4. Cancel reservation - should trigger 'booking_cancelled' notification\",\n    \"5. Check unread count - should be 1 (new cancellation notification)\"\n  ]\n}"
+            },
+            "url": {
+              "raw": "{{base_url}}/api/v1/client/notifications",
+              "host": ["{{base_url}}"],
+              "path": ["api", "v1", "client", "notifications"]
+            }
+          },
+          "response": []
+        },
+        {
+          "name": "Scenario 2: Quiet Hours Test",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Authorization",
+                "value": "Bearer {{token}}"
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"scenario\": \"Quiet hours test\",\n  \"steps\": [\n    \"1. Enable quiet hours (22:00 - 08:00)\",\n    \"2. Create reservation during quiet hours\",\n    \"3. Check: notification created but not sent (no email/push)\",\n    \"4. Create reservation outside quiet hours\",\n    \"5. Check: notification created and sent\"\n  ]\n}"
+            },
+            "url": {
+              "raw": "{{base_url}}/api/v1/client/notifications",
+              "host": ["{{base_url}}"],
+              "path": ["api", "v1", "client", "notifications"]
+            }
+          },
+          "response": []
+        }
+      ]
+    }
+  ],
+  "variable": [
+    {
+      "key": "base_url",
+      "value": "http://localhost:8000",
+      "type": "string"
+    },
+    {
+      "key": "token",
+      "value": "YOUR_AUTH_TOKEN_HERE",
+      "type": "string"
+    },
+    {
+      "key": "reservation_id",
+      "value": "1",
+      "type": "string"
+    },
+    {
+      "key": "notification_id",
+      "value": "1",
+      "type": "string"
+    }
+  ]
+}

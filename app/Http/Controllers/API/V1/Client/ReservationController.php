@@ -18,12 +18,19 @@ use App\Models\Service;
 use App\Models\Client;
 use App\Models\Barber;
 use App\Models\AuditLog;
+use App\Services\NotificationService;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Log;
 use Carbon\Carbon;
 
 class ReservationController extends Controller
 {
+    protected $notificationService;
+
+    public function __construct(NotificationService $notificationService)
+    {
+        $this->notificationService = $notificationService;
+    }
     /**
      * Get all reservations for the authenticated user.
      *
@@ -286,6 +293,14 @@ class ReservationController extends Controller
                 'created_at' => now(),
             ]);
 
+            // ✅ Envoyer une notification de nouvelle réservation
+            $this->notificationService->notifyReservation(
+                $userId,
+                'new_booking',
+                $reservation,
+                'Votre réservation a été créée avec succès!'
+            );
+
             DB::commit();
 
             return response()->json([
@@ -511,6 +526,14 @@ class ReservationController extends Controller
 
             $debugLogs[] = 'Audit logged';
 
+            // ✅ Envoyer une notification d'annulation
+            $this->notificationService->notifyReservation(
+                $userId,
+                'booking_cancelled',
+                $reservation,
+                'Votre réservation a été annulée.'
+            );
+
             DB::commit();
 
             return response()->json([
@@ -639,6 +662,14 @@ class ReservationController extends Controller
                 'user_agent' => request()->userAgent(),
                 'created_at' => now(),
             ]);
+
+            // ✅ Envoyer une notification de reprogrammation
+            $this->notificationService->notifyReservation(
+                $userId,
+                'booking_rescheduled',
+                $reservation,
+                'Votre réservation a été reportée.'
+            );
 
             DB::commit();
 
